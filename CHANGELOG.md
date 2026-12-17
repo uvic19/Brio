@@ -6,7 +6,7 @@ All notable changes to **Brio** are documented here.
 ### Fixed
 - Android track changes now carry an explicit video ID through native playback events, preventing stale native positions or old playback states from updating the newly selected track.
 - Rapid Next/Previous changes and repeated queue updates are guarded by native load generations so an older stream-resolution job cannot replace the latest track.
-- Native queue prefetch now resolves multiple upcoming tracks instead of only the first item, reducing Android song-change delay.
+- Native queue prefetch prioritizes only the next track, avoiding extractor backlog that delayed the current song.
 - Native playback identity and position are persisted so reopening Brio restores the live track state reliably after Android process or Recent Apps lifecycle changes.
 - Removed the native `getStatus()` polling loop after track loads, preventing repeated bridge calls and ANR-style launch stalls.
 - Serialized upcoming-track stream prefetching to prevent concurrent NewPipeExtractor work and duplicate queue resolution.
@@ -15,6 +15,11 @@ All notable changes to **Brio** are documented here.
 - Manual Next now uses the same prefetched native queue mechanism as automatic track advancement.
 - Reopening Brio prioritizes the live native Media3 track over stale Firestore playback snapshots.
 - Removed the Sleep Timer UI and timer behavior.
+- Fixed Android queue repetition by updating rotation history/play counts when native auto-advance begins, and fixed Previous history for native transitions.
+- Prevented duplicate earbud Next commands and added a library fallback when the native queue has not populated yet.
+- Stopped starting Android's foreground playback service during app launch or paused cueing; it now starts only for actual autoplay, avoiding the observed foreground-service timeout/ANR.
+- Native media items now retain their YouTube video ID across service/controller reconnections, keeping restored UI state aligned with the actual player item.
+- Manual stream preloads cancel queued upcoming-track prefetch work so user-initiated playback is not stuck behind background extraction.
 - Snooze now snoozes the current track for 30 days without unexpectedly advancing playback.
 - Turntable Gym, Spotlight, and Snooze actions move above the track title, leaving long song names more room to wrap.
 
@@ -23,7 +28,8 @@ All notable changes to **Brio** are documented here.
 - Web playback remains subject to YouTube IFrame/embed restrictions.
 
 ### Verification
-- Pending final validation on the Galaxy A35 after the v1.0.2 build.
+- `npm test` (6 tests), `npm run lint`, `npm run android:sync`, and Android `assembleDebug` pass.
+- Installed and cold-launched on a Galaxy A35 (Android 16); verified playback starts without an ANR, and manual Next/Previous update the displayed track and timeline.
 
 ## [1.0.1] — 2026-12-17 (Android Playback & Cross-Platform Stability)
 ### Fixed

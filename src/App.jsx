@@ -279,10 +279,23 @@ export default function App() {
       onNext: () => handleNextRef.current?.(),
       onPrev: () => handlePrevRef.current?.(),
       onAutoAdvance: (videoId) => {
+        const previousTrack = activeTrackRef.current;
+        if (previousTrack?.videoId && previousTrack.videoId !== videoId) {
+          historyRef.current.push(previousTrack);
+        }
         setActiveTrackId(videoId);
         setPositionSec(0);
         setIsPlaying(true);
-        const nextTrack = tracksRef.current.find((t) => t.videoId === videoId);
+        const now = Date.now();
+        const nextTracks = tracksRef.current.map((track) =>
+          track.videoId === videoId
+            ? { ...track, playCount: (track.playCount || 0) + 1, lastPlayedAt: now }
+            : track
+        );
+        tracksRef.current = nextTracks;
+        setTracks(nextTracks);
+        persistTrackRef.current?.(nextTracks);
+        const nextTrack = nextTracks.find((t) => t.videoId === videoId);
         if (nextTrack) ytPlayerRef.current?.setTrackMeta?.(nextTrack);
       },
       onStateChange: (state) => {
@@ -554,17 +567,7 @@ export default function App() {
     wasPlayingBeforeScrubRef.current = false;
   };
 
-  const handleNext = () => {
-    if (getRuntimePlatform() === 'capacitor' && ytPlayerRef.current?.advanceNativeQueue) {
-      if (playNextQueue.length > 0) {
-        setPlayNextQueue((prev) => prev.slice(1));
-      }
-      ytPlayerRef.current.advanceNativeQueue().catch((err) =>
-        console.error('Native next queue failed:', err)
-      );
-      return;
-    }
-
+  const handleNextFallback = () => {
     if (playNextQueue.length > 0) {
       const [nextQueued, ...rest] = playNextQueue;
       setPlayNextQueue(rest);
@@ -593,6 +596,23 @@ export default function App() {
       const randomTrack = pool[Math.floor(Math.random() * pool.length)];
       playTrack(randomTrack, true, false);
     }
+  };
+
+  const handleNext = () => {
+    if (getRuntimePlatform() !== 'capacitor' || !ytPlayerRef.current?.advanceNativeQueue) {
+      handleNextFallback();
+      return;
+    }
+
+    ytPlayerRef.current.advanceNativeQueue()
+      .then((result) => {
+        if (result?.advanced) {
+          if (playNextQueue.length > 0) setPlayNextQueue((prev) => prev.slice(1));
+          return;
+        }
+        handleNextFallback();
+      })
+      .catch((err) => console.error('Native next queue failed:', err));
   };
 
   const handlePrev = () => {

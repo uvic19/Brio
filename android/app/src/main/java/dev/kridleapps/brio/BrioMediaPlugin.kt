@@ -116,6 +116,8 @@ class BrioMediaPlugin : Plugin() {
     @Volatile
     private var currentClientAttempt: Int = 0
     @Volatile
+    private var pendingAutoAdvanceVideoId: String? = null
+    @Volatile
     private var pendingMediaItem: Triple<MediaItem, Long, Boolean>? = null
     @Volatile
     private var activeAuthServer: ServerSocket? = null
@@ -138,8 +140,6 @@ class BrioMediaPlugin : Plugin() {
                 }
             }
         }
-        val serviceIntent = Intent(context, BrioPlaybackService::class.java)
-        ContextCompat.startForegroundService(context, serviceIntent)
         val sessionToken = SessionToken(context, ComponentName(context, BrioPlaybackService::class.java))
         controllerFuture = MediaController.Builder(context, sessionToken).buildAsync()
         controllerFuture?.addListener({
@@ -168,7 +168,22 @@ class BrioMediaPlugin : Plugin() {
                             advanceNativeQueue()
                         }
                     } else if (playbackState == Player.STATE_READY && controller.isPlaying) {
+                        val readyVideoId = pendingAutoAdvanceVideoId
+                        if (readyVideoId != null && readyVideoId == controller.currentMediaItem?.mediaId) {
+                            pendingAutoAdvanceVideoId = null
+                            val event = JSObject()
+                            event.put("videoId", readyVideoId)
+                            notifyListeners("trackAutoAdvanced", event)
+                        }
                         emitPlaybackState(1)
+                    }
+                }
+
+                override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                    val videoId = mediaItem?.mediaId.orEmpty()
+                    if (videoId.isNotEmpty()) {
+                        currentVideoId = videoId
+                        playbackPrefs.edit().putString("videoId", videoId).apply()
                     }
                 }
 
@@ -183,6 +198,7 @@ class BrioMediaPlugin : Plugin() {
                                 val fallbackUrl = resolveNewPipeAudioUrl(vid, forceRefresh = true)
                                 if (gen != loadGeneration.get()) return@execute
                                 val item = MediaItem.Builder()
+                                    .setMediaId(vid)
                                     .setUri(fallbackUrl)
                                     .apply { currentMetadata?.let { setMediaMetadata(it) } }
                                     .build()
@@ -226,7 +242,11 @@ class BrioMediaPlugin : Plugin() {
             .putLong("positionMs", controller.currentPosition)
             .apply()
         val payload = JSObject()
-        payload.put("videoId", if (currentVideoId.isNotEmpty()) currentVideoId else playbackPrefs.getString("videoId", "") ?: "")
+        val videoId = controller.currentMediaItem?.mediaId?.takeIf { it.isNotEmpty() }
+            ?: currentVideoId.takeIf { it.isNotEmpty() }
+            ?: playbackPrefs.getString("videoId", "")
+            ?: ""
+        payload.put("videoId", videoId)
         payload.put("state", state)
         payload.put("positionSec", controller.currentPosition / 1000.0)
         payload.put("durationSec", if (controller.duration > 0) controller.duration / 1000.0 else 0.0)
@@ -396,21 +416,25 @@ class BrioMediaPlugin : Plugin() {
         return upgraded
     }
 
-    private fun advanceNativeQueue() {
-        val nextTrack = upcomingQueue.pollFirst() ?: return
+    @Synchronized
+    private fun advanceNativeQueue(): Boolean {
+        lastJsPlayAt = System.currentTimeMillis()
+        val nextTrack = upcomingQueue.pollFirst() ?: return false
         val nextId = nextTrack.optString("videoId", "")
-        if (nextId.isEmpty()) return
+        if (nextId.isEmpty()) return false
         val title = nextTrack.optString("title", "Unknown Track")
         val artist = nextTrack.optString("artist", "Unknown Artist")
         val artwork = upgradeArtworkUrl(nextTrack.optString("artworkUrl", ""))
         autoPlayedHistory.addLast(nextId)
         startPlaybackInternal(nextId, null, title, artist, artwork, 0.0, true, null)
+        return true
     }
 
     @PluginMethod
     fun advanceNativeQueue(call: PluginCall) {
-        advanceNativeQueue()
-        call.resolve()
+        val ret = JSObject()
+        ret.put("advanced", advanceNativeQueue())
+        call.resolve(ret)
     }
 
     @PluginMethod
@@ -426,17 +450,14 @@ class BrioMediaPlugin : Plugin() {
                 }
             }
         }
-        val tracksToPrefetch = ArrayList<JSONObject>()
-        val iterator = upcomingQueue.iterator()
-        while (iterator.hasNext() && tracksToPrefetch.size < 5) {
-            tracksToPrefetch.add(iterator.next())
-        }
-        if (tracksToPrefetch.isNotEmpty()) {
+        upcomingQueue.peekFirst()?.optString("videoId", "")?.takeIf { it.isNotEmpty() }?.let { nextId ->
             prefetchExecutor.execute {
-                for (track in tracksToPrefetch) {
-                    if (prefetchGen != prefetchGeneration.get()) return@execute
-                    val nextId = track.optString("videoId", "")
-                    if (nextId.isNotEmpty()) runCatching { resolveNewPipeAudioUrl(nextId) }
+                if (prefetchGen == prefetchGeneration.get()) {
+                    try {
+                        resolveNewPipeAudioUrl(nextId)
+                    } catch (error: Exception) {
+                        Log.w("BrioMedia", "Could not prefetch next track $nextId: ${error.message}")
+                    }
                 }
             }
         }
@@ -461,6 +482,7 @@ class BrioMediaPlugin : Plugin() {
             call.resolve()
             return
         }
+        prefetchGeneration.incrementAndGet()
         prefetchExecutor.execute {
             try {
                 resolveNewPipeAudioUrl(videoId)
@@ -526,13 +548,17 @@ class BrioMediaPlugin : Plugin() {
                 currentMetadata = metadata
 
                 val mediaItem = MediaItem.Builder()
+                            .setMediaId(videoId)
                     .setUri(streamUrl)
                     .setMediaMetadata(metadata)
                     .build()
 
                 bridge.executeOnMainThread {
                     if (gen != loadGeneration.get()) return@executeOnMainThread
-                    ContextCompat.startForegroundService(context, Intent(context, BrioPlaybackService::class.java))
+                            pendingAutoAdvanceVideoId = if (call == null) videoId else null
+                            if (autoPlay) {
+                                ContextCompat.startForegroundService(context, Intent(context, BrioPlaybackService::class.java))
+                            }
                     val startMs = (startSeconds * 1000.0).toLong()
                     val controller = mediaController
                     if (controller == null) {
@@ -541,11 +567,6 @@ class BrioMediaPlugin : Plugin() {
                         controller.setMediaItem(mediaItem, startMs)
                         controller.prepare()
                         controller.playWhenReady = autoPlay
-                    }
-                    if (call == null) {
-                        val event = JSObject()
-                        event.put("videoId", videoId)
-                        notifyListeners("trackAutoAdvanced", event)
                     }
                     call?.resolve()
                 }
@@ -607,7 +628,10 @@ class BrioMediaPlugin : Plugin() {
                     controller.isPlaying -> 1
                     else -> 2
                 }
-                val videoId = if (currentVideoId.isNotEmpty()) currentVideoId else playbackPrefs.getString("videoId", "") ?: ""
+                val videoId = controller.currentMediaItem?.mediaId?.takeIf { it.isNotEmpty() }
+                    ?: currentVideoId.takeIf { it.isNotEmpty() }
+                    ?: playbackPrefs.getString("videoId", "")
+                    ?: ""
                 ret.put("state", state)
                 ret.put("videoId", videoId)
                 ret.put("positionSec", controller.currentPosition / 1000.0)
