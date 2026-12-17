@@ -1,3 +1,4 @@
+import { registerPlugin } from '@capacitor/core';
 import { initializeApp } from 'firebase/app';
 import {
   GoogleAuthProvider,
@@ -71,6 +72,26 @@ export async function signInWithGoogle(includeYouTubeScope = true) {
 
   if (typeof window !== 'undefined' && window.brioDesktop?.signInViaBrowser) {
     const { idToken, accessToken } = await window.brioDesktop.signInViaBrowser();
+    const credential = GoogleAuthProvider.credential(idToken, accessToken || undefined);
+    const result = await signInWithCredential(services.auth, credential);
+    if (accessToken) {
+      try {
+        sessionStorage.setItem(YT_TOKEN_KEY, accessToken);
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    return result.user;
+  }
+
+  if (typeof window !== 'undefined' && window.Capacitor?.isNativePlatform?.()) {
+    const BrioMedia = registerPlugin('BrioMedia');
+    const { idToken, accessToken } = await BrioMedia.signInViaBrowser({
+      apiKey: firebaseConfig.apiKey,
+      authDomain: firebaseConfig.authDomain,
+      projectId: firebaseConfig.projectId,
+      appId: firebaseConfig.appId,
+    });
     const credential = GoogleAuthProvider.credential(idToken, accessToken || undefined);
     const result = await signInWithCredential(services.auth, credential);
     if (accessToken) {

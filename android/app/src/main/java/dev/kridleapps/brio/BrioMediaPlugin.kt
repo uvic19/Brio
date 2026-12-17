@@ -2,6 +2,7 @@ package dev.kridleapps.brio
 
 import android.Manifest
 import android.content.ComponentName
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -24,7 +25,10 @@ import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
+import java.net.InetAddress
+import java.net.ServerSocket
 import java.net.URL
+import java.nio.charset.StandardCharsets
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -33,7 +37,10 @@ class BrioMediaPlugin : Plugin() {
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var mediaController: MediaController? = null
     private val executor = Executors.newSingleThreadExecutor()
+    private val authExecutor = Executors.newSingleThreadExecutor()
     private val loadGeneration = AtomicInteger(0)
+    @Volatile
+    private var activeAuthServer: ServerSocket? = null
 
     override fun load() {
         requestNotificationPermissionIfNeeded()
@@ -238,8 +245,174 @@ class BrioMediaPlugin : Plugin() {
         }
     }
 
+    @PluginMethod
+    fun signInViaBrowser(call: PluginCall) {
+        val apiKey = call.getString("apiKey") ?: return call.reject("Missing apiKey")
+        val authDomain = call.getString("authDomain") ?: return call.reject("Missing authDomain")
+        val projectId = call.getString("projectId") ?: return call.reject("Missing projectId")
+        val appId = call.getString("appId") ?: return call.reject("Missing appId")
+
+        authExecutor.execute {
+            try {
+                activeAuthServer?.close()
+            } catch (_: Exception) {
+            }
+
+            try {
+                val server = ServerSocket(0, 10, InetAddress.getByName("127.0.0.1"))
+                server.soTimeout = 120_000
+                activeAuthServer = server
+                val port = server.localPort
+
+                bridge.executeOnMainThread {
+                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("http://localhost:$port/"))
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    context.startActivity(intent)
+                }
+
+                var resolved = false
+                while (!resolved && !server.isClosed) {
+                    val socket = server.accept()
+                    socket.use { client ->
+                        val reader = BufferedReader(InputStreamReader(client.getInputStream(), StandardCharsets.UTF_8))
+                        val requestLine = reader.readLine() ?: return@use
+                        var contentLength = 0
+                        while (true) {
+                            val headerLine = reader.readLine() ?: break
+                            if (headerLine.isEmpty()) break
+                            if (headerLine.lowercase().startsWith("content-length:")) {
+                                contentLength = headerLine.substringAfter(":").trim().toIntOrNull() ?: 0
+                            }
+                        }
+
+                        if (requestLine.startsWith("GET /")) {
+                            val html = buildAuthHtml(apiKey, authDomain, projectId, appId)
+                            val bytes = html.toByteArray(StandardCharsets.UTF_8)
+                            val out = client.getOutputStream()
+                            out.write(
+                                ("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n")
+                                    .toByteArray(StandardCharsets.UTF_8)
+                            )
+                            out.write(bytes)
+                            out.flush()
+                        } else if (requestLine.startsWith("POST /callback")) {
+                            val buf = CharArray(contentLength.coerceAtMost(65536))
+                            var read = 0
+                            while (read < buf.size) {
+                                val r = reader.read(buf, read, buf.size - read)
+                                if (r == -1) break
+                                read += r
+                            }
+                            val bodyJson = JSONObject(String(buf, 0, read))
+                            val idToken = bodyJson.optString("idToken", "")
+                            val accessToken = bodyJson.optString("accessToken", "")
+                            val okBytes = """{"ok":true}""".toByteArray(StandardCharsets.UTF_8)
+                            val out = client.getOutputStream()
+                            out.write(
+                                ("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: ${okBytes.size}\r\nConnection: close\r\n\r\n")
+                                    .toByteArray(StandardCharsets.UTF_8)
+                            )
+                            out.write(okBytes)
+                            out.flush()
+
+                            if (idToken.isNotEmpty()) {
+                                resolved = true
+                                val ret = JSObject()
+                                ret.put("idToken", idToken)
+                                ret.put("accessToken", accessToken)
+                                call.resolve(ret)
+                            } else {
+                                resolved = true
+                                call.reject("Missing idToken from browser sign-in")
+                            }
+                        } else {
+                            val out = client.getOutputStream()
+                            out.write("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n".toByteArray(StandardCharsets.UTF_8))
+                            out.flush()
+                        }
+                    }
+                }
+                server.close()
+                if (activeAuthServer === server) activeAuthServer = null
+            } catch (e: Exception) {
+                call.reject(e.message ?: "Browser sign-in failed", e)
+            }
+        }
+    }
+
+    private fun buildAuthHtml(apiKey: String, authDomain: String, projectId: String, appId: String): String {
+        val cfg = JSONObject().apply {
+            put("apiKey", apiKey)
+            put("authDomain", authDomain)
+            put("projectId", projectId)
+            put("appId", appId)
+        }.toString()
+
+        return """
+            <!doctype html>
+            <html lang="en">
+            <head>
+              <meta charset="utf-8" />
+              <meta name="viewport" content="width=device-width,initial-scale=1" />
+              <title>Sign in to Brio</title>
+              <style>
+                body{margin:0;min-height:100dvh;background:#070709;color:#fafafa;font-family:system-ui,-apple-system,sans-serif;display:grid;place-items:center;padding:24px}
+                .card{max-width:360px;width:100%;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.16);border-radius:24px;padding:28px;text-align:center}
+                h1{font-size:20px;margin:0 0 8px}
+                p{font-size:13px;color:rgba(250,250,250,.7);margin:0 0 20px}
+                button{width:100%;height:46px;border-radius:999px;border:0;background:#fda4af;color:#070709;font-weight:700;font-size:14px;cursor:pointer}
+                .err{color:#fda4af;font-size:12px;margin-top:12px}
+              </style>
+            </head>
+            <body>
+              <div class="card">
+                <h1>Sign in to Brio</h1>
+                <p>Continue with your Google account and you will return to the Brio app automatically.</p>
+                <button id="btn">Continue with Google</button>
+                <div id="msg" class="err"></div>
+              </div>
+              <script type="module">
+                import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js';
+                import { GoogleAuthProvider, getAuth, signInWithPopup } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js';
+                const app = initializeApp($cfg);
+                const auth = getAuth(app);
+                const btn = document.getElementById('btn');
+                const msg = document.getElementById('msg');
+                btn.onclick = async () => {
+                  btn.disabled = true;
+                  btn.textContent = 'Opening Google...';
+                  msg.textContent = '';
+                  try {
+                    const provider = new GoogleAuthProvider();
+                    provider.addScope('https://www.googleapis.com/auth/youtube.readonly');
+                    const res = await signInWithPopup(auth, provider);
+                    const cred = GoogleAuthProvider.credentialFromResult(res);
+                    await fetch('/callback', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ idToken: cred?.idToken || '', accessToken: cred?.accessToken || '' })
+                    });
+                    btn.textContent = 'Returning to Brio...';
+                    window.location.href = 'dev.kridleapps.brio://auth';
+                  } catch (e) {
+                    btn.disabled = false;
+                    btn.textContent = 'Continue with Google';
+                    msg.textContent = e?.message || 'Sign-in failed';
+                  }
+                };
+              </script>
+            </body>
+            </html>
+        """.trimIndent()
+    }
+
     override fun handleOnDestroy() {
+        try {
+            activeAuthServer?.close()
+        } catch (_: Exception) {
+        }
         executor.shutdownNow()
+        authExecutor.shutdownNow()
         controllerFuture?.let { MediaController.releaseFuture(it) }
         super.handleOnDestroy()
     }
