@@ -1,0 +1,333 @@
+import { useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { ChevronDown, Dumbbell, Moon, MoreVertical, Pause, Play, Plus, SkipBack, SkipForward, Sparkles, Volume2 } from 'lucide-react';
+import { getRuntimePlatform } from '../services/nativeBridge';
+import { formatTime } from '../utils/formatTime';
+import { TrackArtwork } from './TrackArtwork';
+import { VolumeControl } from './VolumeControl';
+
+const RING_RADIUS = 148;
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+const ROTATIONS_PER_TRACK = 2;
+
+export function TurntablePlayer({
+  track,
+  activePillLabel,
+  isSmartRotationActive,
+  positionSec,
+  isPlaying,
+  isInLibrary,
+  isSpotlit,
+  crossfadeEnabled,
+  sleepTimerMin,
+  volume,
+  onChangeVolume,
+  onAddTrack,
+  onSeek,
+  onScrubStart,
+  onScrubEnd,
+  onBack,
+  onTogglePlay,
+  onPrev,
+  onNext,
+  onToggleSpotlight,
+  onToggleGym,
+  onSnooze,
+  onToggleCrossfade,
+  onCycleSleepTimer,
+}) {
+  const discRef = useRef(null);
+  const dragAngleRef = useRef(null);
+  const positionRef = useRef(positionSec);
+  const [isDragging, setIsDragging] = useState(false);
+  const [scrubRotationDeg, setScrubRotationDeg] = useState(0);
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const isWeb = getRuntimePlatform() === 'web';
+
+  const progress = track.durationSec > 0 ? Math.min(1, positionSec / track.durationSec) : 0;
+  const dashOffset = RING_CIRCUMFERENCE * (1 - progress);
+
+  const getPointerAngle = (e) => {
+    const rect = discRef.current?.getBoundingClientRect();
+    if (!rect) return 0;
+    return Math.atan2(e.clientY - (rect.top + rect.height / 2), e.clientX - (rect.left + rect.width / 2));
+  };
+
+  const handlePointerDown = (e) => {
+    e.preventDefault();
+    dragAngleRef.current = getPointerAngle(e);
+    positionRef.current = positionSec;
+    setIsDragging(true);
+    onScrubStart?.();
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore synthetic events without active pointer
+    }
+  };
+
+  const handlePointerMove = (e) => {
+    if (dragAngleRef.current === null) return;
+    const currentAngle = getPointerAngle(e);
+    let deltaRad = currentAngle - dragAngleRef.current;
+    if (deltaRad > Math.PI) deltaRad -= 2 * Math.PI;
+    if (deltaRad < -Math.PI) deltaRad += 2 * Math.PI;
+    dragAngleRef.current = currentAngle;
+
+    const secondsPerRotation = Math.max(2, track.durationSec / ROTATIONS_PER_TRACK);
+    const deltaSec = (deltaRad / (2 * Math.PI)) * secondsPerRotation;
+    const nextSec = Math.max(0, Math.min(track.durationSec, positionRef.current + deltaSec));
+    const actualDeltaSec = nextSec - positionRef.current;
+    if (actualDeltaSec === 0) return;
+
+    const actualDeltaDeg = (actualDeltaSec / secondsPerRotation) * 360;
+    setScrubRotationDeg((prev) => prev + actualDeltaDeg);
+    positionRef.current = nextSec;
+    onSeek(nextSec, false);
+  };
+
+  const handlePointerUp = (e) => {
+    if (dragAngleRef.current === null) return;
+    dragAngleRef.current = null;
+    setIsDragging(false);
+    try {
+      if (e?.pointerId !== undefined) e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // Ignore if capture was already released
+    }
+    if (onScrubEnd) {
+      onScrubEnd(positionRef.current);
+    } else {
+      onSeek(positionRef.current, true);
+    }
+  };
+
+  return (
+    <section className="h-[100dvh] overflow-hidden w-full px-5 sm:px-8 lg:px-12 py-5 flex flex-col justify-between relative">
+      <div className="w-full flex items-center justify-between gap-3 relative shrink-0">
+        <button
+          type="button"
+          onClick={onBack}
+          aria-label="Back to library"
+          className="w-10 h-10 rounded-full bg-white/8 border border-white/14 text-[var(--text)] grid place-items-center cursor-pointer hover:bg-white/12"
+        >
+          <ChevronDown className="w-5 h-5" />
+        </button>
+
+        <div className="text-center">
+          <p className="font-mono-num text-[10px] uppercase tracking-[0.14em] text-[var(--text-faint)]">
+            Playing From
+          </p>
+          <p className="text-xs font-semibold text-[var(--text)] capitalize">
+            {activePillLabel} • {isSmartRotationActive ? 'Smart Rotation' : 'Shuffle'}
+          </p>
+        </div>
+
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => setIsMenuOpen((prev) => !prev)}
+            aria-label="More playback options"
+            className="w-10 h-10 rounded-full bg-white/8 border border-white/14 text-[var(--text)] grid place-items-center cursor-pointer hover:bg-white/12"
+          >
+            <MoreVertical className="w-5 h-5" />
+          </button>
+
+          <AnimatePresence>
+            {isMenuOpen && (
+              <motion.div
+                initial={{ opacity: 0, scale: 0.94, y: -6 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.94, y: -6 }}
+                transition={{ duration: 0.16, ease: [0.32, 0.72, 0, 1] }}
+                className="menu-popover absolute right-0 top-12 w-56 rounded-2xl py-1 divide-y divide-white/[0.07] z-20 origin-top-right"
+              >
+                <button
+                  type="button"
+                  disabled={isWeb}
+                  onClick={onToggleCrossfade}
+                  title={isWeb ? 'Available in Electron & Android APK' : 'Toggle Crossfade'}
+                  className={`w-full flex items-center justify-between text-xs px-4 py-3 transition-colors ${
+                    isWeb ? 'opacity-55 cursor-not-allowed' : 'hover:bg-white/[0.06] cursor-pointer'
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5 text-[var(--text)]">
+                    <Volume2 className="w-4 h-4 text-[var(--accent)]" />
+                    Crossfade (3s)
+                  </span>
+                  <span className="font-mono-num text-[11px] font-semibold text-[var(--accent)]">
+                    {isWeb ? 'APP ONLY' : crossfadeEnabled ? 'ON' : 'OFF'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onCycleSleepTimer}
+                  className="w-full flex items-center justify-between text-xs px-4 py-3 hover:bg-white/[0.06] cursor-pointer transition-colors"
+                >
+                  <span className="flex items-center gap-2.5 text-[var(--text)]">
+                    <Moon className="w-4 h-4 text-[var(--accent)]" />
+                    Sleep Timer
+                  </span>
+                  <span className="font-mono-num text-[11px] font-semibold text-[var(--accent)]">
+                    {sleepTimerMin > 0 ? `${sleepTimerMin}m` : 'OFF'}
+                  </span>
+                </button>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+      </div>
+
+      <div className="flex-1 min-h-0 flex flex-col items-center justify-center relative">
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none absolute w-56 h-56 sm:w-72 sm:h-72 rounded-full bg-[var(--accent)]/15 blur-3xl transition-opacity duration-500 ${
+            isPlaying || isDragging ? 'opacity-100' : 'opacity-40'
+          }`}
+        />
+        <div
+          ref={discRef}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp}
+          title="Hold & rotate CD to scrub"
+          className="relative w-[264px] h-[264px] sm:w-[316px] sm:h-[316px] grid place-items-center select-none touch-none cursor-grab active:cursor-grabbing"
+        >
+          <svg className="absolute inset-0 w-full h-full -rotate-90 pointer-events-none" viewBox="0 0 320 320">
+            <circle cx="160" cy="160" r={RING_RADIUS} fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="4.5" />
+            <circle
+              cx="160"
+              cy="160"
+              r={RING_RADIUS}
+              fill="none"
+              stroke="var(--accent)"
+              strokeWidth="4.5"
+              strokeLinecap="round"
+              strokeDasharray={RING_CIRCUMFERENCE}
+              strokeDashoffset={dashOffset}
+            />
+          </svg>
+
+          <div
+            style={isDragging ? { transform: `rotate(${scrubRotationDeg}deg)` } : undefined}
+            className={`cd-disc relative w-[232px] h-[232px] sm:w-[268px] sm:h-[268px] rounded-full grid place-items-center ${
+              isDragging ? '' : `animate-cd-spin ${!isPlaying ? 'animate-cd-paused' : ''}`
+            }`}
+          >
+            <div className="w-[114px] h-[114px] sm:w-[132px] sm:h-[132px] rounded-full overflow-hidden border-2 border-[#070709]/85 bg-gradient-to-br from-[var(--accent)] to-white/20 grid place-items-center">
+              <TrackArtwork
+                videoId={track.videoId}
+                src={track.artworkUrl}
+                alt={track.title}
+                width={132}
+                height={132}
+                className="w-full h-full object-cover pointer-events-none"
+              />
+            </div>
+            <div className="absolute w-7 h-7 rounded-full bg-[#070709] border-2 border-white/25 pointer-events-none" />
+          </div>
+        </div>
+      </div>
+
+      <div className="w-full max-w-xl mx-auto space-y-5 pb-2 shrink-0">
+        <div className="flex items-center justify-between gap-4">
+          <div className="min-w-0 flex-1">
+            <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight truncate">{track.title}</h1>
+            <p className="text-sm text-[var(--text-dim)] truncate mt-0.5">{track.artist}</p>
+            <p className="font-mono-num text-xs text-[var(--text-faint)] mt-1">
+              {formatTime(positionSec)} / {formatTime(track.durationSec)}
+            </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            {!isInLibrary && (
+              <button
+                type="button"
+                onClick={() => onAddTrack?.(track)}
+                className="skin-pill inline-flex items-center gap-1 px-3 py-2 text-xs font-semibold bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent-border)] cursor-pointer hover:opacity-90"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Add
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onToggleGym?.(track.videoId)}
+              title="Toggle Gym"
+              aria-label="Toggle Gym"
+              className={`w-10 h-10 rounded-full border grid place-items-center cursor-pointer ${
+                track.isGym
+                  ? 'bg-[var(--accent-soft)] text-[var(--accent)] border-[var(--accent-border)]'
+                  : 'bg-white/6 text-[var(--text-dim)] border-white/14 hover:text-[var(--text)]'
+              }`}
+            >
+              <Dumbbell className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={onToggleSpotlight}
+              title="Spotlight (14d)"
+              aria-label="Spotlight 14 days"
+              className={`w-10 h-10 rounded-full border grid place-items-center cursor-pointer ${
+                isSpotlit
+                  ? 'bg-[var(--accent-soft)] text-[var(--accent)] border-[var(--accent-border)]'
+                  : 'bg-white/6 text-[var(--text-dim)] border-white/14 hover:text-[var(--text)]'
+              }`}
+            >
+              <Sparkles className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={onSnooze}
+              title="Snooze (30d)"
+              aria-label="Snooze 30 days"
+              className="w-10 h-10 rounded-full bg-white/6 border border-white/14 text-[var(--text-dim)] hover:text-[var(--text)] grid place-items-center cursor-pointer"
+            >
+              <Moon className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] items-center gap-4">
+          <div className="hidden sm:block" aria-hidden="true" />
+
+          <div className="flex items-center justify-center gap-6">
+            <button
+              type="button"
+              onClick={onPrev}
+              aria-label="Previous track"
+              className="w-11 h-11 rounded-full text-[var(--text)] hover:bg-white/10 grid place-items-center cursor-pointer"
+            >
+              <SkipBack className="w-6 h-6" />
+            </button>
+
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.92 }}
+              onClick={onTogglePlay}
+              aria-label={isPlaying ? 'Pause' : 'Play'}
+              className="w-16 h-16 rounded-full bg-[var(--accent)] text-[#070709] grid place-items-center cursor-pointer hover:opacity-90 transition-opacity"
+            >
+              {isPlaying ? <Pause className="w-7 h-7" /> : <Play className="w-7 h-7 ml-0.5" />}
+            </motion.button>
+
+            <button
+              type="button"
+              onClick={onNext}
+              aria-label="Next track"
+              className="w-11 h-11 rounded-full text-[var(--text)] hover:bg-white/10 grid place-items-center cursor-pointer"
+            >
+              <SkipForward className="w-6 h-6" />
+            </button>
+          </div>
+
+          <div className="flex justify-center sm:justify-end">
+            <div className="w-full max-w-[260px] sm:w-auto px-3.5 py-2 sm:p-0 rounded-full bg-white/[0.05] border border-white/[0.08] sm:bg-transparent sm:border-0">
+              <VolumeControl volume={volume} onChangeVolume={onChangeVolume} className="w-full" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}

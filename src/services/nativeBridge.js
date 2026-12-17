@@ -1,0 +1,72 @@
+/**
+ * Unified playback & playlist sync bridge across Web, Electron, and Capacitor (Android Media3).
+ */
+export function getRuntimePlatform() {
+  if (typeof window !== 'undefined' && window.brioDesktop) return 'electron';
+  if (typeof window !== 'undefined' && window.Capacitor?.isNativePlatform?.()) return 'capacitor';
+  return 'web';
+}
+
+export async function syncRemotePlaylist(playlistId, onProgress = null) {
+  if (typeof window !== 'undefined' && window.brioDesktop?.syncPlaylist) {
+    return window.brioDesktop.syncPlaylist(playlistId);
+  }
+
+  const response = await fetch(`/api/yt-playlist?list=${encodeURIComponent(playlistId)}&stream=1`);
+  const contentType = response.headers.get('content-type') || '';
+
+  if (contentType.includes('text/event-stream') && response.body) {
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let finalTracks = [];
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n\n');
+      buffer = lines.pop() || '';
+
+      for (const block of lines) {
+        const line = block.trim();
+        if (!line.startsWith('data:')) continue;
+        const event = JSON.parse(line.slice(5).trim());
+        if (event.type === 'progress') onProgress?.(event);
+        if (event.type === 'error') throw new Error(event.error || 'Failed to fetch playlist.');
+        if (event.type === 'done') finalTracks = event.tracks || [];
+      }
+    }
+    return finalTracks;
+  }
+
+  const payload = await response.json();
+  if (!response.ok) {
+    throw new Error(payload?.error || 'Failed to fetch YouTube Music playlist.');
+  }
+  return payload.tracks || [];
+}
+
+export async function searchRemoteTracks(query) {
+  const trimmed = String(query || '').trim();
+  if (!trimmed) return [];
+  const response = await fetch(`/api/yt-search?q=${encodeURIComponent(trimmed)}`);
+  const payload = await response.json();
+  if (!response.ok) {
+    throw new Error(payload?.error || 'YouTube Music search failed.');
+  }
+  return payload.tracks || [];
+}
+
+export async function resolveTrackStream(videoId) {
+  if (typeof window !== 'undefined' && window.brioDesktop?.resolveStreamUrl) {
+    return window.brioDesktop.resolveStreamUrl(videoId);
+  }
+  return null;
+}
+
+export function updateDesktopTrayTitle(title) {
+  if (typeof window !== 'undefined' && window.brioDesktop?.updateTrayTitle) {
+    window.brioDesktop.updateTrayTitle(title);
+  }
+}

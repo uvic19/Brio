@@ -1,0 +1,16 @@
+# Private strategy & agent config (never commit or package for open-source release)
+docs/
+.agents/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Dependencies & build outputs
+node_modules/
+dist/
+build/
+android/app/build/
+electron-dist/
+.DS_Store

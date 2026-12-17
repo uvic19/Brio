@@ -1,0 +1,105 @@
+import { resolve } from 'node:path';
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
+import {
+  fetchArtistImage,
+  fetchYouTubePlaylistTracks,
+  searchYouTubeTracks,
+} from './src/services/ytPlaylistServer.js';
+
+function brioDevMiddleware() {
+  return {
+    name: 'brio-dev-routes',
+    configureServer(server) {
+      server.middlewares.use(async (req, res, next) => {
+        if (
+          req.url === '/app' ||
+          req.url?.startsWith('/app?') ||
+          req.url === '/app/' ||
+          req.url === '/authenticate' ||
+          req.url?.startsWith('/authenticate?')
+        ) {
+          req.url = '/app/index.html';
+          next();
+          return;
+        }
+
+        if (req.url?.startsWith('/api/yt-artist')) {
+          const reqUrl = new URL(req.url, 'http://localhost');
+          const name = reqUrl.searchParams.get('name') || '';
+          res.setHeader('Content-Type', 'application/json');
+          const url = await fetchArtistImage(name);
+          res.statusCode = 200;
+          res.end(JSON.stringify({ url }));
+          return;
+        }
+
+        if (req.url?.startsWith('/api/yt-search')) {
+          const reqUrl = new URL(req.url, 'http://localhost');
+          const query = reqUrl.searchParams.get('q') || '';
+          res.setHeader('Content-Type', 'application/json');
+          try {
+            const tracks = await searchYouTubeTracks(query);
+            res.statusCode = 200;
+            res.end(JSON.stringify({ tracks }));
+          } catch (err) {
+            console.error('Dev yt-search error:', err);
+            res.statusCode = 500;
+            res.end(JSON.stringify({ error: err?.message || 'Search failed' }));
+          }
+          return;
+        }
+
+        if (req.url?.startsWith('/api/yt-playlist')) {
+          const reqUrl = new URL(req.url, 'http://localhost');
+          const playlistId = reqUrl.searchParams.get('list');
+          const isStream = reqUrl.searchParams.get('stream') === '1';
+
+          if (isStream) {
+            res.setHeader('Content-Type', 'text/event-stream');
+            res.setHeader('Cache-Control', 'no-cache');
+            res.setHeader('Connection', 'keep-alive');
+            try {
+              const tracks = await fetchYouTubePlaylistTracks(playlistId, 20, (progress) => {
+                res.write(`data: ${JSON.stringify({ type: 'progress', ...progress })}\n\n`);
+              });
+              res.write(`data: ${JSON.stringify({ type: 'done', tracks })}\n\n`);
+            } catch (err) {
+              console.error('Dev yt-playlist stream error:', err);
+              res.write(`data: ${JSON.stringify({ type: 'error', error: err?.message || 'Failed to fetch playlist' })}\n\n`);
+            }
+            res.end();
+            return;
+          }
+
+          res.setHeader('Content-Type', 'application/json');
+          try {
+            const tracks = await fetchYouTubePlaylistTracks(playlistId);
+            res.statusCode = 200;
+            res.end(JSON.stringify({ tracks }));
+          } catch (err) {
+            console.error('Dev yt-playlist error:', err);
+            res.statusCode = 500;
+            res.end(JSON.stringify({ error: err?.message || 'Failed to fetch playlist' }));
+          }
+          return;
+        }
+
+        next();
+      });
+    },
+  };
+}
+
+export default defineConfig({
+  plugins: [react(), tailwindcss(), brioDevMiddleware()],
+  build: {
+    rollupOptions: {
+      input: {
+        main: resolve(__dirname, 'index.html'),
+        app: resolve(__dirname, 'app/index.html'),
+      },
+    },
+  },
+});

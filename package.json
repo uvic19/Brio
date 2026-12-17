@@ -1,0 +1,34 @@
+{
+  "name": "brio",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Minimal, dark-themed cross-platform personal music player with Smart Rotation, Turntable View, and YouTube Music delta-sync.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "lint": "eslint src",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "firebase": "^13.5.1",
+    "framer-motion": "^15.0.3",
+    "lucide-react": "^0.511.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "react-icons": "^5.5.0",
+    "youtubei.js": "^18.3.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.26.0",
+    "@tailwindcss/vite": "^4.1.6",
+    "@vitejs/plugin-react": "^4.4.1",
+    "eslint": "^9.26.0",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "eslint-plugin-react-refresh": "^0.4.20",
+    "globals": "^16.0.0",
+    "tailwindcss": "^4.1.6",
+    "vitest": "^4.1.12"
+  }
+}

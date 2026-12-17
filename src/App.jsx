@@ -1,0 +1,863 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { MotionConfig } from 'framer-motion';
+import { DEFAULT_SKIN_ID, DEFAULT_THEME_ID } from './config/themes';
+import {
+  applyDeltaSyncBatch,
+  fetchPlaybackState,
+  fetchUserTracks,
+  savePlaybackState,
+  saveTrackUpdate,
+  signInWithGoogle,
+  signOutUser,
+  subscribeToAuthChanges,
+} from './services/firebase';
+import { getRuntimePlatform } from './services/nativeBridge';
+import { RingBuffer } from './services/ringBuffer';
+import { InvertedSearchIndex } from './services/searchIndex';
+import { SmartRotationHeap, isTrackEligible } from './services/smartRotation';
+import { YouTubeWebPlayer } from './services/ytWebPlayer';
+import { extractPosterTint } from './utils/posterTint';
+import { AuthGate } from './components/AuthGate';
+import { ClassicPlayer } from './components/ClassicPlayer';
+import { HeaderBar } from './components/HeaderBar';
+import { MiniPlayer } from './components/MiniPlayer';
+import { PillsBar } from './components/PillsBar';
+import { SettingsPage } from './components/SettingsPage';
+import { EmptyLibraryState, ErrorBanner, LibrarySkeleton } from './components/StatusViews';
+import { SyncPage } from './components/SyncPage';
+import { TrackList } from './components/TrackList';
+import { TurntablePlayer } from './components/TurntablePlayer';
+import { UpNextStrip } from './components/UpNextStrip';
+
+const DAY_MS = 86_400_000;
+const SLEEP_OPTIONS = [0, 15, 30, 60];
+const PILL_LABELS = { fresh: 'Fresh Rotation', gym: 'Gym', unheard: '60+ Days Unheard' };
+const PREFS_KEY = 'brio_prefs_v1';
+const SESSION_KEY = 'brio_has_session';
+const TRACKS_CACHE_KEY = 'brio_tracks_cache_v1';
+const VALID_PAGES = new Set(['library', 'player', 'settings', 'sync']);
+
+function loadCachedTracks() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(TRACKS_CACHE_KEY) || '[]');
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function getPageFromHash() {
+  const raw = window.location.hash.replace(/^#/, '');
+  return VALID_PAGES.has(raw) ? raw : 'library';
+}
+
+function loadPrefs() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}');
+    return {
+      skinId: parsed.skinId || DEFAULT_SKIN_ID,
+      themeId: parsed.themeId || DEFAULT_THEME_ID,
+      playerView: parsed.playerView || 'turntable',
+      crossfadeEnabled: parsed.crossfadeEnabled ?? true,
+      isSmartRotationActive: parsed.isSmartRotationActive ?? true,
+      volume: typeof parsed.volume === 'number' ? parsed.volume : 80,
+      sortBy: parsed.sortBy || 'default',
+      activeTrackId: parsed.activeTrackId || null,
+      positionSec: typeof parsed.positionSec === 'number' ? parsed.positionSec : 0,
+      playbackUpdatedAt: parsed.playbackUpdatedAt || 0,
+    };
+  } catch {
+    return {
+      skinId: DEFAULT_SKIN_ID,
+      themeId: DEFAULT_THEME_ID,
+      playerView: 'turntable',
+      crossfadeEnabled: true,
+      isSmartRotationActive: true,
+      volume: 80,
+      sortBy: 'default',
+      activeTrackId: null,
+      positionSec: 0,
+      playbackUpdatedAt: 0,
+    };
+  }
+}
+
+export default function App() {
+  const initialPrefs = useMemo(() => loadPrefs(), []);
+  const [user, setUser] = useState(null);
+  const [hasCachedSession] = useState(() => localStorage.getItem(SESSION_KEY) === '1');
+  const [isCheckingAuth, setIsCheckingAuth] = useState(true);
+  const [authError, setAuthError] = useState('');
+  const [tracks, setTracks] = useState(loadCachedTracks);
+  const [activePage, setActivePage] = useState(getPageFromHash);
+  const [uxState, setUxState] = useState('ready');
+  const skinId = DEFAULT_SKIN_ID;
+  const [themeId, setThemeId] = useState(initialPrefs.themeId);
+  const [playerView, setPlayerView] = useState(initialPrefs.playerView);
+  const [activePill, setActivePill] = useState('fresh');
+  const [sortBy, setSortBy] = useState(initialPrefs.sortBy);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [activeTrackId, setActiveTrackId] = useState(initialPrefs.activeTrackId);
+  const [externalTrack, setExternalTrack] = useState(null);
+  const [positionSec, setPositionSec] = useState(initialPrefs.positionSec);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [isSmartRotationActive, setIsSmartRotationActive] = useState(initialPrefs.isSmartRotationActive);
+  const [crossfadeEnabled, setCrossfadeEnabled] = useState(initialPrefs.crossfadeEnabled);
+  const [volume, setVolume] = useState(initialPrefs.volume);
+  const [sleepTimerMin, setSleepTimerMin] = useState(0);
+  const [playNextQueue, setPlayNextQueue] = useState([]);
+  const [posterTint, setPosterTint] = useState(null);
+
+  const historyRef = useRef(new RingBuffer(50));
+  const ytPlayerRef = useRef(null);
+  const handleNextRef = useRef(null);
+  const activeTrackRef = useRef(null);
+  const persistTrackRef = useRef(null);
+  const lastNonZeroVolRef = useRef(volume > 0 ? volume : 80);
+  const shortcutsRef = useRef({});
+  const isScrubbingRef = useRef(false);
+  const wasPlayingBeforeScrubRef = useRef(false);
+
+  const navigateTo = useCallback((page) => {
+    const nextPage = VALID_PAGES.has(page) ? page : 'library';
+    setActivePage(nextPage);
+    if (window.location.hash !== `#${nextPage}`) {
+      window.location.hash = `#${nextPage}`;
+    }
+  }, []);
+
+  useEffect(() => {
+    const onHashChange = () => setActivePage(getPageFromHash());
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  useEffect(() => {
+    return subscribeToAuthChanges(async (firebaseUser) => {
+      setUser(firebaseUser);
+      setIsCheckingAuth(false);
+      if (firebaseUser) {
+        localStorage.setItem(SESSION_KEY, '1');
+        if (window.location.pathname === '/authenticate') {
+          window.history.replaceState(null, '', `/app${window.location.hash}`);
+        }
+        try {
+          const [cloudTracks, cloudPlayback] = await Promise.all([
+            fetchUserTracks(firebaseUser.uid),
+            fetchPlaybackState(firebaseUser.uid),
+          ]);
+          if (cloudTracks.length > 0) {
+            setTracks(cloudTracks);
+          }
+          if (cloudPlayback?.activeTrackId && (cloudPlayback.updatedAt || 0) >= initialPrefs.playbackUpdatedAt) {
+            setActiveTrackId(cloudPlayback.activeTrackId);
+            setPositionSec(cloudPlayback.positionSec || 0);
+            ytPlayerRef.current?.cue(cloudPlayback.activeTrackId, cloudPlayback.positionSec || 0);
+          } else if (initialPrefs.activeTrackId) {
+            ytPlayerRef.current?.cue(initialPrefs.activeTrackId, initialPrefs.positionSec || 0);
+          }
+        } catch (err) {
+          console.error('Failed to load Firestore tracks:', err);
+        } finally {
+          setUxState('ready');
+        }
+      } else {
+        localStorage.removeItem(SESSION_KEY);
+        localStorage.removeItem(TRACKS_CACHE_KEY);
+        setUxState('ready');
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(TRACKS_CACHE_KEY, JSON.stringify(tracks));
+    } catch {
+      // Ignore storage quota errors for very large libraries
+    }
+  }, [tracks]);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', themeId);
+    document.documentElement.setAttribute('data-skin', skinId);
+    try {
+      localStorage.setItem(
+        PREFS_KEY,
+        JSON.stringify({
+          skinId,
+          themeId,
+          playerView,
+          crossfadeEnabled,
+          isSmartRotationActive,
+          volume,
+          sortBy,
+          activeTrackId,
+          positionSec: Math.round(positionSec),
+          playbackUpdatedAt: Date.now(),
+        })
+      );
+    } catch {
+      // Ignore storage quota errors in restricted WebViews
+    }
+  }, [themeId, skinId, playerView, crossfadeEnabled, isSmartRotationActive, volume, sortBy, activeTrackId, positionSec]);
+
+  useEffect(() => {
+    if (!user || !activeTrackId) return undefined;
+    const timer = setInterval(() => {
+      if (isPlaying) {
+        savePlaybackState(user.uid, { activeTrackId, positionSec: Math.round(positionSec) }).catch((err) =>
+          console.error('Playback sync failed:', err)
+        );
+      }
+    }, 10000);
+    return () => clearInterval(timer);
+  }, [user, activeTrackId, isPlaying, positionSec]);
+
+  const activeTrack =
+    tracks.find((t) => t.videoId === activeTrackId) ||
+    (externalTrack?.videoId === activeTrackId ? externalTrack : null) ||
+    tracks[0] ||
+    null;
+  const isSpotlit = Boolean(activeTrack?.spotlightUntil && activeTrack.spotlightUntil > Date.now());
+
+  useEffect(() => {
+    let isCancelled = false;
+    extractPosterTint(activeTrack?.artworkUrl).then((tint) => {
+      if (!isCancelled) setPosterTint(tint);
+    });
+    return () => {
+      isCancelled = true;
+    };
+  }, [activeTrack?.artworkUrl]);
+
+  useEffect(() => {
+    const ytPlayer = new YouTubeWebPlayer({
+      elementId: 'brio-yt-player',
+      onEnded: () => handleNextRef.current?.(),
+      onError: (code) => {
+        console.error('YouTube Web Player error code:', code);
+        const current = activeTrackRef.current;
+        const isEmbedBlocked = code === 101 || code === 150;
+        if (isEmbedBlocked) {
+          setAuthError(
+            `"${current?.title || 'Track'}" blocks browser embed playback (YouTube ${code}). Skipping — plays natively in Electron & Android APK.`
+          );
+        } else {
+          if (current?.videoId && !current.videoId.startsWith('ytm-')) {
+            setTracks((prev) =>
+              prev.map((t) => {
+                if (t.videoId !== current.videoId) return t;
+                const updated = { ...t, isDeadLink: true };
+                persistTrackRef.current?.(updated);
+                return updated;
+              })
+            );
+          }
+          setAuthError(`"${current?.title || 'Track'}" is unavailable (YouTube ${code}). Flagged & skipping.`);
+        }
+        handleNextRef.current?.();
+      },
+    });
+    ytPlayerRef.current = ytPlayer;
+    ytPlayer.setVolume(volume);
+    return () => ytPlayer.destroy();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!isPlaying) return undefined;
+    const duration = activeTrack?.durationSec || 200;
+    const isRealYtTrack = Boolean(activeTrack?.videoId && !activeTrack.videoId.startsWith('ytm-'));
+    let lastTime = performance.now();
+    let frameId = 0;
+
+    const tick = (now) => {
+      const elapsedSec = (now - lastTime) / 1000;
+      lastTime = now;
+      if (!isScrubbingRef.current) {
+        if (isRealYtTrack) {
+          const ytState = ytPlayerRef.current?.getPlayerState?.();
+          const ytTime = ytPlayerRef.current?.getCurrentTime();
+          if (ytState === 1 && typeof ytTime === 'number' && ytTime >= 0) {
+            setPositionSec(ytTime);
+          }
+        } else {
+          setPositionSec((prev) => {
+            const next = prev + elapsedSec;
+            return next < duration ? next : 0;
+          });
+        }
+      }
+      frameId = requestAnimationFrame(tick);
+    };
+
+    frameId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frameId);
+  }, [isPlaying, activeTrack?.durationSec, activeTrack?.videoId]);
+
+  useEffect(() => {
+    if (!sleepTimerMin || !isPlaying) return undefined;
+    const totalMs = sleepTimerMin * 60_000;
+    const fadeMs = Math.min(10_000, totalMs);
+    const startVolume = volume;
+    const startedAt = Date.now();
+
+    const interval = setInterval(() => {
+      const remaining = totalMs - (Date.now() - startedAt);
+      if (remaining <= 0) {
+        clearInterval(interval);
+        ytPlayerRef.current?.pause();
+        ytPlayerRef.current?.setVolume(startVolume);
+        setIsPlaying(false);
+        setSleepTimerMin(0);
+        return;
+      }
+      if (remaining <= fadeMs) {
+        const fadedVolume = Math.max(0, Math.round(startVolume * (remaining / fadeMs)));
+        ytPlayerRef.current?.setVolume(fadedVolume);
+      }
+    }, 500);
+
+    return () => {
+      clearInterval(interval);
+      ytPlayerRef.current?.setVolume(startVolume);
+    };
+  }, [sleepTimerMin, isPlaying, volume]);
+
+  const searchIndex = useMemo(() => new InvertedSearchIndex(tracks), [tracks]);
+  const rotationHeap = useMemo(
+    () => new SmartRotationHeap(tracks, { pill: activePill }),
+    [tracks, activePill]
+  );
+
+  const filteredTracks = useMemo(() => {
+    const now = Date.now();
+    const eligible = tracks.filter((track) => isTrackEligible(track, activePill, now));
+    if (sortBy === 'default') return eligible;
+    return [...eligible].sort((a, b) => {
+      if (sortBy === 'recent') return (b.addedAt || 0) - (a.addedAt || 0);
+      if (sortBy === 'title') return (a.title || '').localeCompare(b.title || '');
+      if (sortBy === 'artist') return (a.artist || '').localeCompare(b.artist || '');
+      if (sortBy === 'plays') return (b.playCount || 0) - (a.playCount || 0);
+      if (sortBy === 'duration') return (b.durationSec || 0) - (a.durationSec || 0);
+      return 0;
+    });
+  }, [tracks, activePill, sortBy]);
+
+  const searchResults = useMemo(() => {
+    if (!searchQuery.trim()) return [];
+    return searchIndex.search(searchQuery, tracks).slice(0, 12);
+  }, [tracks, searchQuery, searchIndex]);
+
+  const pillCounts = useMemo(() => {
+    const now = Date.now();
+    return {
+      fresh: tracks.filter((t) => isTrackEligible(t, 'fresh', now)).length,
+      gym: tracks.filter((t) => isTrackEligible(t, 'gym', now)).length,
+      unheard: tracks.filter((t) => isTrackEligible(t, 'unheard', now)).length,
+    };
+  }, [tracks]);
+
+  const queuedIds = useMemo(() => new Set(playNextQueue.map((t) => t.videoId)), [playNextQueue]);
+  const libraryIds = useMemo(() => new Set(tracks.map((t) => t.videoId)), [tracks]);
+  const isActiveInLibrary = Boolean(activeTrack?.videoId && libraryIds.has(activeTrack.videoId));
+
+  const handleVolumeChange = (nextVolume) => {
+    setVolume(nextVolume);
+    ytPlayerRef.current?.setVolume(nextVolume);
+  };
+
+  const handleAddTrack = (track) => {
+    if (!track?.videoId || libraryIds.has(track.videoId)) return;
+    setTracks((prev) => [track, ...prev]);
+    persistTrackIfSignedIn(track);
+  };
+
+  const playTrack = (track, recordHistory = true, updateRotationStats = isSmartRotationActive) => {
+    if (!track) return;
+    if (recordHistory && activeTrack && activeTrack.videoId !== track.videoId) {
+      historyRef.current.push(activeTrack);
+    }
+    const now = Date.now();
+    if (!libraryIds.has(track.videoId)) {
+      setExternalTrack(track);
+    } else if (updateRotationStats) {
+      setTracks((prev) =>
+        prev.map((t) => {
+          if (t.videoId !== track.videoId) return t;
+          const updated = { ...t, playCount: (t.playCount || 0) + 1, lastPlayedAt: now };
+          persistTrackIfSignedIn(updated);
+          return updated;
+        })
+      );
+    }
+    setActiveTrackId(track.videoId);
+    setPositionSec(0);
+    setIsPlaying(true);
+    if (user) {
+      savePlaybackState(user.uid, { activeTrackId: track.videoId, positionSec: 0 }).catch((err) =>
+        console.error('Playback sync failed:', err)
+      );
+    }
+    if (!track.videoId.startsWith('ytm-')) {
+      ytPlayerRef.current?.loadAndPlay(track.videoId, 0);
+    } else {
+      ytPlayerRef.current?.pause();
+    }
+  };
+
+  const handleTogglePlay = () => {
+    setIsPlaying((prev) => {
+      const next = !prev;
+      if (activeTrack && !activeTrack.videoId.startsWith('ytm-')) {
+        if (next) ytPlayerRef.current?.play();
+        else ytPlayerRef.current?.pause();
+      }
+      if (!next && user && activeTrack) {
+        savePlaybackState(user.uid, { activeTrackId: activeTrack.videoId, positionSec: Math.round(positionSec) }).catch(
+          (err) => console.error('Playback sync failed:', err)
+        );
+      }
+      return next;
+    });
+  };
+
+  const handleSeek = (nextSec, shouldCommit = true) => {
+    setPositionSec(nextSec);
+    if (shouldCommit && activeTrack && !activeTrack.videoId.startsWith('ytm-')) {
+      ytPlayerRef.current?.seekTo(nextSec);
+    }
+  };
+
+  const handleScrubStart = () => {
+    isScrubbingRef.current = true;
+    wasPlayingBeforeScrubRef.current = isPlaying;
+    if (isPlaying) {
+      if (activeTrack && !activeTrack.videoId.startsWith('ytm-')) {
+        ytPlayerRef.current?.pause();
+      }
+      setIsPlaying(false);
+    }
+  };
+
+  const handleScrubEnd = (finalSec) => {
+    isScrubbingRef.current = false;
+    setPositionSec(finalSec);
+    if (activeTrack && !activeTrack.videoId.startsWith('ytm-')) {
+      ytPlayerRef.current?.seekTo(finalSec);
+      if (wasPlayingBeforeScrubRef.current) {
+        ytPlayerRef.current?.play();
+      }
+    }
+    if (wasPlayingBeforeScrubRef.current) {
+      setIsPlaying(true);
+    }
+    wasPlayingBeforeScrubRef.current = false;
+  };
+
+  const handleNext = () => {
+    if (playNextQueue.length > 0) {
+      const [nextQueued, ...rest] = playNextQueue;
+      setPlayNextQueue(rest);
+      playTrack(nextQueued);
+      return;
+    }
+
+    if (isSmartRotationActive) {
+      const now = Date.now();
+      let candidate = rotationHeap.popNext();
+      if (candidate && candidate.videoId === activeTrackId && rotationHeap.size() > 0) {
+        candidate = rotationHeap.popNext();
+      }
+      if (candidate) {
+        const updated = { ...candidate, playCount: (candidate.playCount || 0) + 1, lastPlayedAt: now };
+        rotationHeap.updateTrack(updated, now);
+        playTrack(candidate, true, true);
+        return;
+      }
+    }
+
+    if (filteredTracks.length > 0) {
+      const pool = filteredTracks.length > 1
+        ? filteredTracks.filter((t) => t.videoId !== activeTrackId)
+        : filteredTracks;
+      const randomTrack = pool[Math.floor(Math.random() * pool.length)];
+      playTrack(randomTrack, true, false);
+    }
+  };
+
+  const handlePrev = () => {
+    const previousTrack = historyRef.current.popPrevious();
+    if (previousTrack) {
+      playTrack(previousTrack, false);
+      return;
+    }
+    if (filteredTracks.length === 0) return;
+    const idx = filteredTracks.findIndex((t) => t.videoId === activeTrackId);
+    playTrack(filteredTracks[(idx - 1 + filteredTracks.length) % filteredTracks.length], false);
+  };
+
+  useEffect(() => {
+    handleNextRef.current = handleNext;
+    activeTrackRef.current = activeTrack;
+    persistTrackRef.current = persistTrackIfSignedIn;
+    shortcutsRef.current = {
+      togglePlay: handleTogglePlay,
+      seekBy: (delta) => {
+        const duration = activeTrack?.durationSec || 0;
+        const nextSec = Math.max(0, Math.min(duration, positionSec + delta));
+        handleSeek(nextSec);
+      },
+      prev: handlePrev,
+      next: handleNext,
+      toggleSpotlight: handleToggleSpotlight,
+      toggleMute: () => {
+        if (volume > 0) {
+          lastNonZeroVolRef.current = volume;
+          handleVolumeChange(0);
+        } else {
+          handleVolumeChange(lastNonZeroVolRef.current || 80);
+        }
+      },
+    };
+  });
+
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      const tag = e.target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || e.target?.isContentEditable) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+      const key = e.key.toLowerCase();
+      if (e.code === 'Space') {
+        e.preventDefault();
+        shortcutsRef.current.togglePlay?.();
+      } else if (key === 'j') {
+        shortcutsRef.current.seekBy?.(-10);
+      } else if (key === 'l') {
+        shortcutsRef.current.seekBy?.(10);
+      } else if (e.key === 'ArrowLeft') {
+        shortcutsRef.current.prev?.();
+      } else if (e.key === 'ArrowRight') {
+        shortcutsRef.current.next?.();
+      } else if (key === 's') {
+        shortcutsRef.current.toggleSpotlight?.();
+      } else if (key === 'm') {
+        shortcutsRef.current.toggleMute?.();
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const handleSignIn = async () => {
+    setAuthError('');
+    try {
+      await signInWithGoogle();
+    } catch (err) {
+      console.error('Google sign-in failed:', err);
+      const message =
+        err?.code === 'auth/configuration-not-found'
+          ? 'Enable Authentication → Google Sign-In in Firebase Console for brio-8881d.'
+          : err?.message || 'Sign-in failed. Check Firebase Auth settings.';
+      setAuthError(message);
+      setUxState('error');
+    }
+  };
+
+  const handleSignOut = async () => {
+    try {
+      await signOutUser();
+    } catch (err) {
+      console.error('Sign-out failed:', err);
+    }
+  };
+
+  const persistTrackIfSignedIn = (track) => {
+    if (!user || !track) return;
+    saveTrackUpdate(user.uid, track).catch((err) => console.error('Firestore save failed:', err));
+  };
+
+  const handleToggleSpotlight = () => {
+    const now = Date.now();
+    setTracks((prev) =>
+      prev.map((t) => {
+        if (t.videoId !== activeTrack.videoId) return t;
+        const updated = {
+          ...t,
+          spotlightUntil: t.spotlightUntil && t.spotlightUntil > now ? null : now + 14 * DAY_MS,
+        };
+        persistTrackIfSignedIn(updated);
+        return updated;
+      })
+    );
+  };
+
+  const handleSnooze = () => {
+    const snoozeUntil = Date.now() + 30 * DAY_MS;
+    setTracks((prev) =>
+      prev.map((t) => {
+        if (t.videoId !== activeTrack.videoId) return t;
+        const updated = { ...t, snoozedUntil: snoozeUntil };
+        persistTrackIfSignedIn(updated);
+        return updated;
+      })
+    );
+    handleNext();
+  };
+
+  const handleToggleGym = (videoId) => {
+    setTracks((prev) =>
+      prev.map((t) => {
+        if (t.videoId !== videoId) return t;
+        const updated = { ...t, isGym: !t.isGym };
+        persistTrackIfSignedIn(updated);
+        return updated;
+      })
+    );
+  };
+
+  const handleRemoveTrack = (track) => {
+    if (!track?.videoId) return;
+    setTracks((prev) => prev.filter((t) => t.videoId !== track.videoId));
+    setPlayNextQueue((prev) => prev.filter((t) => t.videoId !== track.videoId));
+    if (activeTrackId === track.videoId) {
+      handleNext();
+    }
+    if (user) {
+      applyDeltaSyncBatch(user.uid, [], [track]).catch((err) =>
+        console.error('Failed to remove track from Firestore:', err)
+      );
+    }
+  };
+
+  const handleCycleSleepTimer = () => {
+    const nextIdx = (SLEEP_OPTIONS.indexOf(sleepTimerMin) + 1) % SLEEP_OPTIONS.length;
+    setSleepTimerMin(SLEEP_OPTIONS[nextIdx]);
+  };
+
+  const handleResetRotation = () => {
+    const resetTracks = tracks.map((t) => ({
+      ...t,
+      playCount: 0,
+      lastPlayedAt: null,
+      spotlightUntil: null,
+      snoozedUntil: null,
+    }));
+    historyRef.current.clear();
+    setTracks(resetTracks);
+    if (user && resetTracks.length > 0) {
+      applyDeltaSyncBatch(user.uid, resetTracks, []).catch((err) =>
+        console.error('Failed to reset rotation in Firestore:', err)
+      );
+    }
+  };
+
+  const PlayerComponent = playerView === 'turntable' ? TurntablePlayer : ClassicPlayer;
+  const activeOrbStyle = activePage === 'player' && posterTint ? { background: posterTint } : undefined;
+  const isWeb = getRuntimePlatform() === 'web';
+
+  useEffect(() => {
+    if (isWeb && !isCheckingAuth && !user && window.location.pathname !== '/authenticate') {
+      window.history.replaceState(null, '', '/authenticate');
+    }
+  }, [isWeb, isCheckingAuth, user]);
+
+  if (isWeb && !hasCachedSession && !user) {
+    return (
+      <AuthGate
+        isCheckingAuth={false}
+        authError={authError}
+        onSignIn={handleSignIn}
+        onClearError={() => setAuthError('')}
+      />
+    );
+  }
+
+  return (
+    <MotionConfig reducedMotion="user">
+      <div className="relative h-[100dvh] overflow-hidden bg-[var(--bg)] text-[var(--text)] flex flex-col">
+        <div className="ambient-field" aria-hidden="true">
+          <div className="orb orb-1" style={activeOrbStyle} />
+          <div className="orb orb-2" />
+          <div className="orb orb-3" style={activeOrbStyle} />
+        </div>
+
+        <div className="relative z-10 w-full flex-1 min-h-0 flex flex-col">
+          <div className="shrink-0">
+            {activePage !== 'player' && (
+              <HeaderBar
+                user={user}
+                isCheckingAuth={isCheckingAuth}
+                hasCachedSession={hasCachedSession}
+                searchQuery={searchQuery}
+                searchResults={searchResults}
+                libraryIds={libraryIds}
+                onSearchChange={setSearchQuery}
+                onSelectTrack={playTrack}
+                onOpenPlayer={() => navigateTo('player')}
+                onQueueNext={(track) => setPlayNextQueue((prev) => [...prev, track])}
+                onAddTrack={handleAddTrack}
+                onSignIn={handleSignIn}
+                onSignOut={handleSignOut}
+                onOpenSettings={() => navigateTo('settings')}
+                onOpenSync={() => navigateTo('sync')}
+              />
+            )}
+          </div>
+
+          {activePage === 'player' && activeTrack ? (
+            <div className="flex-1 min-h-0">
+              <PlayerComponent
+                key={activeTrack.videoId}
+                track={activeTrack}
+                activePillLabel={PILL_LABELS[activePill] || 'Fresh Rotation'}
+                isSmartRotationActive={isSmartRotationActive}
+                positionSec={positionSec}
+                isPlaying={isPlaying}
+                isInLibrary={isActiveInLibrary}
+                isSpotlit={isSpotlit}
+                crossfadeEnabled={crossfadeEnabled}
+                sleepTimerMin={sleepTimerMin}
+                volume={volume}
+                onChangeVolume={handleVolumeChange}
+                onAddTrack={handleAddTrack}
+                onSeek={handleSeek}
+                onScrubStart={handleScrubStart}
+                onScrubEnd={handleScrubEnd}
+                onBack={() => navigateTo('library')}
+                onTogglePlay={handleTogglePlay}
+                onPrev={handlePrev}
+                onNext={handleNext}
+                onToggleSpotlight={handleToggleSpotlight}
+                onToggleGym={handleToggleGym}
+                onSnooze={handleSnooze}
+                onToggleCrossfade={() => setCrossfadeEnabled((c) => !c)}
+                onCycleSleepTimer={handleCycleSleepTimer}
+              />
+            </div>
+          ) : (
+            <main className="flex-1 min-h-0 overflow-y-auto w-full px-4 sm:px-6 lg:px-8 py-6">
+                {activePage === 'settings' && (
+                  <SettingsPage
+                    themeId={themeId}
+                    playerView={playerView}
+                    crossfadeEnabled={crossfadeEnabled}
+                    onBack={() => navigateTo('library')}
+                    onChangeTheme={setThemeId}
+                    onChangePlayerView={setPlayerView}
+                    onToggleCrossfade={() => setCrossfadeEnabled((c) => !c)}
+                    onResetRotation={handleResetRotation}
+                    onOpenSync={() => navigateTo('sync')}
+                  />
+                )}
+
+                {activePage === 'sync' && (
+                  <SyncPage
+                    user={user}
+                    tracks={tracks}
+                    activeTrackId={activeTrackId}
+                    isPlaying={isPlaying}
+                    onPlayTrack={playTrack}
+                    onTogglePlay={handleTogglePlay}
+                    onTracksUpdated={setTracks}
+                    onBack={() => navigateTo('library')}
+                  />
+                )}
+
+                {activePage === 'library' && (
+                  <div className="space-y-6">
+                    <div className="flex items-baseline justify-between gap-3 flex-wrap">
+                      <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight">Your Library</h1>
+                      <span className="font-mono-num text-xs text-[var(--text-dim)]">
+                        {filteredTracks.length} tracks
+                      </span>
+                    </div>
+
+                    <PillsBar
+                      activePill={activePill}
+                      pillCounts={pillCounts}
+                      isSmartRotationActive={isSmartRotationActive}
+                      onSelectPill={setActivePill}
+                      onToggleSmartRotation={() => {
+                        setIsSmartRotationActive((prev) => {
+                          const next = !prev;
+                          if (next && !isPlaying) {
+                            const topTrack = rotationHeap.peek() || filteredTracks[0];
+                            if (topTrack) playTrack(topTrack, true, true);
+                          }
+                          return next;
+                        });
+                      }}
+                    />
+
+                    <UpNextStrip
+                      queue={playNextQueue}
+                      onRemove={(removeIdx) =>
+                        setPlayNextQueue((prev) => prev.filter((_, idx) => idx !== removeIdx))
+                      }
+                      onClear={() => setPlayNextQueue([])}
+                      onPlayTrack={(track, idx) => {
+                        setPlayNextQueue((prev) => prev.filter((_, i) => i !== idx));
+                        playTrack(track);
+                      }}
+                    />
+
+                    {uxState === 'ready' && authError && (
+                      <ErrorBanner message={authError} onRetry={() => setAuthError('')} />
+                    )}
+                    {uxState === 'loading' && <LibrarySkeleton />}
+                    {uxState === 'error' && (
+                      <ErrorBanner
+                        message={authError || 'Could not reach Firestore or YouTube Music. Check your connection and retry.'}
+                        onRetry={() => {
+                          setAuthError('');
+                          setUxState('ready');
+                        }}
+                      />
+                    )}
+                    {uxState === 'empty' && <EmptyLibraryState onSyncClick={() => navigateTo('sync')} />}
+                    {uxState === 'ready' && (
+                      filteredTracks.length === 0 ? (
+                        <EmptyLibraryState onSyncClick={() => navigateTo('sync')} />
+                      ) : (
+                        <TrackList
+                          tracks={filteredTracks}
+                            activeTrackId={activeTrackId}
+                            queuedIds={queuedIds}
+                            sortBy={sortBy}
+                            onChangeSort={setSortBy}
+                            onSelectTrack={playTrack}
+                            onQueueNext={(track) => setPlayNextQueue((prev) => [...prev, track])}
+                            onRemoveTrack={handleRemoveTrack}
+                            onToggleGym={handleToggleGym}
+                          />
+                      )
+                    )}
+                  </div>
+                )}
+              </main>
+          )}
+        </div>
+
+        {activePage !== 'player' && (
+          <MiniPlayer
+            track={activeTrack}
+            positionSec={positionSec}
+            isPlaying={isPlaying}
+            isInLibrary={isActiveInLibrary}
+            volume={volume}
+            onChangeVolume={handleVolumeChange}
+            onAddTrack={handleAddTrack}
+            onSeek={handleSeek}
+            onTogglePlay={handleTogglePlay}
+            onPrev={handlePrev}
+            onNext={handleNext}
+            onExpand={() => navigateTo('player')}
+          />
+        )}
+      </div>
+    </MotionConfig>
+  );
+}
