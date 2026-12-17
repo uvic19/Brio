@@ -37,7 +37,7 @@ export function TurntablePlayer({
   onCycleSleepTimer,
 }) {
   const discRef = useRef(null);
-  const cdSpinRef = useRef(null);
+  const scrubRotateRef = useRef(null);
   const progressCircleRef = useRef(null);
   const timeTextRef = useRef(null);
   const dragAngleRef = useRef(null);
@@ -45,6 +45,7 @@ export function TurntablePlayer({
   const positionRef = useRef(positionSec);
   const scrubDegRef = useRef(0);
   const callbacksRef = useRef({ onSeek, onScrubStart, onScrubEnd, durationSec: track.durationSec });
+  const [isScrubbing, setIsScrubbing] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const isWeb = getRuntimePlatform() === 'web';
 
@@ -65,8 +66,8 @@ export function TurntablePlayer({
       Math.atan2(clientY - centerRef.current.y, clientX - centerRef.current.x);
 
     const applyVisuals = (nextSec, nextDeg) => {
-      if (cdSpinRef.current) {
-        cdSpinRef.current.style.transform = `rotate3d(0, 0, 1, ${nextDeg}deg)`;
+      if (scrubRotateRef.current) {
+        scrubRotateRef.current.style.transform = `rotate(${nextDeg}deg)`;
       }
       if (progressCircleRef.current) {
         const dur = callbacksRef.current.durationSec || 0;
@@ -82,10 +83,7 @@ export function TurntablePlayer({
       const rect = disc.getBoundingClientRect();
       centerRef.current = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
       dragAngleRef.current = getAngle(clientX, clientY);
-      cdSpinRef.current?.classList.add('is-scrubbing');
-      if (cdSpinRef.current) {
-        cdSpinRef.current.style.transform = `rotate3d(0, 0, 1, ${scrubDegRef.current}deg)`;
-      }
+      setIsScrubbing(true);
       callbacksRef.current.onScrubStart?.();
     };
 
@@ -113,10 +111,7 @@ export function TurntablePlayer({
     const endDrag = () => {
       if (dragAngleRef.current === null) return;
       dragAngleRef.current = null;
-      cdSpinRef.current?.classList.remove('is-scrubbing');
-      if (cdSpinRef.current) {
-        cdSpinRef.current.style.transform = '';
-      }
+      setIsScrubbing(false);
       if (progressCircleRef.current) {
         progressCircleRef.current.style.strokeDashoffset = '';
       }
@@ -270,23 +265,24 @@ export function TurntablePlayer({
             />
           </svg>
 
-          <div
-            ref={cdSpinRef}
-            className={`cd-disc relative w-[232px] h-[232px] sm:w-[268px] sm:h-[268px] rounded-full grid place-items-center animate-cd-spin ${
-              !isPlaying ? 'animate-cd-paused' : ''
-            }`}
-          >
-            <div className="w-[114px] h-[114px] sm:w-[132px] sm:h-[132px] rounded-full overflow-hidden border-2 border-[#070709]/85 bg-gradient-to-br from-[var(--accent)] to-white/20 grid place-items-center">
-              <TrackArtwork
-                videoId={track.videoId}
-                src={track.artworkUrl}
-                alt={track.title}
-                width={132}
-                height={132}
-                className="w-full h-full object-cover pointer-events-none"
-              />
+          <div ref={scrubRotateRef} className="will-change-transform">
+            <div
+              className={`cd-disc relative w-[232px] h-[232px] sm:w-[268px] sm:h-[268px] rounded-full grid place-items-center animate-cd-spin ${
+                !isPlaying || isScrubbing ? 'animate-cd-paused' : ''
+              }`}
+            >
+              <div className="w-[114px] h-[114px] sm:w-[132px] sm:h-[132px] rounded-full overflow-hidden border-2 border-[#070709]/85 bg-gradient-to-br from-[var(--accent)] to-white/20 grid place-items-center">
+                <TrackArtwork
+                  videoId={track.videoId}
+                  src={track.artworkUrl}
+                  alt={track.title}
+                  width={132}
+                  height={132}
+                  className="w-full h-full object-cover pointer-events-none"
+                />
+              </div>
+              <div className="absolute w-7 h-7 rounded-full bg-[#070709] border-2 border-white/25 pointer-events-none" />
             </div>
-            <div className="absolute w-7 h-7 rounded-full bg-[#070709] border-2 border-white/25 pointer-events-none" />
           </div>
 
           {/* Turntable Tonearm / Stylus Pin: drops onto disc when playing, lifts when paused */}
