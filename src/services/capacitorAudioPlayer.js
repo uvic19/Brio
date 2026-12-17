@@ -153,9 +153,6 @@ export class CapacitorAudioPlayer {
       });
       this.currentPositionSec = Math.max(0, startSeconds || 0);
       this.positionUpdatedAt = performance.now();
-      if (autoPlay) {
-        await this.waitForNativePlayback(videoId);
-      }
     } catch (err) {
       const isLoginRequired = String(err?.message || '').includes('LOGIN_REQUIRED');
       if (isLoginRequired) this.onAuthRequired?.();
@@ -165,22 +162,6 @@ export class CapacitorAudioPlayer {
       if (autoPlay) fb.loadAndPlay(videoId, startSeconds);
       else fb.cue(videoId, startSeconds);
     }
-  }
-
-  async waitForNativePlayback(videoId = '', timeoutMs = 12000) {
-    const deadline = Date.now() + timeoutMs;
-    while (Date.now() < deadline) {
-      const status = await BrioMedia.getStatus().catch(() => null);
-      const statusMatchesTrack = !videoId || !status?.videoId || status.videoId === videoId;
-      if (status?.state === 1 && statusMatchesTrack) {
-        this.currentState = 1;
-        this.currentPositionSec = status.positionSec ?? this.currentPositionSec;
-        return;
-      }
-      if (status?.state === 0) throw new Error('Native playback ended before it started');
-      await new Promise((resolve) => setTimeout(resolve, 150));
-    }
-    throw new Error('Native playback did not become ready');
   }
 
   async loadAndPlay(videoId, startSeconds = 0) {

@@ -8,6 +8,8 @@ All notable changes to **Brio** are documented here.
 - Rapid Next/Previous changes and repeated queue updates are guarded by native load generations so an older stream-resolution job cannot replace the latest track.
 - Native queue prefetch now resolves multiple upcoming tracks instead of only the first item, reducing Android song-change delay.
 - Native playback identity and position are persisted so reopening Brio restores the live track state reliably after Android process or Recent Apps lifecycle changes.
+- Removed the native `getStatus()` polling loop after track loads, preventing repeated bridge calls and ANR-style launch stalls.
+- Serialized upcoming-track stream prefetching to prevent concurrent NewPipeExtractor work and duplicate queue resolution.
 - Snooze now snoozes the current track for 30 days without unexpectedly advancing playback.
 - Turntable Gym, Spotlight, and Snooze actions move above the track title, leaving long song names more room to wrap.
 

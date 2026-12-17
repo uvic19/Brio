@@ -97,7 +97,7 @@ class BrioMediaPlugin : Plugin() {
     private var mediaController: MediaController? = null
     private val executor = Executors.newSingleThreadExecutor()
     private val authExecutor = Executors.newSingleThreadExecutor()
-    private val prefetchExecutor = Executors.newCachedThreadPool()
+    private val prefetchExecutor = Executors.newSingleThreadExecutor()
     private val loadGeneration = AtomicInteger(0)
     private val prefetchGeneration = AtomicInteger(0)
     private val upcomingQueue = ConcurrentLinkedDeque<JSONObject>()
