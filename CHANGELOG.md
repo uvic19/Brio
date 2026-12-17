@@ -2,7 +2,7 @@
 
 All notable changes to **Brio** are documented here.
 
-## [1.0.0] — Core Daily-Driver (In Progress)
+## [1.0.0] — 2026-12-17 (Core Daily-Driver)
 ### Added
 - **Pitch Streamer** default dark skin (`#000000` / `#121212`) with **Liquid Glass** & **Analog Studio** skins and **Coral / Mint / Lilac** accents in Settings.
 - **Smart Rotation** Max-Heap engine ($O(N)$ build, $O(\log N)$ pop/update) with decay, **Spotlight (14d)**, **Snooze (30d)**, and 24h cooldown.
