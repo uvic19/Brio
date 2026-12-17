@@ -35,6 +35,8 @@ export class CapacitorAudioPlayer {
     try {
       const stateHandle = await BrioMedia.addListener('playbackState', (event) => {
         if (this.usingFallback) return;
+        const eventVideoId = event?.videoId || '';
+        if (eventVideoId && this.trackMeta?.videoId && eventVideoId !== this.trackMeta.videoId) return;
         this.currentState = event?.state ?? 2;
         if (typeof event?.positionSec === 'number') {
           this.currentPositionSec = event.positionSec;
@@ -152,7 +154,7 @@ export class CapacitorAudioPlayer {
       this.currentPositionSec = Math.max(0, startSeconds || 0);
       this.positionUpdatedAt = performance.now();
       if (autoPlay) {
-        await this.waitForNativePlayback();
+        await this.waitForNativePlayback(videoId);
       }
     } catch (err) {
       const isLoginRequired = String(err?.message || '').includes('LOGIN_REQUIRED');
@@ -165,11 +167,12 @@ export class CapacitorAudioPlayer {
     }
   }
 
-  async waitForNativePlayback(timeoutMs = 8000) {
+  async waitForNativePlayback(videoId = '', timeoutMs = 12000) {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
       const status = await BrioMedia.getStatus().catch(() => null);
-      if (status?.state === 1) {
+      const statusMatchesTrack = !videoId || !status?.videoId || status.videoId === videoId;
+      if (status?.state === 1 && statusMatchesTrack) {
         this.currentState = 1;
         this.currentPositionSec = status.positionSec ?? this.currentPositionSec;
         return;

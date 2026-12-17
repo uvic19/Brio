@@ -25,7 +25,7 @@ flowchart TB
     end
 
     subgraph Shells["Native Playback & Stream Shells"]
-        Android["Capacitor + Android Media3 (Scaffolded — Phase C)"]
+        Android["Capacitor + Android Media3"]
         Desktop["Electron + Dual-Deck Crossfade + youtubei.js + Tray CD"]
     end
 
@@ -60,7 +60,7 @@ flowchart TB
 
 ## 3. Native Shell Responsibilities
 
-### 3.1 Android (Capacitor + `Media3`) — *Scaffolded in `android-native/`, Phase C Next*
+### 3.1 Android (Capacitor + `Media3`)
 - **`MediaSessionService` (`foregroundServiceType="mediaPlayback"`):** Keeps playback alive with the screen off, generates One UI notification & lock-screen media widgets, and handles AVRCP earbud commands (Realme Buds T310).
 - **`MediaItem.ClippingConfiguration` *[Planned v1.1.0]*:** Wraps **Blend Mode** slices natively in `ClippingMediaSource` for exact start/end boundaries and accurate lock-screen progress bars.
 - **On-Device Innertube HTTP:** Resolves YouTube audio/video streams directly from the device's IP, bypassing browser CORS restrictions.
@@ -73,7 +73,7 @@ flowchart TB
 
 ## 4. Data Model (Firebase Firestore)
 
-- `users/{uid}/tracks/{videoId}`: `{ videoId, title, artist, album, durationSec, artworkUrl, viewCount, isGym, playCount, lastPlayedAt, spotlightUntil, snoozedUntil, isDeadLink, addedAt }` *(+ `blendSlices` [Planned v1.1.0])*
+- `users/{uid}/library/snapshot`: `{ tracks: [{ videoId, title, artist, album, durationSec, artworkUrl, viewCount, isGym, playCount, lastPlayedAt, spotlightUntil, snoozedUntil, isDeadLink, addedAt }], count, updatedAt }` *(+ `blendSlices` [Planned v1.1.0])*
 - `users/{uid}/playback/lastPlayed`: `{ activeTrackId, positionSec, updatedAt }`
 - `users/{uid}/playback/activeDevice` *[Planned v1.3.0]*: `{ deviceId, deviceName, activeTrackId, positionMs, isPlaying, updatedAt }`
 - `users/{uid}/settings/preferences` *[Planned v1.1.0]*: `{ eqProfile, pinnedMenuActions, volumeLeveling, silenceSkip }` (`playerView`, `themeId`, `crossfadeEnabled`, `isSmartRotationActive`, and `volume` are stored locally per device in `v1.0.0`).

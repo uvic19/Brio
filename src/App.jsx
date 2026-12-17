@@ -125,6 +125,7 @@ export default function App() {
   const handleNextRef = useRef(null);
   const handlePrevRef = useRef(null);
   const activeTrackRef = useRef(null);
+  const tracksRef = useRef(tracks);
   const persistTrackRef = useRef(null);
   const lastNonZeroVolRef = useRef(volume > 0 ? volume : 80);
   const shortcutsRef = useRef({});
@@ -169,6 +170,8 @@ export default function App() {
             setActiveTrackId(liveNative.videoId);
             setPositionSec(liveNative.positionSec || 0);
             setIsPlaying(true);
+            const liveTrack = cloudTracks.find((t) => t.videoId === liveNative.videoId);
+            ytPlayerRef.current?.setTrackMeta?.(liveTrack || null);
           } else if (cloudPlayback?.activeTrackId && (cloudPlayback.updatedAt || 0) >= initialPrefs.playbackUpdatedAt) {
             setActiveTrackId(cloudPlayback.activeTrackId);
             setPositionSec(cloudPlayback.positionSec || 0);
@@ -200,7 +203,7 @@ export default function App() {
         setUxState('ready');
       }
     });
-  }, []);
+  }, [initialPrefs.activeTrackId, initialPrefs.playbackUpdatedAt, initialPrefs.positionSec]);
 
   useEffect(() => {
     try {
@@ -208,6 +211,10 @@ export default function App() {
     } catch {
       // Ignore storage quota errors for very large libraries
     }
+  }, [tracks]);
+
+  useEffect(() => {
+    tracksRef.current = tracks;
   }, [tracks]);
 
   useEffect(() => {
@@ -277,6 +284,8 @@ export default function App() {
         setActiveTrackId(videoId);
         setPositionSec(0);
         setIsPlaying(true);
+        const nextTrack = tracksRef.current.find((t) => t.videoId === videoId);
+        if (nextTrack) ytPlayerRef.current?.setTrackMeta?.(nextTrack);
       },
       onStateChange: (state) => {
         if (state === 1) {
@@ -729,7 +738,6 @@ export default function App() {
       persistLibrarySnapshot(next);
       return next;
     });
-    handleNext();
   };
 
   const handleToggleGym = (videoId) => {

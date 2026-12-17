@@ -311,60 +311,61 @@ export function TurntablePlayer({
       </div>
 
       <div className="w-full max-w-xl mx-auto space-y-5 pb-2 shrink-0">
+        <div className="flex items-center justify-center gap-2">
+          {!isInLibrary && (
+            <button
+              type="button"
+              onClick={() => onAddTrack?.(track)}
+              className="skin-pill inline-flex items-center gap-1 px-3 py-2 text-xs font-semibold bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent-border)] cursor-pointer hover:opacity-90"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Add
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => onToggleGym?.(track.videoId)}
+            title="Toggle Gym"
+            aria-label="Toggle Gym"
+            className={`w-10 h-10 rounded-full border grid place-items-center cursor-pointer ${
+              track.isGym
+                ? 'bg-[var(--accent-soft)] text-[var(--accent)] border-[var(--accent-border)]'
+                : 'bg-white/6 text-[var(--text-dim)] border-white/14 hover:text-[var(--text)]'
+            }`}
+          >
+            <Dumbbell className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={onToggleSpotlight}
+            title="Spotlight (14d)"
+            aria-label="Spotlight 14 days"
+            className={`w-10 h-10 rounded-full border grid place-items-center cursor-pointer ${
+              isSpotlit
+                ? 'bg-[var(--accent-soft)] text-[var(--accent)] border-[var(--accent-border)]'
+                : 'bg-white/6 text-[var(--text-dim)] border-white/14 hover:text-[var(--text)]'
+            }`}
+          >
+            <Sparkles className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={onSnooze}
+            title="Snooze (30d)"
+            aria-label="Snooze 30 days"
+            className="w-10 h-10 rounded-full bg-white/6 border border-white/14 text-[var(--text-dim)] hover:text-[var(--text)] grid place-items-center cursor-pointer"
+          >
+            <Moon className="w-4 h-4" />
+          </button>
+        </div>
+
         <div className="flex items-center justify-between gap-4">
           <div className="min-w-0 flex-1">
-            <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight truncate">{track.title}</h1>
+            <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight line-clamp-2">{track.title}</h1>
             <p className="text-sm text-[var(--text-dim)] truncate mt-0.5">{track.artist}</p>
             <p className="font-mono-num text-xs text-[var(--text-faint)] mt-1">
               {formatTime(isScrubbing ? scrubPreviewSec : positionSec)} / {formatTime(track.durationSec)}
             </p>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            {!isInLibrary && (
-              <button
-                type="button"
-                onClick={() => onAddTrack?.(track)}
-                className="skin-pill inline-flex items-center gap-1 px-3 py-2 text-xs font-semibold bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent-border)] cursor-pointer hover:opacity-90"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                Add
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => onToggleGym?.(track.videoId)}
-              title="Toggle Gym"
-              aria-label="Toggle Gym"
-              className={`w-10 h-10 rounded-full border grid place-items-center cursor-pointer ${
-                track.isGym
-                  ? 'bg-[var(--accent-soft)] text-[var(--accent)] border-[var(--accent-border)]'
-                  : 'bg-white/6 text-[var(--text-dim)] border-white/14 hover:text-[var(--text)]'
-              }`}
-            >
-              <Dumbbell className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={onToggleSpotlight}
-              title="Spotlight (14d)"
-              aria-label="Spotlight 14 days"
-              className={`w-10 h-10 rounded-full border grid place-items-center cursor-pointer ${
-                isSpotlit
-                  ? 'bg-[var(--accent-soft)] text-[var(--accent)] border-[var(--accent-border)]'
-                  : 'bg-white/6 text-[var(--text-dim)] border-white/14 hover:text-[var(--text)]'
-              }`}
-            >
-              <Sparkles className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={onSnooze}
-              title="Snooze (30d)"
-              aria-label="Snooze 30 days"
-              className="w-10 h-10 rounded-full bg-white/6 border border-white/14 text-[var(--text-dim)] hover:text-[var(--text)] grid place-items-center cursor-pointer"
-            >
-              <Moon className="w-4 h-4" />
-            </button>
           </div>
         </div>
 

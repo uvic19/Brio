@@ -2,6 +2,22 @@
 
 All notable changes to **Brio** are documented here.
 
+## [1.0.2] — 2026-12-17 (Android Playback Race Fix)
+### Fixed
+- Android track changes now carry an explicit video ID through native playback events, preventing stale native positions or old playback states from updating the newly selected track.
+- Rapid Next/Previous changes and repeated queue updates are guarded by native load generations so an older stream-resolution job cannot replace the latest track.
+- Native queue prefetch now resolves multiple upcoming tracks instead of only the first item, reducing Android song-change delay.
+- Native playback identity and position are persisted so reopening Brio restores the live track state reliably after Android process or Recent Apps lifecycle changes.
+- Snooze now snoozes the current track for 30 days without unexpectedly advancing playback.
+- Turntable Gym, Spotlight, and Snooze actions move above the track title, leaving long song names more room to wrap.
+
+### Known limitations
+- YouTube stream extraction remains subject to YouTube protocol changes. Keep NewPipeExtractor current if extraction failures return.
+- Web playback remains subject to YouTube IFrame/embed restrictions.
+
+### Verification
+- Pending final validation on the Galaxy A35 after the v1.0.2 build.
+
 ## [1.0.1] — 2026-12-17 (Android Playback & Cross-Platform Stability)
 ### Fixed
 - Android playback now uses NewPipeExtractor for YouTube stream extraction, including signature and `n` parameter handling, instead of hand-written Innertube requests.

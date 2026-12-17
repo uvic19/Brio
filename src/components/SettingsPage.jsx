@@ -245,7 +245,7 @@ export function SettingsPage({
               <p className="text-sm font-medium">App Version</p>
               <p className="text-xs text-[var(--text-dim)]">Installed Brio build</p>
             </div>
-            <span className="font-mono-num text-xs text-[var(--accent)]">v{appVersion || '1.0.1'}</span>
+            <span className="font-mono-num text-xs text-[var(--accent)]">v{appVersion || '1.0.2'}</span>
           </div>
         )}
       </div>
