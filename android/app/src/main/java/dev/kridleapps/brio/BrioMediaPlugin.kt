@@ -359,6 +359,7 @@ class BrioMediaPlugin : Plugin() {
         throw IllegalStateException("All Innertube clients failed for $videoId")
     }
 
+    @Synchronized
     private fun resolveNewPipeAudioUrl(videoId: String, forceRefresh: Boolean = false): String {
         val now = System.currentTimeMillis()
         if (!forceRefresh) {
@@ -445,6 +446,23 @@ class BrioMediaPlugin : Plugin() {
         val ret = JSObject()
         ret.put("videoIds", list)
         call.resolve(ret)
+    }
+
+    @PluginMethod
+    fun preloadTrack(call: PluginCall) {
+        val videoId = call.getString("videoId") ?: ""
+        if (videoId.isEmpty()) {
+            call.resolve()
+            return
+        }
+        prefetchExecutor.execute {
+            try {
+                resolveNewPipeAudioUrl(videoId)
+                call.resolve()
+            } catch (e: Exception) {
+                call.reject(e.message ?: "Could not preload audio stream", e)
+            }
+        }
     }
 
     @PluginMethod

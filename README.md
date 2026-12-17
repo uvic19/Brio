@@ -4,7 +4,7 @@ A minimal, dark-themed personal music player built for **Android (`Capacitor` + 
 
 ## Features (`v1.0.2`)
 - **Smart Rotation:** Binary Max-Heap balanced freshness shuffle (`lastPlayedAt` decay, `playCount`, 24h cooldown) so every track in a 1,000+ song library gets heard.
-- **Spotlight (14d) & Snooze:** Boost new favorites for 14 days or snooze tracks for 30 days without deleting them.
+- **Spotlight (14d):** Boost new favorites for 14 days without deleting them.
 - **Pills & Swipe Gestures:** One-tap queue filters (*Fresh*, *Gym*, *60+ Days Unheard*), *Up Next* queue strip, Ring Buffer *Previous*, and Inverted Token Search.
 - **Turntable View & Classic View:** Spinning CD player with outer SVG progress ring, 2-turn rotational CD scrubbing, poster-tinted ambience, and Fade-Out Sleep Timer.
 - **Multi-Playlist Delta-Sync:** Import one or multiple YouTube Music playlists via $O(M+N)$ `Set` diffing, interactive side-by-side duplicate resolver, and dead-link flagger/restorer.

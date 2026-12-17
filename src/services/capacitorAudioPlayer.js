@@ -94,6 +94,13 @@ export class CapacitorAudioPlayer {
     return BrioMedia.clearYouTubeSession();
   }
 
+  async preloadTrack(videoId) {
+    if (!videoId || videoId.startsWith('ytm-')) return;
+    await BrioMedia.preloadTrack({ videoId }).catch((err) =>
+      console.warn('Native stream preloading failed:', err?.message)
+    );
+  }
+
   async getLiveStatus() {
     try {
       const status = await BrioMedia.getStatus();
@@ -143,6 +150,7 @@ export class CapacitorAudioPlayer {
     try {
       this.usingFallback = false;
       this.fallbackPlayer?.pause();
+      await this.preloadTrack(videoId);
       await BrioMedia.playTrack({
         videoId,
         title: this.trackMeta?.title || 'Unknown Track',

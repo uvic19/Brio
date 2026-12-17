@@ -10,6 +10,8 @@ All notable changes to **Brio** are documented here.
 - Native playback identity and position are persisted so reopening Brio restores the live track state reliably after Android process or Recent Apps lifecycle changes.
 - Removed the native `getStatus()` polling loop after track loads, preventing repeated bridge calls and ANR-style launch stalls.
 - Serialized upcoming-track stream prefetching to prevent concurrent NewPipeExtractor work and duplicate queue resolution.
+- Added explicit manual-track stream preloading and synchronized NewPipe resolution to reduce button/earbud next-track delay.
+- Removed the Snooze action button from Turntable and Classic player views.
 - Snooze now snoozes the current track for 30 days without unexpectedly advancing playback.
 - Turntable Gym, Spotlight, and Snooze actions move above the track title, leaving long song names more room to wrap.
 

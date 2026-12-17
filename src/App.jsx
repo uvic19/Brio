@@ -729,17 +729,6 @@ export default function App() {
     });
   };
 
-  const handleSnooze = () => {
-    const snoozeUntil = Date.now() + 30 * DAY_MS;
-    setTracks((prev) => {
-      const next = prev.map((t) =>
-        t.videoId !== activeTrack.videoId ? t : { ...t, snoozedUntil: snoozeUntil }
-      );
-      persistLibrarySnapshot(next);
-      return next;
-    });
-  };
-
   const handleToggleGym = (videoId) => {
     setTracks((prev) => {
       const next = prev.map((t) =>
@@ -945,7 +934,6 @@ export default function App() {
                 onNext={handleNext}
                 onToggleSpotlight={handleToggleSpotlight}
                 onToggleGym={handleToggleGym}
-                onSnooze={handleSnooze}
                 onToggleCrossfade={() => setCrossfadeEnabled((c) => !c)}
                 onCycleSleepTimer={handleCycleSleepTimer}
               />

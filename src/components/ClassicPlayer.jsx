@@ -26,7 +26,6 @@ export function ClassicPlayer({
   onNext,
   onToggleSpotlight,
   onToggleGym,
-  onSnooze,
   onToggleCrossfade,
   onCycleSleepTimer,
 }) {
@@ -162,15 +161,6 @@ export function ClassicPlayer({
               }`}
             >
               <Sparkles className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={onSnooze}
-              title="Snooze (30d)"
-              aria-label="Snooze 30 days"
-              className="w-10 h-10 rounded-full bg-white/6 border border-white/14 text-[var(--text-dim)] hover:text-[var(--text)] grid place-items-center cursor-pointer"
-            >
-              <Moon className="w-4 h-4" />
             </button>
           </div>
         </div>
