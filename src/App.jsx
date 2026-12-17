@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { App as CapacitorApp } from '@capacitor/app';
 import { MotionConfig } from 'framer-motion';
 import { DEFAULT_SKIN_ID, DEFAULT_THEME_ID } from './config/themes';
 import {
@@ -110,8 +111,11 @@ export default function App() {
   const [sleepTimerMin, setSleepTimerMin] = useState(0);
   const [playNextQueue, setPlayNextQueue] = useState([]);
   const [posterTint, setPosterTint] = useState(null);
+  const [showExitHint, setShowExitHint] = useState(false);
 
   const historyRef = useRef(new RingBuffer(50));
+  const activePageRef = useRef(activePage);
+  const lastBackPressRef = useRef(0);
   const ytPlayerRef = useRef(null);
   const handleNextRef = useRef(null);
   const activeTrackRef = useRef(null);
@@ -707,6 +711,39 @@ export default function App() {
   }, [isWeb, isCheckingAuth, user]);
 
   useEffect(() => {
+    activePageRef.current = activePage;
+  }, [activePage]);
+
+  useEffect(() => {
+    if (getRuntimePlatform() !== 'capacitor') return undefined;
+    let listenerHandle = null;
+    let hintTimer = 0;
+
+    CapacitorApp.addListener('backButton', () => {
+      if (activePageRef.current !== 'library') {
+        navigateTo('library');
+        return;
+      }
+      const now = Date.now();
+      if (now - lastBackPressRef.current < 2000) {
+        CapacitorApp.exitApp();
+      } else {
+        lastBackPressRef.current = now;
+        setShowExitHint(true);
+        if (hintTimer) clearTimeout(hintTimer);
+        hintTimer = setTimeout(() => setShowExitHint(false), 2000);
+      }
+    }).then((handle) => {
+      listenerHandle = handle;
+    });
+
+    return () => {
+      if (hintTimer) clearTimeout(hintTimer);
+      listenerHandle?.remove?.();
+    };
+  }, [navigateTo]);
+
+  useEffect(() => {
     if (!user) return undefined;
     let lastSyncAt = Date.now();
     const onFocus = async () => {
@@ -748,6 +785,11 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <DesktopWindowBar />
+      {showExitHint && (
+        <div className="fixed bottom-20 left-1/2 -translate-x-1/2 z-[110] px-4 py-2 rounded-full text-xs font-medium bg-[rgba(18,18,22,0.92)] border border-[var(--glass-border)] text-[var(--text)] shadow-lg pointer-events-none">
+          Press back again to exit Brio
+        </div>
+      )}
       <div className="relative h-[100dvh] overflow-hidden bg-[var(--bg)] text-[var(--text)] flex flex-col">
         <div className="ambient-field" aria-hidden="true">
           <div className="orb orb-1" style={activeOrbStyle} />

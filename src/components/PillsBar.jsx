@@ -14,7 +14,7 @@ export function PillsBar({
   onToggleSmartRotation,
 }) {
   return (
-    <div className="flex items-center justify-between gap-3 flex-wrap">
+    <div className="flex items-center justify-center sm:justify-between gap-3 flex-wrap">
       <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
         {PILLS.map((pill) => {
           const Icon = pill.icon;
@@ -50,7 +50,7 @@ export function PillsBar({
         onClick={onToggleSmartRotation}
         aria-pressed={isSmartRotationActive}
         title={isSmartRotationActive ? 'Smart Rotation ON — Click for normal shuffle' : 'Normal Shuffle — Click to enable Smart Rotation'}
-        className={`skin-pill inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold cursor-pointer transition-colors ${
+        className={`skin-pill mx-auto sm:mx-0 inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold cursor-pointer transition-colors ${
           isSmartRotationActive
             ? 'bg-[var(--accent)] text-[#070709] hover:opacity-90'
             : 'bg-white/[0.08] text-[var(--text-dim)] border border-white/12 hover:text-[var(--text)]'

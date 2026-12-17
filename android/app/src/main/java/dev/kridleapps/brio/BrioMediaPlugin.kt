@@ -40,6 +40,8 @@ class BrioMediaPlugin : Plugin() {
     private val authExecutor = Executors.newSingleThreadExecutor()
     private val loadGeneration = AtomicInteger(0)
     @Volatile
+    private var pendingMediaItem: Triple<MediaItem, Long, Boolean>? = null
+    @Volatile
     private var activeAuthServer: ServerSocket? = null
 
     override fun load() {
@@ -49,6 +51,12 @@ class BrioMediaPlugin : Plugin() {
         controllerFuture?.addListener({
             val controller = controllerFuture?.get() ?: return@addListener
             mediaController = controller
+            pendingMediaItem?.let { (item, startMs, autoPlay) ->
+                pendingMediaItem = null
+                controller.setMediaItem(item, startMs)
+                controller.prepare()
+                controller.playWhenReady = autoPlay
+            }
             controller.addListener(object : Player.Listener {
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
                     emitPlaybackState(if (isPlaying) 1 else 2)
@@ -96,19 +104,23 @@ class BrioMediaPlugin : Plugin() {
             readTimeout = 10000
             doOutput = true
             setRequestProperty("Content-Type", "application/json")
-            setRequestProperty("User-Agent", "com.google.ios.youtube/19.45.4 (iPhone16,2; U; CPU iOS 18_1_0 like Mac OS X)")
+            setRequestProperty("User-Agent", "com.google.ios.youtube/20.11.6 (iPhone10,4; U; CPU iOS 16_7_7 like Mac OS X)")
         }
 
         val body = JSONObject().apply {
             put("videoId", videoId)
             put("context", JSONObject().put("client", JSONObject().apply {
                 put("clientName", "IOS")
-                put("clientVersion", "19.45.4")
+                put("clientVersion", "20.11.6")
                 put("deviceMake", "Apple")
-                put("deviceModel", "iPhone16,2")
-                put("osName", "iPhone")
-                put("osVersion", "18.1.0.22B83")
+                put("deviceModel", "iPhone10,4")
+                put("osName", "iOS")
+                put("osVersion", "16.7.7.20H330")
+                put("hl", "en")
+                put("gl", "IN")
             }))
+            put("contentCheckOk", true)
+            put("racyCheckOk", true)
         }
 
         OutputStreamWriter(conn.outputStream).use { it.write(body.toString()) }
@@ -172,10 +184,14 @@ class BrioMediaPlugin : Plugin() {
 
                 bridge.executeOnMainThread {
                     if (gen != loadGeneration.get()) return@executeOnMainThread
-                    mediaController?.apply {
-                        setMediaItem(mediaItem, (startSeconds * 1000.0).toLong())
-                        prepare()
-                        playWhenReady = autoPlay
+                    val startMs = (startSeconds * 1000.0).toLong()
+                    val controller = mediaController
+                    if (controller == null) {
+                        pendingMediaItem = Triple(mediaItem, startMs, autoPlay)
+                    } else {
+                        controller.setMediaItem(mediaItem, startMs)
+                        controller.prepare()
+                        controller.playWhenReady = autoPlay
                     }
                     call.resolve()
                 }
