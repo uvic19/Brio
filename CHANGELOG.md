@@ -12,6 +12,9 @@ All notable changes to **Brio** are documented here.
 - Serialized upcoming-track stream prefetching to prevent concurrent NewPipeExtractor work and duplicate queue resolution.
 - Added explicit manual-track stream preloading and synchronized NewPipe resolution to reduce button/earbud next-track delay.
 - Removed the Snooze action button from Turntable and Classic player views.
+- Manual Next now uses the same prefetched native queue mechanism as automatic track advancement.
+- Reopening Brio prioritizes the live native Media3 track over stale Firestore playback snapshots.
+- Removed the Sleep Timer UI and timer behavior.
 - Snooze now snoozes the current track for 30 days without unexpectedly advancing playback.
 - Turntable Gym, Spotlight, and Snooze actions move above the track title, leaving long song names more room to wrap.
 

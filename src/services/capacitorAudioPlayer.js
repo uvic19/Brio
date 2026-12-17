@@ -101,6 +101,10 @@ export class CapacitorAudioPlayer {
     );
   }
 
+  advanceNativeQueue() {
+    return BrioMedia.advanceNativeQueue();
+  }
+
   async getLiveStatus() {
     try {
       const status = await BrioMedia.getStatus();

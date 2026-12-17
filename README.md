@@ -6,7 +6,7 @@ A minimal, dark-themed personal music player built for **Android (`Capacitor` + 
 - **Smart Rotation:** Binary Max-Heap balanced freshness shuffle (`lastPlayedAt` decay, `playCount`, 24h cooldown) so every track in a 1,000+ song library gets heard.
 - **Spotlight (14d):** Boost new favorites for 14 days without deleting them.
 - **Pills & Swipe Gestures:** One-tap queue filters (*Fresh*, *Gym*, *60+ Days Unheard*), *Up Next* queue strip, Ring Buffer *Previous*, and Inverted Token Search.
-- **Turntable View & Classic View:** Spinning CD player with outer SVG progress ring, 2-turn rotational CD scrubbing, poster-tinted ambience, and Fade-Out Sleep Timer.
+- **Turntable View & Classic View:** Spinning CD player with outer SVG progress ring, 2-turn rotational CD scrubbing, and poster-tinted ambience.
 - **Multi-Playlist Delta-Sync:** Import one or multiple YouTube Music playlists via $O(M+N)$ `Set` diffing, interactive side-by-side duplicate resolver, and dead-link flagger/restorer.
 - **Themes & Skins:** *Pitch Streamer* dark default with *Liquid Glass* and *Analog Studio* skins, plus *Coral*, *Mint*, and *Lilac* accents.
 - **Web vs. Native:** The Web companion (`/app`) runs Smart Rotation, playlist import, global search, and Sleep Timer via YouTube IFrame; **Crossfade**, screen-off background playback, lock-screen/tray controls, and embed-restricted tracks run natively in **Electron** and **Android (`Media3`)**.

@@ -408,6 +408,12 @@ class BrioMediaPlugin : Plugin() {
     }
 
     @PluginMethod
+    fun advanceNativeQueue(call: PluginCall) {
+        advanceNativeQueue()
+        call.resolve()
+    }
+
+    @PluginMethod
     fun setUpcomingQueue(call: PluginCall) {
         val prefetchGen = prefetchGeneration.incrementAndGet()
         val arr = call.getArray("tracks")

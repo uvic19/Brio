@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ChevronDown, Dumbbell, Moon, MoreVertical, Pause, Play, Plus, SkipBack, SkipForward, Sparkles, Volume2 } from 'lucide-react';
+import { ChevronDown, Dumbbell, MoreVertical, Pause, Play, Plus, SkipBack, SkipForward, Sparkles, Volume2 } from 'lucide-react';
 import { getRuntimePlatform } from '../services/nativeBridge';
 import { formatTime } from '../utils/formatTime';
 import { TrackArtwork } from './TrackArtwork';
@@ -15,7 +15,6 @@ export function ClassicPlayer({
   isInLibrary,
   isSpotlit,
   crossfadeEnabled,
-  sleepTimerMin,
   volume,
   onChangeVolume,
   onAddTrack,
@@ -27,7 +26,6 @@ export function ClassicPlayer({
   onToggleSpotlight,
   onToggleGym,
   onToggleCrossfade,
-  onCycleSleepTimer,
 }) {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const isWeb = getRuntimePlatform() === 'web';
@@ -87,19 +85,6 @@ export function ClassicPlayer({
                   </span>
                   <span className="font-mono-num text-[11px] font-semibold text-[var(--accent)]">
                     {isWeb ? 'APP ONLY' : crossfadeEnabled ? 'ON' : 'OFF'}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={onCycleSleepTimer}
-                  className="w-full flex items-center justify-between text-xs px-4 py-3 hover:bg-white/[0.06] cursor-pointer transition-colors"
-                >
-                  <span className="flex items-center gap-2.5 text-[var(--text)]">
-                    <Moon className="w-4 h-4 text-[var(--accent)]" />
-                    Sleep Timer
-                  </span>
-                  <span className="font-mono-num text-[11px] font-semibold text-[var(--accent)]">
-                    {sleepTimerMin > 0 ? `${sleepTimerMin}m` : 'OFF'}
                   </span>
                 </button>
               </motion.div>

@@ -35,7 +35,6 @@ import { TurntablePlayer } from './components/TurntablePlayer';
 import { UpNextStrip } from './components/UpNextStrip';
 
 const DAY_MS = 86_400_000;
-const SLEEP_OPTIONS = [0, 15, 30, 60];
 const PILL_LABELS = { fresh: 'Fresh Rotation', gym: 'Gym', unheard: '60+ Days Unheard' };
 const PREFS_KEY = 'brio_prefs_v1';
 const SESSION_KEY = 'brio_has_session';
@@ -109,7 +108,6 @@ export default function App() {
   const [isSmartRotationActive, setIsSmartRotationActive] = useState(initialPrefs.isSmartRotationActive);
   const [crossfadeEnabled, setCrossfadeEnabled] = useState(initialPrefs.crossfadeEnabled);
   const [volume, setVolume] = useState(initialPrefs.volume);
-  const [sleepTimerMin, setSleepTimerMin] = useState(0);
   const [playNextQueue, setPlayNextQueue] = useState([]);
   const [posterTint, setPosterTint] = useState(null);
   const [showSplash, setShowSplash] = useState(true);
@@ -166,10 +164,10 @@ export default function App() {
             setTracks(cloudTracks);
           }
           const liveNative = await ytPlayerRef.current?.getLiveStatus?.();
-          if (liveNative?.videoId && liveNative.state === 1) {
+          if (liveNative?.videoId && liveNative.state !== 0) {
             setActiveTrackId(liveNative.videoId);
             setPositionSec(liveNative.positionSec || 0);
-            setIsPlaying(true);
+            setIsPlaying(liveNative.state === 1);
             const liveTrack = cloudTracks.find((t) => t.videoId === liveNative.videoId);
             ytPlayerRef.current?.setTrackMeta?.(liveTrack || null);
           } else if (cloudPlayback?.activeTrackId && (cloudPlayback.updatedAt || 0) >= initialPrefs.playbackUpdatedAt) {
@@ -399,35 +397,6 @@ export default function App() {
     return () => cancelAnimationFrame(frameId);
   }, [isPlaying, activeTrack?.durationSec, activeTrack?.videoId]);
 
-  useEffect(() => {
-    if (!sleepTimerMin || !isPlaying) return undefined;
-    const totalMs = sleepTimerMin * 60_000;
-    const fadeMs = Math.min(10_000, totalMs);
-    const startVolume = volume;
-    const startedAt = Date.now();
-
-    const interval = setInterval(() => {
-      const remaining = totalMs - (Date.now() - startedAt);
-      if (remaining <= 0) {
-        clearInterval(interval);
-        ytPlayerRef.current?.pause();
-        ytPlayerRef.current?.setVolume(startVolume);
-        setIsPlaying(false);
-        setSleepTimerMin(0);
-        return;
-      }
-      if (remaining <= fadeMs) {
-        const fadedVolume = Math.max(0, Math.round(startVolume * (remaining / fadeMs)));
-        ytPlayerRef.current?.setVolume(fadedVolume);
-      }
-    }, 500);
-
-    return () => {
-      clearInterval(interval);
-      ytPlayerRef.current?.setVolume(startVolume);
-    };
-  }, [sleepTimerMin, isPlaying, volume]);
-
   const searchIndex = useMemo(() => new InvertedSearchIndex(tracks), [tracks]);
   const rotationHeap = useMemo(
     () => new SmartRotationHeap(tracks, { pill: activePill }),
@@ -586,6 +555,16 @@ export default function App() {
   };
 
   const handleNext = () => {
+    if (getRuntimePlatform() === 'capacitor' && ytPlayerRef.current?.advanceNativeQueue) {
+      if (playNextQueue.length > 0) {
+        setPlayNextQueue((prev) => prev.slice(1));
+      }
+      ytPlayerRef.current.advanceNativeQueue().catch((err) =>
+        console.error('Native next queue failed:', err)
+      );
+      return;
+    }
+
     if (playNextQueue.length > 0) {
       const [nextQueued, ...rest] = playNextQueue;
       setPlayNextQueue(rest);
@@ -752,11 +731,6 @@ export default function App() {
     }
   };
 
-  const handleCycleSleepTimer = () => {
-    const nextIdx = (SLEEP_OPTIONS.indexOf(sleepTimerMin) + 1) % SLEEP_OPTIONS.length;
-    setSleepTimerMin(SLEEP_OPTIONS[nextIdx]);
-  };
-
   const handleResetRotation = () => {
     const resetTracks = tracks.map((t) => ({
       ...t,
@@ -921,7 +895,6 @@ export default function App() {
                 isInLibrary={isActiveInLibrary}
                 isSpotlit={isSpotlit}
                 crossfadeEnabled={crossfadeEnabled}
-                sleepTimerMin={sleepTimerMin}
                 volume={volume}
                 onChangeVolume={handleVolumeChange}
                 onAddTrack={handleAddTrack}
@@ -935,7 +908,6 @@ export default function App() {
                 onToggleSpotlight={handleToggleSpotlight}
                 onToggleGym={handleToggleGym}
                 onToggleCrossfade={() => setCrossfadeEnabled((c) => !c)}
-                onCycleSleepTimer={handleCycleSleepTimer}
               />
             </div>
           ) : (
