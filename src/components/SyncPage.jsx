@@ -2,9 +2,9 @@ import { useState } from 'react';
 import { AlertTriangle, ArrowLeft, CheckCircle2, Copy, ListMusic, Pause, Play, RefreshCw } from 'lucide-react';
 import { computeDeltaSync } from '../services/deltaSync';
 import {
-  applyDeltaSyncBatch,
   fetchMyYouTubePlaylists,
   getStoredYouTubeToken,
+  saveUserLibrarySnapshot,
   signInWithGoogle,
 } from '../services/firebase';
 import { getRuntimePlatform, syncRemotePlaylist } from '../services/nativeBridge';
@@ -61,25 +61,31 @@ export function SyncPage({
       const remoteById = new Map(remoteTracks.map((t) => [t.videoId, t]));
       const enrichedExisting = tracks.map((t) => {
         const remote = remoteById.get(t.videoId);
-        if (!t.album && remote?.album) return { ...t, album: remote.album };
-        return t;
+        if (!remote) return t;
+        const needsAlbum = !t.album && remote.album;
+        const needsUnflag = Boolean(t.isDeadLink);
+        if (!needsAlbum && !needsUnflag) return t;
+        return {
+          ...t,
+          ...(needsAlbum ? { album: remote.album } : {}),
+          ...(needsUnflag ? { isDeadLink: false } : {}),
+        };
       });
-      const updatedAlbumTracks = enrichedExisting.filter((t, idx) => t !== tracks[idx]);
-      const toWrite = [...delta.toAdd, ...updatedAlbumTracks];
+      const updatedExisting = enrichedExisting.filter((t, idx) => t !== tracks[idx]);
+      const toWrite = [...delta.toAdd, ...updatedExisting];
 
+      const nextTracks = [...enrichedExisting, ...delta.toAdd];
+      const nextReport = computeDeltaSync(remoteTracks, nextTracks);
       if (user && toWrite.length > 0) {
-        setSyncStage(`Saving ${toWrite.length} tracks to Firestore...`);
-        await applyDeltaSyncBatch(user.uid, toWrite, [], ({ written, total }) => {
-          const writeRatio = total > 0 ? written / total : 1;
-          setSyncPercent(Math.round(78 + writeRatio * 20));
-          setSyncStage(`Saving to Firestore (${written} / ${total} tracks)...`);
-        });
+        setSyncStage(`Saving ${nextTracks.length} tracks to Firestore (1-doc snapshot)...`);
+        await saveUserLibrarySnapshot(user.uid, nextTracks);
+        setSyncPercent(98);
       }
 
       if (toWrite.length > 0) {
-        onTracksUpdated([...enrichedExisting, ...delta.toAdd]);
+        onTracksUpdated(nextTracks);
       }
-      setSyncReport(delta);
+      setSyncReport(nextReport);
       setSyncPercent(100);
       setSyncStage(`Sync complete — ${remoteTracks.length} tracks scanned`);
     } catch (err) {
@@ -121,17 +127,32 @@ export function SyncPage({
     if (toRemove.length === 0) return;
 
     const removeIds = new Set(toRemove.map((t) => t.videoId));
-    onTracksUpdated(tracks.filter((t) => !removeIds.has(t.videoId)));
+    const nextTracks = tracks.filter((t) => !removeIds.has(t.videoId));
+    onTracksUpdated(nextTracks);
     setSyncReport((prev) =>
       prev ? { ...prev, duplicates: prev.duplicates.filter((g) => g !== group) } : prev
     );
 
     if (user) {
       try {
-        await applyDeltaSyncBatch(user.uid, [], toRemove);
+        await saveUserLibrarySnapshot(user.uid, nextTracks);
       } catch (err) {
         console.error('Failed to remove duplicate from Firestore:', err);
         setSyncError(err?.message || 'Could not remove duplicate from Firestore.');
+      }
+    }
+  };
+
+  const handleRestoreDeadLinks = async () => {
+    const nextTracks = tracks.map((t) => (t.isDeadLink ? { ...t, isDeadLink: false } : t));
+    onTracksUpdated(nextTracks);
+    setSyncReport((prev) => (prev ? { ...prev, deadLinks: [] } : prev));
+    if (user) {
+      try {
+        await saveUserLibrarySnapshot(user.uid, nextTracks);
+      } catch (err) {
+        console.error('Failed to restore dead links:', err);
+        setSyncError(err?.message || 'Could not save restored tracks.');
       }
     }
   };
@@ -253,7 +274,18 @@ export function SyncPage({
           <p className="font-mono-num text-2xl font-bold text-[var(--text)]">
             {syncReport ? syncReport.deadLinks.length : tracks.filter((t) => t.isDeadLink).length}
           </p>
-          <p className="text-xs text-[var(--text-dim)]">Dead Links</p>
+          <div className="flex items-center gap-2">
+            <p className="text-xs text-[var(--text-dim)]">Dead Links</p>
+            {(syncReport ? syncReport.deadLinks.length : tracks.filter((t) => t.isDeadLink).length) > 0 && (
+              <button
+                type="button"
+                onClick={handleRestoreDeadLinks}
+                className="text-[11px] font-medium text-[var(--accent)] hover:underline cursor-pointer"
+              >
+                Restore All
+              </button>
+            )}
+          </div>
         </div>
       </div>
 

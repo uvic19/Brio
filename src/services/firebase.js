@@ -1,5 +1,12 @@
 import { initializeApp } from 'firebase/app';
-import { GoogleAuthProvider, getAuth, onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
+import {
+  GoogleAuthProvider,
+  getAuth,
+  onAuthStateChanged,
+  signInWithCredential,
+  signInWithPopup,
+  signOut,
+} from 'firebase/auth';
 import { collection, doc, getDoc, getDocs, getFirestore, setDoc, writeBatch } from 'firebase/firestore';
 
 const firebaseConfig = {
@@ -39,11 +46,43 @@ export function getStoredYouTubeToken() {
   }
 }
 
+export async function completeBrowserOAuthPopup(includeYouTubeScope = true) {
+  const services = getFirebaseServices();
+  if (!services) {
+    throw new Error('Firebase is not configured. Add VITE_FIREBASE_* keys to .env');
+  }
+  const provider = new GoogleAuthProvider();
+  if (includeYouTubeScope) {
+    provider.addScope('https://www.googleapis.com/auth/youtube.readonly');
+  }
+  const result = await signInWithPopup(services.auth, provider);
+  const credential = GoogleAuthProvider.credentialFromResult(result);
+  return {
+    idToken: credential?.idToken || '',
+    accessToken: credential?.accessToken || '',
+  };
+}
+
 export async function signInWithGoogle(includeYouTubeScope = true) {
   const services = getFirebaseServices();
   if (!services) {
     throw new Error('Firebase is not configured. Add VITE_FIREBASE_* keys to .env');
   }
+
+  if (typeof window !== 'undefined' && window.brioDesktop?.signInViaBrowser) {
+    const { idToken, accessToken } = await window.brioDesktop.signInViaBrowser();
+    const credential = GoogleAuthProvider.credential(idToken, accessToken || undefined);
+    const result = await signInWithCredential(services.auth, credential);
+    if (accessToken) {
+      try {
+        sessionStorage.setItem(YT_TOKEN_KEY, accessToken);
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    return result.user;
+  }
+
   const provider = new GoogleAuthProvider();
   if (includeYouTubeScope) {
     provider.addScope('https://www.googleapis.com/auth/youtube.readonly');
@@ -103,13 +142,36 @@ export function subscribeToAuthChanges(callback) {
 export async function fetchUserTracks(userId) {
   const services = getFirebaseServices();
   if (!services || !userId) return [];
+  const snapshotRef = doc(services.db, 'users', userId, 'library', 'snapshot');
+  const snapshotDoc = await getDoc(snapshotRef);
+  if (snapshotDoc.exists()) {
+    const payload = snapshotDoc.data();
+    if (Array.isArray(payload?.tracks)) return payload.tracks;
+  }
+  // One-time migration from legacy per-track subcollection to 1-doc snapshot
   const snap = await getDocs(collection(services.db, 'users', userId, 'tracks'));
-  return snap.docs.map((d) => ({ videoId: d.id, ...d.data() }));
+  const legacyTracks = snap.docs.map((d) => ({ videoId: d.id, ...d.data() }));
+  if (legacyTracks.length > 0) {
+    await saveUserLibrarySnapshot(userId, legacyTracks);
+  }
+  return legacyTracks;
 }
 
-export async function saveTrackUpdate(userId, track) {
+// ponytail: 1-doc snapshot holds ~3,500 tracks under Firestore's 1MB limit; shard if library exceeds 3,000 tracks
+export async function saveUserLibrarySnapshot(userId, tracks = []) {
+  const services = getFirebaseServices();
+  if (!services || !userId) return;
+  const snapshotRef = doc(services.db, 'users', userId, 'library', 'snapshot');
+  await setDoc(snapshotRef, { tracks, count: tracks.length, updatedAt: Date.now() });
+}
+
+export async function saveTrackUpdate(userId, track, allTracks = null) {
   const services = getFirebaseServices();
   if (!services || !userId || !track?.videoId) return;
+  if (Array.isArray(allTracks)) {
+    await saveUserLibrarySnapshot(userId, allTracks);
+    return;
+  }
   const ref = doc(services.db, 'users', userId, 'tracks', track.videoId);
   await setDoc(ref, track, { merge: true });
 }

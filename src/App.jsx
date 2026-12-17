@@ -2,11 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MotionConfig } from 'framer-motion';
 import { DEFAULT_SKIN_ID, DEFAULT_THEME_ID } from './config/themes';
 import {
-  applyDeltaSyncBatch,
   fetchPlaybackState,
   fetchUserTracks,
   savePlaybackState,
-  saveTrackUpdate,
+  saveUserLibrarySnapshot,
   signInWithGoogle,
   signOutUser,
   subscribeToAuthChanges,
@@ -19,7 +18,9 @@ import { SmartRotationHeap, isTrackEligible } from './services/smartRotation';
 import { YouTubeWebPlayer } from './services/ytWebPlayer';
 import { extractPosterTint } from './utils/posterTint';
 import { AuthGate } from './components/AuthGate';
+import { BrowserOAuthBridge } from './components/BrowserOAuthBridge';
 import { ClassicPlayer } from './components/ClassicPlayer';
+import { DesktopWindowBar } from './components/DesktopWindowBar';
 import { HeaderBar } from './components/HeaderBar';
 import { MiniPlayer } from './components/MiniPlayer';
 import { PillsBar } from './components/PillsBar';
@@ -86,7 +87,7 @@ function loadPrefs() {
 export default function App() {
   const initialPrefs = useMemo(() => loadPrefs(), []);
   const [user, setUser] = useState(null);
-  const [hasCachedSession] = useState(() => localStorage.getItem(SESSION_KEY) === '1');
+  const [hasCachedSession, setHasCachedSession] = useState(() => localStorage.getItem(SESSION_KEY) === '1');
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   const [authError, setAuthError] = useState('');
   const [tracks, setTracks] = useState(loadCachedTracks);
@@ -118,6 +119,7 @@ export default function App() {
   const shortcutsRef = useRef({});
   const isScrubbingRef = useRef(false);
   const wasPlayingBeforeScrubRef = useRef(false);
+  const consecutiveErrorCountRef = useRef(0);
 
   const navigateTo = useCallback((page) => {
     const nextPage = VALID_PAGES.has(page) ? page : 'library';
@@ -138,6 +140,7 @@ export default function App() {
       setUser(firebaseUser);
       setIsCheckingAuth(false);
       if (firebaseUser) {
+        setHasCachedSession(true);
         localStorage.setItem(SESSION_KEY, '1');
         if (window.location.pathname === '/authenticate') {
           window.history.replaceState(null, '', `/app${window.location.hash}`);
@@ -159,10 +162,19 @@ export default function App() {
           }
         } catch (err) {
           console.error('Failed to load Firestore tracks:', err);
+          if (err?.code === 'resource-exhausted' || String(err?.message || '').toLowerCase().includes('quota')) {
+            setAuthError('Firebase daily free-tier quota exceeded (resets at midnight PT). Using cached library — or run Sync directly here.');
+          }
         } finally {
           setUxState('ready');
         }
       } else {
+        setHasCachedSession(false);
+        setTracks([]);
+        setActiveTrackId(null);
+        setIsPlaying(false);
+        ytPlayerRef.current?.pause();
+        historyRef.current.clear();
         localStorage.removeItem(SESSION_KEY);
         localStorage.removeItem(TRACKS_CACHE_KEY);
         setUxState('ready');
@@ -237,26 +249,27 @@ export default function App() {
       elementId: 'brio-yt-player',
       crossfadeEnabled,
       onEnded: () => handleNextRef.current?.(),
+      onStateChange: (state) => {
+        if (state === 1) consecutiveErrorCountRef.current = 0;
+      },
       onError: (code) => {
         console.error('Player error code:', code);
+        consecutiveErrorCountRef.current += 1;
         const current = activeTrackRef.current;
+        if (consecutiveErrorCountRef.current >= 2) {
+          setIsPlaying(false);
+          setAuthError(
+            `Playback stopped after ${consecutiveErrorCountRef.current} consecutive failed tracks (${code}). Check your connection or Retry.`
+          );
+          return;
+        }
         const isEmbedBlocked = code === 101 || code === 150;
         if (isEmbedBlocked) {
           setAuthError(
             `"${current?.title || 'Track'}" could not play (${code}). Skipping to next track.`
           );
         } else {
-          if (current?.videoId && !current.videoId.startsWith('ytm-')) {
-            setTracks((prev) =>
-              prev.map((t) => {
-                if (t.videoId !== current.videoId) return t;
-                const updated = { ...t, isDeadLink: true };
-                persistTrackRef.current?.(updated);
-                return updated;
-              })
-            );
-          }
-          setAuthError(`"${current?.title || 'Track'}" is unavailable (${code}). Flagged & skipping.`);
+          setAuthError(`"${current?.title || 'Track'}" failed to play (${code}). Skipping to next track.`);
         }
         handleNextRef.current?.();
       },
@@ -392,8 +405,11 @@ export default function App() {
 
   const handleAddTrack = (track) => {
     if (!track?.videoId || libraryIds.has(track.videoId)) return;
-    setTracks((prev) => [track, ...prev]);
-    persistTrackIfSignedIn(track);
+    setTracks((prev) => {
+      const next = [track, ...prev];
+      persistLibrarySnapshot(next);
+      return next;
+    });
   };
 
   const playTrack = (track, recordHistory = true, updateRotationStats = isSmartRotationActive) => {
@@ -405,14 +421,15 @@ export default function App() {
     if (!libraryIds.has(track.videoId)) {
       setExternalTrack(track);
     } else if (updateRotationStats) {
-      setTracks((prev) =>
-        prev.map((t) => {
-          if (t.videoId !== track.videoId) return t;
-          const updated = { ...t, playCount: (t.playCount || 0) + 1, lastPlayedAt: now };
-          persistTrackIfSignedIn(updated);
-          return updated;
-        })
-      );
+      setTracks((prev) => {
+        const next = prev.map((t) =>
+          t.videoId !== track.videoId
+            ? t
+            : { ...t, playCount: (t.playCount || 0) + 1, lastPlayedAt: now }
+        );
+        persistLibrarySnapshot(next);
+        return next;
+      });
     }
     setActiveTrackId(track.videoId);
     setPositionSec(0);
@@ -517,7 +534,7 @@ export default function App() {
   useEffect(() => {
     handleNextRef.current = handleNext;
     activeTrackRef.current = activeTrack;
-    persistTrackRef.current = persistTrackIfSignedIn;
+    persistTrackRef.current = persistLibrarySnapshot;
     shortcutsRef.current = {
       togglePlay: handleTogglePlay,
       seekBy: (delta) => {
@@ -586,66 +603,67 @@ export default function App() {
   const handleSignOut = async () => {
     try {
       await signOutUser();
+      setHasCachedSession(false);
+      setTracks([]);
+      setActiveTrackId(null);
+      setIsPlaying(false);
+      ytPlayerRef.current?.pause();
+      historyRef.current.clear();
     } catch (err) {
       console.error('Sign-out failed:', err);
     }
   };
 
-  const persistTrackIfSignedIn = (track) => {
-    if (!user || !track) return;
-    saveTrackUpdate(user.uid, track).catch((err) => console.error('Firestore save failed:', err));
+  const persistLibrarySnapshot = (nextTracks) => {
+    if (!user || !Array.isArray(nextTracks)) return;
+    saveUserLibrarySnapshot(user.uid, nextTracks).catch((err) => console.error('Firestore save failed:', err));
   };
 
   const handleToggleSpotlight = () => {
     const now = Date.now();
-    setTracks((prev) =>
-      prev.map((t) => {
-        if (t.videoId !== activeTrack.videoId) return t;
-        const updated = {
-          ...t,
-          spotlightUntil: t.spotlightUntil && t.spotlightUntil > now ? null : now + 14 * DAY_MS,
-        };
-        persistTrackIfSignedIn(updated);
-        return updated;
-      })
-    );
+    setTracks((prev) => {
+      const next = prev.map((t) =>
+        t.videoId !== activeTrack.videoId
+          ? t
+          : { ...t, spotlightUntil: t.spotlightUntil && t.spotlightUntil > now ? null : now + 14 * DAY_MS }
+      );
+      persistLibrarySnapshot(next);
+      return next;
+    });
   };
 
   const handleSnooze = () => {
     const snoozeUntil = Date.now() + 30 * DAY_MS;
-    setTracks((prev) =>
-      prev.map((t) => {
-        if (t.videoId !== activeTrack.videoId) return t;
-        const updated = { ...t, snoozedUntil: snoozeUntil };
-        persistTrackIfSignedIn(updated);
-        return updated;
-      })
-    );
+    setTracks((prev) => {
+      const next = prev.map((t) =>
+        t.videoId !== activeTrack.videoId ? t : { ...t, snoozedUntil: snoozeUntil }
+      );
+      persistLibrarySnapshot(next);
+      return next;
+    });
     handleNext();
   };
 
   const handleToggleGym = (videoId) => {
-    setTracks((prev) =>
-      prev.map((t) => {
-        if (t.videoId !== videoId) return t;
-        const updated = { ...t, isGym: !t.isGym };
-        persistTrackIfSignedIn(updated);
-        return updated;
-      })
-    );
+    setTracks((prev) => {
+      const next = prev.map((t) =>
+        t.videoId !== videoId ? t : { ...t, isGym: !t.isGym }
+      );
+      persistLibrarySnapshot(next);
+      return next;
+    });
   };
 
   const handleRemoveTrack = (track) => {
     if (!track?.videoId) return;
-    setTracks((prev) => prev.filter((t) => t.videoId !== track.videoId));
+    setTracks((prev) => {
+      const next = prev.filter((t) => t.videoId !== track.videoId);
+      persistLibrarySnapshot(next);
+      return next;
+    });
     setPlayNextQueue((prev) => prev.filter((t) => t.videoId !== track.videoId));
     if (activeTrackId === track.videoId) {
       handleNext();
-    }
-    if (user) {
-      applyDeltaSyncBatch(user.uid, [], [track]).catch((err) =>
-        console.error('Failed to remove track from Firestore:', err)
-      );
     }
   };
 
@@ -664,11 +682,7 @@ export default function App() {
     }));
     historyRef.current.clear();
     setTracks(resetTracks);
-    if (user && resetTracks.length > 0) {
-      applyDeltaSyncBatch(user.uid, resetTracks, []).catch((err) =>
-        console.error('Failed to reset rotation in Firestore:', err)
-      );
-    }
+    persistLibrarySnapshot(resetTracks);
   };
 
   const PlayerComponent = playerView === 'turntable' ? TurntablePlayer : ClassicPlayer;
@@ -681,19 +695,48 @@ export default function App() {
     }
   }, [isWeb, isCheckingAuth, user]);
 
-  if (isWeb && !hasCachedSession && !user) {
+  useEffect(() => {
+    if (!user) return undefined;
+    let lastSyncAt = Date.now();
+    const onFocus = async () => {
+      if (Date.now() - lastSyncAt < 30000) return;
+      lastSyncAt = Date.now();
+      try {
+        const cloudTracks = await fetchUserTracks(user.uid);
+        if (cloudTracks.length > 0) setTracks(cloudTracks);
+      } catch (err) {
+        console.error('Focus track refresh failed:', err);
+      }
+    };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [user]);
+
+  const oauthPort = typeof window !== 'undefined'
+    ? new URLSearchParams(window.location.search).get('brioOAuthPort')
+    : null;
+
+  if (oauthPort) {
+    return <BrowserOAuthBridge port={oauthPort} />;
+  }
+
+  if (!hasCachedSession && !user) {
     return (
-      <AuthGate
-        isCheckingAuth={false}
-        authError={authError}
-        onSignIn={handleSignIn}
-        onClearError={() => setAuthError('')}
-      />
+      <>
+        <DesktopWindowBar />
+        <AuthGate
+          isCheckingAuth={isCheckingAuth}
+          authError={authError}
+          onSignIn={handleSignIn}
+          onClearError={() => setAuthError('')}
+        />
+      </>
     );
   }
 
   return (
     <MotionConfig reducedMotion="user">
+      <DesktopWindowBar />
       <div className="relative h-[100dvh] overflow-hidden bg-[var(--bg)] text-[var(--text)] flex flex-col">
         <div className="ambient-field" aria-hidden="true">
           <div className="orb orb-1" style={activeOrbStyle} />
