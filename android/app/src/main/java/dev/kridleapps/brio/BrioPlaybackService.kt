@@ -1,6 +1,7 @@
 package dev.kridleapps.brio
 
 import android.app.PendingIntent
+import android.content.ComponentName
 import android.content.Intent
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -11,6 +12,11 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import androidx.media3.session.DefaultMediaNotificationProvider
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.MoreExecutors
 
 /**
  * Background playback foreground service using AndroidX Media3.
@@ -19,8 +25,14 @@ import androidx.media3.session.MediaSessionService
  */
 class BrioPlaybackService : MediaSessionService() {
     private var mediaSession: MediaSession? = null
+    private var notificationController: MediaController? = null
+    private var notificationControllerFuture: ListenableFuture<MediaController>? = null
 
     companion object {
+        const val YOUTUBE_USER_AGENT = "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"
+        const val NOTIFICATION_ID = 1001
+        const val CHANNEL_ID = "brio_playback"
+
         @Volatile
         var onRemoteAction: ((String) -> Unit)? = null
     }
@@ -33,7 +45,15 @@ class BrioPlaybackService : MediaSessionService() {
             .build()
 
         val httpFactory = DefaultHttpDataSource.Factory()
-            .setUserAgent("com.google.ios.youtube/20.11.6 (iPhone10,4; U; CPU iOS 16_7_7 like Mac OS X)")
+            .setUserAgent(YOUTUBE_USER_AGENT)
+            .setDefaultRequestProperties(
+                mapOf(
+                    "Accept" to "*/*",
+                    "Accept-Encoding" to "identity",
+                    "Referer" to "https://www.youtube.com/",
+                    "Origin" to "https://www.youtube.com"
+                )
+            )
             .setAllowCrossProtocolRedirects(true)
 
         val exoPlayer = ExoPlayer.Builder(this)
@@ -97,6 +117,24 @@ class BrioPlaybackService : MediaSessionService() {
         mediaSession = MediaSession.Builder(this, forwardingPlayer)
             .setSessionActivity(sessionActivity)
             .build()
+
+        setMediaNotificationProvider(
+            DefaultMediaNotificationProvider(
+                this,
+                { NOTIFICATION_ID },
+                CHANNEL_ID,
+                R.string.app_name
+            ).apply {
+                setSmallIcon(android.R.drawable.ic_media_play)
+            }
+        )
+
+        // Keep a service-owned controller connected so notification state does not depend on the WebView.
+        val sessionToken = SessionToken(this, ComponentName(this, BrioPlaybackService::class.java))
+        notificationControllerFuture = MediaController.Builder(this, sessionToken).buildAsync()
+        notificationControllerFuture?.addListener({
+            notificationController = notificationControllerFuture?.get()
+        }, MoreExecutors.directExecutor())
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? {
@@ -104,6 +142,7 @@ class BrioPlaybackService : MediaSessionService() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
+        // Swiping Brio away from Recent Apps is an explicit stop gesture.
         mediaSession?.player?.pause()
         stopSelf()
         super.onTaskRemoved(rootIntent)
@@ -111,6 +150,9 @@ class BrioPlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         onRemoteAction = null
+        notificationControllerFuture?.let { MediaController.releaseFuture(it) }
+        notificationController = null
+        notificationControllerFuture = null
         mediaSession?.run {
             player.release()
             release()

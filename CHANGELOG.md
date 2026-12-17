@@ -2,6 +2,28 @@
 
 All notable changes to **Brio** are documented here.
 
+## [1.0.1] — 2026-12-17 (Android Playback & Cross-Platform Stability)
+### Fixed
+- Android playback now uses NewPipeExtractor for YouTube stream extraction, including signature and `n` parameter handling, instead of hand-written Innertube requests.
+- Android Media3 playback remains active while Brio is in Recents, with screen-off audio, lock-screen controls, and a persistent One UI media notification.
+- Swiping Brio away from Recents explicitly stops playback; Home, screen lock, and backgrounding do not.
+- Turntable progress and timestamps now advance from the native playback clock and remain accurate after seeking.
+- Native playback retries use NewPipeExtractor and no longer return to the obsolete resolver.
+- The next queued stream is prefetched and short-lived stream URLs are cached to reduce song-change latency.
+- Android YouTube session connection, local session storage, `LOGIN_REQUIRED` handling, and Settings controls are available.
+- Electron OAuth browser callbacks, duplicate launches, and occupied local server ports are handled safely.
+- Turntable scrub preview remains React-owned, and the Android back-exit toast stays on one line.
+
+### Known limitations
+- YouTube can change extraction requirements; NewPipeExtractor must be updated when YouTube changes its stream protocol.
+- Age-restricted, Premium-only, region-locked, or otherwise unavailable videos may still fail.
+- Web playback remains subject to YouTube IFrame/embed restrictions; native Android and Electron are the supported background-playback shells.
+
+### Verification
+- `npm test`, `npm run lint`, `npm run build`, `npm run android:sync`, and Android `assembleDebug` completed.
+- Physical Galaxy A35 verification confirmed Media3 `PLAYING`, an active non-clearable `brio_playback` notification, screen-off/background playback, and lock-screen Next changing the notification track while the process remained alive.
+- No `HTTP 403` stream error or `getStatus()` polling calls appeared in the final ADB verification.
+
 ## [1.0.0] — 2026-12-17 (Core Daily-Driver)
 ### Added
 - **Pitch Streamer** default dark skin (`#000000` / `#121212`) with **Liquid Glass** & **Analog Studio** skins and **Coral / Mint / Lilac** accents in Settings.

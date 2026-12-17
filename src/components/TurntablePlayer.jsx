@@ -39,13 +39,13 @@ export function TurntablePlayer({
   const discRef = useRef(null);
   const scrubRotateRef = useRef(null);
   const progressCircleRef = useRef(null);
-  const timeTextRef = useRef(null);
   const dragAngleRef = useRef(null);
   const centerRef = useRef({ x: 0, y: 0 });
   const positionRef = useRef(positionSec);
   const scrubDegRef = useRef(0);
   const callbacksRef = useRef({ onSeek, onScrubStart, onScrubEnd, durationSec: track.durationSec });
   const [isScrubbing, setIsScrubbing] = useState(false);
+  const [scrubPreviewSec, setScrubPreviewSec] = useState(positionSec);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const isWeb = getRuntimePlatform() === 'web';
 
@@ -74,15 +74,14 @@ export function TurntablePlayer({
         const nextProgress = dur > 0 ? Math.min(1, nextSec / dur) : 0;
         progressCircleRef.current.style.strokeDashoffset = `${RING_CIRCUMFERENCE * (1 - nextProgress)}`;
       }
-      if (timeTextRef.current) {
-        timeTextRef.current.textContent = `${formatTime(nextSec)} / ${formatTime(callbacksRef.current.durationSec)}`;
-      }
+      setScrubPreviewSec(nextSec);
     };
 
     const startDrag = (clientX, clientY) => {
       const rect = disc.getBoundingClientRect();
       centerRef.current = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
       dragAngleRef.current = getAngle(clientX, clientY);
+      setScrubPreviewSec(positionRef.current);
       setIsScrubbing(true);
       callbacksRef.current.onScrubStart?.();
     };
@@ -111,14 +110,16 @@ export function TurntablePlayer({
     const endDrag = () => {
       if (dragAngleRef.current === null) return;
       dragAngleRef.current = null;
+      const finalSec = positionRef.current;
+      setScrubPreviewSec(finalSec);
       setIsScrubbing(false);
       if (progressCircleRef.current) {
         progressCircleRef.current.style.strokeDashoffset = '';
       }
       if (callbacksRef.current.onScrubEnd) {
-        callbacksRef.current.onScrubEnd(positionRef.current);
+        callbacksRef.current.onScrubEnd(finalSec);
       } else {
-        callbacksRef.current.onSeek(positionRef.current, true);
+        callbacksRef.current.onSeek(finalSec, true);
       }
     };
 
@@ -314,8 +315,8 @@ export function TurntablePlayer({
           <div className="min-w-0 flex-1">
             <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight truncate">{track.title}</h1>
             <p className="text-sm text-[var(--text-dim)] truncate mt-0.5">{track.artist}</p>
-            <p ref={timeTextRef} className="font-mono-num text-xs text-[var(--text-faint)] mt-1">
-              {formatTime(positionSec)} / {formatTime(track.durationSec)}
+            <p className="font-mono-num text-xs text-[var(--text-faint)] mt-1">
+              {formatTime(isScrubbing ? scrubPreviewSec : positionSec)} / {formatTime(track.durationSec)}
             </p>
           </div>
           <div className="flex items-center gap-2 shrink-0">

@@ -2,7 +2,7 @@
 
 A minimal, dark-themed personal music player built for **Android (`Capacitor` + `Media3`)**, **Windows Desktop (`Electron`)**, and **Web (`brio.kridleapps.dev`)**, powered by **React + Vite** and **Firebase Firestore**.
 
-## Features (`v1.0.0`)
+## Features (`v1.0.1`)
 - **Smart Rotation:** Binary Max-Heap balanced freshness shuffle (`lastPlayedAt` decay, `playCount`, 24h cooldown) so every track in a 1,000+ song library gets heard.
 - **Spotlight (14d) & Snooze:** Boost new favorites for 14 days or snooze tracks for 30 days without deleting them.
 - **Pills & Swipe Gestures:** One-tap queue filters (*Fresh*, *Gym*, *60+ Days Unheard*), *Up Next* queue strip, Ring Buffer *Previous*, and Inverted Token Search.
@@ -10,6 +10,12 @@ A minimal, dark-themed personal music player built for **Android (`Capacitor` + 
 - **Multi-Playlist Delta-Sync:** Import one or multiple YouTube Music playlists via $O(M+N)$ `Set` diffing, interactive side-by-side duplicate resolver, and dead-link flagger/restorer.
 - **Themes & Skins:** *Pitch Streamer* dark default with *Liquid Glass* and *Analog Studio* skins, plus *Coral*, *Mint*, and *Lilac* accents.
 - **Web vs. Native:** The Web companion (`/app`) runs Smart Rotation, playlist import, global search, and Sleep Timer via YouTube IFrame; **Crossfade**, screen-off background playback, lock-screen/tray controls, and embed-restricted tracks run natively in **Electron** and **Android (`Media3`)**.
+
+### Android playback architecture
+
+Android resolves YouTube audio with NewPipeExtractor and plays the returned stream through Media3 `MediaSessionService`. This keeps playback and the lock-screen notification in a foreground service while Brio is backgrounded. Playback state is delivered through native events; the UI does not poll the Capacitor bridge continuously. The next queued stream is prefetched and short-lived stream URLs are cached.
+
+If Android playback fails, first reconnect the YouTube session from Settings and retry. Do not replace the extractor with hand-written Innertube requests or hard-code a YouTube client User-Agent: those approaches caused HTTP 400/403 failures and WebView fallback in the `v1.0.1` investigation.
 
 ## Migrating Playlists from Spotify or Apple Music
 1. Transfer your playlist to **YouTube Music** using a playlist migration tool such as TuneMyMusic or Soundiiz.

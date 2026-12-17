@@ -23,6 +23,10 @@ export function BrowserOAuthBridge({ port }) {
       });
       if (!res.ok) throw new Error('Could not send sign-in session back to Brio.');
       setStatus('done');
+      window.setTimeout(() => {
+        window.close();
+        window.location.replace('about:blank');
+      }, 250);
     } catch (err) {
       console.error('Browser OAuth bridge error:', err);
       setErrorMsg(err?.message || 'Sign-in failed. Please try again.');

@@ -4,6 +4,10 @@ import { THEME_PRESETS } from '../config/themes';
 import { getRuntimePlatform } from '../services/nativeBridge';
 
 export function SettingsPage({
+  appVersion,
+  youtubeSessionConnected,
+  onConnectYouTubeSession,
+  onClearYouTubeSession,
   themeId,
   playerView,
   crossfadeEnabled,
@@ -136,6 +140,35 @@ export function SettingsPage({
           </div>
         )}
 
+        {!isWeb && matchesQuery('youtube session android login playback') && (
+          <div className="py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <p className="text-sm font-medium">YouTube Session</p>
+              <p className="text-xs text-[var(--text-dim)]">
+                {youtubeSessionConnected ? 'Connected locally on this device' : 'Connect for authenticated Android playback'}
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onConnectYouTubeSession}
+                className="skin-pill px-3.5 py-1.5 text-xs font-semibold border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)] cursor-pointer"
+              >
+                {youtubeSessionConnected ? 'Reconnect' : 'Connect'}
+              </button>
+              {youtubeSessionConnected && (
+                <button
+                  type="button"
+                  onClick={onClearYouTubeSession}
+                  className="skin-pill px-3.5 py-1.5 text-xs border border-white/12 bg-white/5 text-[var(--text-dim)] cursor-pointer"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
         {matchesQuery('clear reset smart rotation fresh history cooldown') && (
           <div className="py-5 space-y-3">
             <div className="flex items-center justify-between gap-4">
@@ -204,6 +237,16 @@ export function SettingsPage({
             </div>
             <RefreshCw className="w-4 h-4 text-[var(--accent)]" />
           </button>
+        )}
+
+        {matchesQuery('app version build version') && (
+          <div className="py-5 flex items-center justify-between gap-4">
+            <div>
+              <p className="text-sm font-medium">App Version</p>
+              <p className="text-xs text-[var(--text-dim)]">Installed Brio build</p>
+            </div>
+            <span className="font-mono-num text-xs text-[var(--accent)]">v{appVersion || '1.0.1'}</span>
+          </div>
         )}
       </div>
     </section>

@@ -1,11 +1,17 @@
 package dev.kridleapps.brio
 
 import android.Manifest
+import android.app.Dialog
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.util.Log
+import android.view.ViewGroup
+import android.webkit.CookieManager
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
@@ -21,7 +27,12 @@ import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
 import com.google.common.util.concurrent.ListenableFuture
 import org.json.JSONObject
+import org.schabi.newpipe.extractor.NewPipe
+import org.schabi.newpipe.extractor.downloader.Downloader
+import org.schabi.newpipe.extractor.downloader.Request
+import org.schabi.newpipe.extractor.downloader.Response
 import java.io.BufferedReader
+import java.io.ByteArrayOutputStream
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
@@ -29,12 +40,59 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.URL
 import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
+import java.util.Locale
+import java.util.Collections
+import java.util.LinkedHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.ConcurrentLinkedDeque
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
+private class BrioExtractorDownloader : Downloader() {
+    override fun execute(request: Request): Response {
+        val connection = (URL(request.url()).openConnection() as HttpURLConnection).apply {
+            requestMethod = request.httpMethod()
+            connectTimeout = 10_000
+            readTimeout = 15_000
+            instanceFollowRedirects = true
+            useCaches = false
+            setRequestProperty("User-Agent", "Mozilla/5.0 (Android 14; Mobile) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36")
+            request.headers().forEach { (name, values) ->
+                values.forEach { value -> setRequestProperty(name, value) }
+            }
+            val data = request.dataToSend()
+            if (data != null && data.isNotEmpty()) {
+                doOutput = true
+                outputStream.use { it.write(data) }
+            }
+        }
+        val status = connection.responseCode
+        val bodyStream = if (status in 200..399) connection.inputStream else connection.errorStream
+        val body = bodyStream?.use { it.readBytes().toString(StandardCharsets.UTF_8) } ?: ""
+        val headers = connection.headerFields
+            .filterKeys { it != null }
+            .mapKeys { it.key!! }
+            .mapValues { it.value ?: emptyList() }
+        return Response(status, connection.responseMessage ?: "", headers, body, connection.url.toString())
+    }
+}
+
 @CapacitorPlugin(name = "BrioMedia")
 class BrioMediaPlugin : Plugin() {
+    private data class CachedStream(val url: String, val expiresAt: Long)
+
+    private object ExtractorRuntime {
+        private val initialized = AtomicBoolean(false)
+
+        fun ensureInitialized() {
+            if (initialized.compareAndSet(false, true)) {
+                NewPipe.init(BrioExtractorDownloader())
+            }
+        }
+    }
+
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var mediaController: MediaController? = null
     private val executor = Executors.newSingleThreadExecutor()
@@ -42,6 +100,7 @@ class BrioMediaPlugin : Plugin() {
     private val loadGeneration = AtomicInteger(0)
     private val upcomingQueue = ConcurrentLinkedDeque<JSONObject>()
     private val autoPlayedHistory = ConcurrentLinkedDeque<String>()
+    private val streamCache = ConcurrentHashMap<String, CachedStream>()
     @Volatile
     private var lastJsPlayAt: Long = 0L
     @Volatile
@@ -58,6 +117,7 @@ class BrioMediaPlugin : Plugin() {
     private var pendingMediaItem: Triple<MediaItem, Long, Boolean>? = null
     @Volatile
     private var activeAuthServer: ServerSocket? = null
+    private val sessionPrefs by lazy { context.getSharedPreferences("brio_youtube_session", 0) }
 
     override fun load() {
         requestNotificationPermissionIfNeeded()
@@ -92,7 +152,7 @@ class BrioMediaPlugin : Plugin() {
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
                     val effectiveState = when {
                         controller.playbackState == Player.STATE_ENDED -> 0
-                        isPlaying || controller.playWhenReady -> 1
+                        isPlaying -> 1
                         else -> 2
                     }
                     emitPlaybackState(effectiveState)
@@ -104,7 +164,7 @@ class BrioMediaPlugin : Plugin() {
                         if (upcomingQueue.isNotEmpty()) {
                             advanceNativeQueue()
                         }
-                    } else if (playbackState == Player.STATE_READY && controller.playWhenReady) {
+                    } else if (playbackState == Player.STATE_READY && controller.isPlaying) {
                         emitPlaybackState(1)
                     }
                 }
@@ -117,7 +177,7 @@ class BrioMediaPlugin : Plugin() {
                         val gen = loadGeneration.get()
                         executor.execute {
                             try {
-                                val fallbackUrl = resolveAudioUrlForAttempt(vid, nextAttempt)
+                                val fallbackUrl = resolveNewPipeAudioUrl(vid, forceRefresh = true)
                                 if (gen != loadGeneration.get()) return@execute
                                 val item = MediaItem.Builder()
                                     .setUri(fallbackUrl)
@@ -169,13 +229,20 @@ class BrioMediaPlugin : Plugin() {
         val endpoint = URL("https://www.youtube.com/youtubei/v1/player?prettyPrint=false")
         val conn = (endpoint.openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
-            connectTimeout = 10000
-            readTimeout = 10000
+            connectTimeout = 5000
+            readTimeout = 7000
             doOutput = true
             setRequestProperty("Content-Type", "application/json")
             setRequestProperty("User-Agent", userAgent)
         }
 
+        // Do not mix Music WebView cookies/visitor data into the mobile player
+        // request. YouTube rejects that client/credential combination with 400
+        // INVALID_ARGUMENT. The WebView session is still used by the web player.
+        // The Innertube host validates XD3 against these headers. Keep them aligned
+        // with the endpoint host or every client is rejected with HTTP 400.
+        conn.setRequestProperty("Origin", "https://www.youtube.com")
+        conn.setRequestProperty("X-Origin", "https://www.youtube.com")
         val clientObj = JSONObject().apply {
             put("clientName", clientName)
             put("clientVersion", clientVersion)
@@ -198,7 +265,12 @@ class BrioMediaPlugin : Plugin() {
         val status = conn.responseCode
         val stream = if (status in 200..299) conn.inputStream else conn.errorStream
         val text = BufferedReader(InputStreamReader(stream)).use { it.readText() }
-        if (status !in 200..299) throw IllegalStateException("Innertube HTTP $status")
+        if (status !in 200..299) {
+            if (text.contains("LOGIN_REQUIRED", ignoreCase = true)) {
+                throw IllegalStateException("LOGIN_REQUIRED: Connect your YouTube session in Settings")
+            }
+            throw IllegalStateException("Innertube HTTP $status")
+        }
 
         val json = JSONObject(text)
         val formats = json.optJSONObject("streamingData")?.optJSONArray("adaptiveFormats")
@@ -229,29 +301,6 @@ class BrioMediaPlugin : Plugin() {
         return when (attempt) {
             0 -> fetchClientAudioUrl(
                 videoId,
-                "IOS",
-                "20.11.6",
-                "com.google.ios.youtube/20.11.6 (iPhone10,4; U; CPU iOS 16_7_7 like Mac OS X)",
-                JSONObject().apply {
-                    put("deviceMake", "Apple")
-                    put("deviceModel", "iPhone10,4")
-                    put("osName", "iOS")
-                    put("osVersion", "16.7.7.20H330")
-                }
-            )
-            1 -> fetchClientAudioUrl(
-                videoId,
-                "ANDROID",
-                "20.10.38",
-                "com.google.android.youtube/20.10.38 (Linux; U; Android 14; en_US) gzip",
-                JSONObject().apply {
-                    put("androidSdkVersion", 34)
-                    put("osName", "Android")
-                    put("osVersion", "14")
-                }
-            )
-            else -> fetchClientAudioUrl(
-                videoId,
                 "ANDROID_VR",
                 "1.60.19",
                 "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
@@ -263,6 +312,29 @@ class BrioMediaPlugin : Plugin() {
                     put("osVersion", "12L")
                 }
             )
+            1 -> fetchClientAudioUrl(
+                videoId,
+                "ANDROID",
+                "21.03.36",
+                "com.google.android.youtube/21.03.36 (Linux; U; Android 14; en_US) gzip",
+                JSONObject().apply {
+                    put("androidSdkVersion", 34)
+                    put("osName", "Android")
+                    put("osVersion", "14")
+                }
+            )
+            else -> fetchClientAudioUrl(
+                videoId,
+                "IOS",
+                "20.11.6",
+                "com.google.ios.youtube/20.11.6 (iPhone10,4; U; CPU iOS 16_7_7 like Mac OS X)",
+                JSONObject().apply {
+                    put("deviceMake", "Apple")
+                    put("deviceModel", "iPhone10,4")
+                    put("osName", "iOS")
+                    put("osVersion", "16.7.7.20H330")
+                }
+            )
         }
     }
 
@@ -270,11 +342,34 @@ class BrioMediaPlugin : Plugin() {
         for (attempt in 0..2) {
             try {
                 return resolveAudioUrlForAttempt(videoId, attempt) to attempt
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                Log.w("BrioMedia", "Innertube attempt $attempt failed for $videoId: ${error.message}")
+                if (error.message?.contains("LOGIN_REQUIRED", ignoreCase = true) == true) throw error
                 // Try next Innertube client
             }
         }
         throw IllegalStateException("All Innertube clients failed for $videoId")
+    }
+
+    private fun resolveNewPipeAudioUrl(videoId: String, forceRefresh: Boolean = false): String {
+        val now = System.currentTimeMillis()
+        if (!forceRefresh) {
+            streamCache[videoId]?.takeIf { it.expiresAt > now }?.let { return it.url }
+        }
+        ExtractorRuntime.ensureInitialized()
+        val service = NewPipe.getService("YouTube")
+        val extractor = service.getStreamExtractor("https://www.youtube.com/watch?v=$videoId")
+        extractor.fetchPage()
+        val stream = extractor.audioStreams
+            .asSequence()
+            .filter { it.isUrl && !it.url.isNullOrEmpty() }
+            .filter { it.format?.mimeType?.startsWith("audio/") == true }
+            .maxByOrNull { it.averageBitrate }
+            ?: throw IllegalStateException("NewPipeExtractor returned no audio stream for $videoId")
+        Log.i("BrioMedia", "NewPipe resolved $videoId codec=${stream.codec} bitrate=${stream.averageBitrate}")
+        val resolvedUrl = stream.url ?: throw IllegalStateException("NewPipeExtractor returned an empty audio URL for $videoId")
+        streamCache[videoId] = CachedStream(resolvedUrl, now + 4 * 60 * 1000)
+        return resolvedUrl
     }
 
     private fun upgradeArtworkUrl(rawUrl: String?): String? {
@@ -316,6 +411,11 @@ class BrioMediaPlugin : Plugin() {
                 if (obj.optString("videoId", "").isNotEmpty()) {
                     upcomingQueue.addLast(obj)
                 }
+            }
+        }
+        upcomingQueue.peekFirst()?.optString("videoId", "")?.takeIf { it.isNotEmpty() }?.let { nextId ->
+            executor.execute {
+                runCatching { resolveNewPipeAudioUrl(nextId) }
             }
         }
         call.resolve()
@@ -370,7 +470,7 @@ class BrioMediaPlugin : Plugin() {
                 val (streamUrl, attemptIdx) = if (!explicitUrl.isNullOrEmpty()) {
                     explicitUrl to 0
                 } else {
-                    resolveIosAudioUrl(videoId)
+                    resolveNewPipeAudioUrl(videoId) to 0
                 }
                 if (gen != loadGeneration.get()) return@execute
                 currentClientAttempt = attemptIdx
@@ -466,6 +566,59 @@ class BrioMediaPlugin : Plugin() {
             }
             call.resolve(ret)
         }
+    }
+
+    @PluginMethod
+    fun getYouTubeSessionStatus(call: PluginCall) {
+        val cookies = sessionPrefs.getString("cookies", "") ?: ""
+        val connected = Regex("(?:^|; )(?:SAPISID|__Secure-3PAPISID)=([^;]+)").containsMatchIn(cookies)
+        call.resolve(JSObject().apply { put("connected", connected) })
+    }
+
+    @PluginMethod
+    fun clearYouTubeSession(call: PluginCall) {
+        sessionPrefs.edit().clear().apply()
+        CookieManager.getInstance().removeAllCookies(null)
+        CookieManager.getInstance().flush()
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun connectYouTubeSession(call: PluginCall) {
+        bridge.executeOnMainThread {
+            val dialog = Dialog(activity ?: context)
+            val webView = WebView(context)
+            webView.settings.javaScriptEnabled = true
+            webView.settings.domStorageEnabled = true
+            webView.layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            webView.webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView, url: String) {
+                    if (!url.contains("music.youtube.com")) return
+                    val cookies = CookieManager.getInstance().getCookie("https://music.youtube.com") ?: return
+                    if (!Regex("(?:^|; )(?:SAPISID|__Secure-3PAPISID)=([^;]+)").containsMatchIn(cookies)) return
+                    view.evaluateJavascript("document.documentElement.outerHTML") { htmlJson ->
+                        val html = htmlJson.trim('"').replace("\\u003C", "<").replace("\\\"", "\"")
+                        val visitor = Regex("visitorData\\\"?:\\\"([^\\\"]+)").find(html)?.groupValues?.getOrNull(1) ?: ""
+                        sessionPrefs.edit().putString("cookies", cookies).putString("visitorData", visitor).apply()
+                        dialog.dismiss()
+                        call.resolve(JSObject().apply { put("connected", true) })
+                    }
+                }
+            }
+            dialog.setContentView(webView)
+            dialog.setOnDismissListener { webView.destroy() }
+            dialog.show()
+            dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            webView.loadUrl("https://music.youtube.com")
+        }
+    }
+
+    private fun sha1(value: String): String {
+        return MessageDigest.getInstance("SHA-1").digest(value.toByteArray(StandardCharsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
     }
 
     @PluginMethod

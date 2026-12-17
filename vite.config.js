@@ -1,4 +1,5 @@
 import { resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
@@ -7,6 +8,8 @@ import {
   fetchYouTubePlaylistTracks,
   searchYouTubeTracks,
 } from './src/services/ytPlaylistServer.js';
+
+const packageVersion = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version;
 
 function brioDevMiddleware() {
   return {
@@ -94,6 +97,9 @@ function brioDevMiddleware() {
 
 export default defineConfig({
   plugins: [react(), tailwindcss(), brioDevMiddleware()],
+  define: {
+    'import.meta.env.VITE_APP_VERSION': JSON.stringify(packageVersion),
+  },
   build: {
     rollupOptions: {
       input: {

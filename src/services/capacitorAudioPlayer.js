@@ -8,7 +8,7 @@ const BrioMedia = registerPlugin('BrioMedia');
  * Automatically falls back to YouTubeWebPlayer if native Innertube resolution fails.
  */
 export class CapacitorAudioPlayer {
-  constructor({ elementId = 'brio-yt-player', onEnded, onError, onStateChange, onNext, onPrev, onAutoAdvance }) {
+  constructor({ elementId = 'brio-yt-player', onEnded, onError, onStateChange, onNext, onPrev, onAutoAdvance, onAuthRequired }) {
     this.elementId = elementId;
     this.onEnded = onEnded;
     this.onError = onError;
@@ -16,24 +16,29 @@ export class CapacitorAudioPlayer {
     this.onNext = onNext;
     this.onPrev = onPrev;
     this.onAutoAdvance = onAutoAdvance;
+    this.onAuthRequired = onAuthRequired;
     this.volume = 80;
     this.currentState = 2;
     this.currentPositionSec = 0;
+    this.positionUpdatedAt = performance.now();
     this.trackMeta = null;
     this.usingFallback = false;
     this.fallbackPlayer = null;
     this.listeners = [];
-    this.statusTimerId = 0;
+    this.listenersReady = false;
     this.setupListeners();
   }
 
   async setupListeners() {
+    if (this.listenersReady) return;
+    this.listenersReady = true;
     try {
       const stateHandle = await BrioMedia.addListener('playbackState', (event) => {
         if (this.usingFallback) return;
         this.currentState = event?.state ?? 2;
         if (typeof event?.positionSec === 'number') {
           this.currentPositionSec = event.positionSec;
+          this.positionUpdatedAt = performance.now();
         }
         if (this.currentState === 0) {
           this.onEnded?.();
@@ -42,6 +47,8 @@ export class CapacitorAudioPlayer {
       });
       const errHandle = await BrioMedia.addListener('playbackError', (event) => {
         if (this.usingFallback) return;
+        const isLoginRequired = String(event?.message || '').includes('LOGIN_REQUIRED');
+        if (isLoginRequired) this.onAuthRequired?.();
         console.warn('Capacitor Media3 playbackError, trying YouTubeWebPlayer fallback:', event?.message);
         if (this.trackMeta?.videoId) {
           this.usingFallback = true;
@@ -63,21 +70,26 @@ export class CapacitorAudioPlayer {
       console.error('Failed to attach BrioMedia listeners:', err);
     }
 
-    this.statusTimerId = setInterval(async () => {
-      if (this.usingFallback || this.currentState !== 1) return;
-      try {
-        const status = await BrioMedia.getStatus();
-        if (typeof status?.positionSec === 'number') {
-          this.currentPositionSec = status.positionSec;
-        }
-      } catch {
-        // Ignore transient bridge polling errors
-      }
-    }, 1000);
   }
 
   setTrackMeta(track) {
     this.trackMeta = track || null;
+  }
+
+  async getYouTubeSessionStatus() {
+    try {
+      return await BrioMedia.getYouTubeSessionStatus();
+    } catch {
+      return { connected: false };
+    }
+  }
+
+  async connectYouTubeSession() {
+    return BrioMedia.connectYouTubeSession();
+  }
+
+  async clearYouTubeSession() {
+    return BrioMedia.clearYouTubeSession();
   }
 
   async getLiveStatus() {
@@ -138,14 +150,34 @@ export class CapacitorAudioPlayer {
         autoPlay,
       });
       this.currentPositionSec = Math.max(0, startSeconds || 0);
-      this.currentState = autoPlay ? 1 : 2;
+      this.positionUpdatedAt = performance.now();
+      if (autoPlay) {
+        await this.waitForNativePlayback();
+      }
     } catch (err) {
+      const isLoginRequired = String(err?.message || '').includes('LOGIN_REQUIRED');
+      if (isLoginRequired) this.onAuthRequired?.();
       console.warn('Native Media3 stream failed, falling back to YouTubeWebPlayer:', err?.message);
       this.usingFallback = true;
       const fb = this.ensureFallbackPlayer();
       if (autoPlay) fb.loadAndPlay(videoId, startSeconds);
       else fb.cue(videoId, startSeconds);
     }
+  }
+
+  async waitForNativePlayback(timeoutMs = 8000) {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      const status = await BrioMedia.getStatus().catch(() => null);
+      if (status?.state === 1) {
+        this.currentState = 1;
+        this.currentPositionSec = status.positionSec ?? this.currentPositionSec;
+        return;
+      }
+      if (status?.state === 0) throw new Error('Native playback ended before it started');
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    }
+    throw new Error('Native playback did not become ready');
   }
 
   async loadAndPlay(videoId, startSeconds = 0) {
@@ -161,7 +193,6 @@ export class CapacitorAudioPlayer {
       this.fallbackPlayer.play();
       return;
     }
-    this.currentState = 1;
     BrioMedia.resume().catch((err) => console.error('Media3 resume failed:', err));
   }
 
@@ -182,6 +213,7 @@ export class CapacitorAudioPlayer {
     }
     const clamped = Math.max(0, seconds);
     this.currentPositionSec = clamped;
+    this.positionUpdatedAt = performance.now();
     BrioMedia.seekTo({ positionMs: Math.round(clamped * 1000) }).catch((err) =>
       console.error('Media3 seek failed:', err)
     );
@@ -198,6 +230,9 @@ export class CapacitorAudioPlayer {
     if (this.usingFallback && this.fallbackPlayer) {
       return this.fallbackPlayer.getCurrentTime();
     }
+    if (this.currentState === 1) {
+      return this.currentPositionSec + Math.max(0, (performance.now() - this.positionUpdatedAt) / 1000);
+    }
     return this.currentPositionSec;
   }
 
@@ -209,7 +244,7 @@ export class CapacitorAudioPlayer {
   }
 
   destroy() {
-    if (this.statusTimerId) clearInterval(this.statusTimerId);
+    this.listenersReady = false;
     this.listeners.forEach((handle) => handle?.remove?.());
     this.listeners = [];
     BrioMedia.pause().catch(() => {});

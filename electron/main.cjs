@@ -24,6 +24,18 @@ let streamProxyPort = 0;
 let innertubeClient = null;
 let playlistServerModule = null;
 const streamCache = new Map();
+const hasSingleInstanceLock = app.requestSingleInstanceLock();
+
+if (!hasSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (!mainWindow) return;
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    if (!mainWindow.isVisible()) mainWindow.show();
+    mainWindow.focus();
+  });
+}
 
 async function getPlaylistServer() {
   if (!playlistServerModule) {
@@ -49,7 +61,7 @@ function startStaticDistServer() {
   if (staticServer) return Promise.resolve(staticServer.address().port);
   const distDir = path.join(__dirname, '../dist');
 
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     staticServer = http.createServer((req, res) => {
       const urlPath = (req.url || '/').split('?')[0];
       let relPath = urlPath;
@@ -67,7 +79,18 @@ function startStaticDistServer() {
       res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' });
       fs.createReadStream(filePath).pipe(res);
     });
-    staticServer.listen(41731, '127.0.0.1', () => resolve(41731));
+    const usePort = (port) => {
+      staticServer.once('error', (error) => {
+        if (error.code === 'EADDRINUSE' && port !== 0) {
+          staticServer.close(() => usePort(0));
+          return;
+        }
+        staticServer = null;
+        reject(error);
+      });
+      staticServer.listen(port, '127.0.0.1', () => resolve(staticServer.address().port));
+    };
+    usePort(41731);
   });
 }
 
@@ -348,6 +371,7 @@ ipcMain.on('brio:update-tray', async (_event, payload) => {
 });
 
 app.whenReady().then(async () => {
+  if (!hasSingleInstanceLock) return;
   await createWindow();
   createTray();
 });

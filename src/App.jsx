@@ -114,6 +114,9 @@ export default function App() {
   const [posterTint, setPosterTint] = useState(null);
   const [showSplash, setShowSplash] = useState(true);
   const [showExitHint, setShowExitHint] = useState(false);
+  const [requiresYouTubeSession, setRequiresYouTubeSession] = useState(false);
+  const [youtubeSessionConnected, setYouTubeSessionConnected] = useState(false);
+  const [showYouTubeSessionPrompt, setShowYouTubeSessionPrompt] = useState(false);
 
   const historyRef = useRef(new RingBuffer(50));
   const activePageRef = useRef(activePage);
@@ -283,6 +286,11 @@ export default function App() {
           setIsPlaying(false);
         }
       },
+      onAuthRequired: () => {
+        setRequiresYouTubeSession(true);
+        setAuthError('Connect your YouTube session to play this track on Android.');
+        setIsPlaying(false);
+      },
       onError: (code) => {
         console.error('Player error code:', code);
         consecutiveErrorCountRef.current += 1;
@@ -313,6 +321,7 @@ export default function App() {
           : new YouTubeWebPlayer(playerOptions);
     ytPlayerRef.current = player;
     player.setVolume(volume);
+    player.getYouTubeSessionStatus?.().then((status) => setYouTubeSessionConnected(Boolean(status?.connected)));
     return () => player.destroy();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -320,6 +329,20 @@ export default function App() {
   useEffect(() => {
     ytPlayerRef.current?.setCrossfade?.(crossfadeEnabled);
   }, [crossfadeEnabled]);
+
+  useEffect(() => {
+    if (!user || getRuntimePlatform() !== 'capacitor') return undefined;
+    let isCancelled = false;
+    ytPlayerRef.current?.getYouTubeSessionStatus?.().then((status) => {
+      if (isCancelled) return;
+      const isConnected = Boolean(status?.connected);
+      setYouTubeSessionConnected(isConnected);
+      setShowYouTubeSessionPrompt(!isConnected);
+    });
+    return () => {
+      isCancelled = true;
+    };
+  }, [user]);
 
   useEffect(() => {
     if (activeTrack && getRuntimePlatform() === 'electron') {
@@ -750,6 +773,24 @@ export default function App() {
     persistLibrarySnapshot(resetTracks);
   };
 
+  const handleConnectYouTubeSession = async () => {
+    try {
+      await ytPlayerRef.current?.connectYouTubeSession?.();
+      setYouTubeSessionConnected(true);
+      setRequiresYouTubeSession(false);
+      setShowYouTubeSessionPrompt(false);
+      setAuthError('');
+    } catch (err) {
+      setAuthError(err?.message || 'Could not connect your YouTube session.');
+    }
+  };
+
+  const handleClearYouTubeSession = async () => {
+    await ytPlayerRef.current?.clearYouTubeSession?.();
+    setYouTubeSessionConnected(false);
+    setShowYouTubeSessionPrompt(true);
+  };
+
   const PlayerComponent = playerView === 'turntable' ? TurntablePlayer : ClassicPlayer;
   const activeOrbStyle = activePage === 'player' && posterTint ? { background: posterTint } : undefined;
   const isWeb = getRuntimePlatform() === 'web';
@@ -837,7 +878,7 @@ export default function App() {
       {showSplash && <SplashScreen onComplete={() => setShowSplash(false)} />}
       <DesktopWindowBar />
       {showExitHint && (
-        <div className="fixed bottom-20 left-1/2 -translate-x-1/2 z-[110] px-4 py-2 rounded-full text-xs font-medium bg-[rgba(18,18,22,0.92)] border border-[var(--glass-border)] text-[var(--text)] shadow-lg pointer-events-none">
+        <div className="fixed bottom-20 left-1/2 -translate-x-1/2 z-[110] px-4 py-2 rounded-full text-xs font-medium whitespace-nowrap bg-[rgba(18,18,22,0.92)] border border-[var(--glass-border)] text-[var(--text)] shadow-lg pointer-events-none">
           Press back again to exit Brio
         </div>
       )}
@@ -905,6 +946,10 @@ export default function App() {
             <main className="flex-1 min-h-0 overflow-y-auto w-full px-4 sm:px-6 lg:px-8 py-6">
                 {activePage === 'settings' && (
                   <SettingsPage
+                    appVersion={import.meta.env.VITE_APP_VERSION}
+                    youtubeSessionConnected={youtubeSessionConnected}
+                    onConnectYouTubeSession={handleConnectYouTubeSession}
+                    onClearYouTubeSession={handleClearYouTubeSession}
                     themeId={themeId}
                     playerView={playerView}
                     crossfadeEnabled={crossfadeEnabled}
@@ -969,7 +1014,35 @@ export default function App() {
                     />
 
                     {uxState === 'ready' && authError && (
-                      <ErrorBanner message={authError} onRetry={() => setAuthError('')} />
+                      <>
+                        <ErrorBanner message={authError} onRetry={() => { setAuthError(''); setRequiresYouTubeSession(false); }} />
+                        {requiresYouTubeSession && getRuntimePlatform() === 'capacitor' && (
+                          <button
+                            type="button"
+                            onClick={handleConnectYouTubeSession}
+                            className="skin-pill px-4 py-2 text-xs font-semibold bg-[var(--accent)] text-[#070709] cursor-pointer"
+                          >
+                            Connect YouTube Session
+                          </button>
+                        )}
+                      </>
+                    )}
+                    {showYouTubeSessionPrompt && getRuntimePlatform() === 'capacitor' && !youtubeSessionConnected && (
+                      <div className="skin-tile p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                          <p className="text-sm font-medium">Connect YouTube for Android playback</p>
+                          <p className="text-xs text-[var(--text-dim)]">
+                            Brio will reuse your Google/YouTube Music session on this phone. Your cookies stay on-device.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleConnectYouTubeSession}
+                          className="skin-pill shrink-0 px-4 py-2 text-xs font-semibold bg-[var(--accent)] text-[#070709] cursor-pointer"
+                        >
+                          Connect YouTube Session
+                        </button>
+                      </div>
                     )}
                     {uxState === 'loading' && <LibrarySkeleton />}
                     {uxState === 'error' && (
