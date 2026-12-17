@@ -40,6 +40,16 @@ class BrioMediaPlugin : Plugin() {
     private val authExecutor = Executors.newSingleThreadExecutor()
     private val loadGeneration = AtomicInteger(0)
     @Volatile
+    private var currentVideoId: String = ""
+    @Volatile
+    private var currentStartMs: Long = 0L
+    @Volatile
+    private var currentAutoPlay: Boolean = true
+    @Volatile
+    private var currentMetadata: MediaMetadata? = null
+    @Volatile
+    private var currentClientAttempt: Int = 0
+    @Volatile
     private var pendingMediaItem: Triple<MediaItem, Long, Boolean>? = null
     @Volatile
     private var activeAuthServer: ServerSocket? = null
@@ -74,6 +84,34 @@ class BrioMediaPlugin : Plugin() {
                 }
 
                 override fun onPlayerError(error: PlaybackException) {
+                    val vid = currentVideoId
+                    val nextAttempt = currentClientAttempt + 1
+                    if (vid.isNotEmpty() && nextAttempt <= 2) {
+                        currentClientAttempt = nextAttempt
+                        val gen = loadGeneration.get()
+                        executor.execute {
+                            try {
+                                val fallbackUrl = resolveAudioUrlForAttempt(vid, nextAttempt)
+                                if (gen != loadGeneration.get()) return@execute
+                                val item = MediaItem.Builder()
+                                    .setUri(fallbackUrl)
+                                    .apply { currentMetadata?.let { setMediaMetadata(it) } }
+                                    .build()
+                                bridge.executeOnMainThread {
+                                    if (gen != loadGeneration.get()) return@executeOnMainThread
+                                    mediaController?.apply {
+                                        setMediaItem(item, currentStartMs)
+                                        prepare()
+                                        playWhenReady = currentAutoPlay
+                                    }
+                                }
+                                return@execute
+                            } catch (_: Exception) {
+                                // Fall through to emit playbackError to JS
+                            }
+                        }
+                        return
+                    }
                     val payload = JSObject()
                     payload.put("code", error.errorCode)
                     payload.put("message", error.message ?: "Playback error")
@@ -141,25 +179,29 @@ class BrioMediaPlugin : Plugin() {
             ?: throw IllegalStateException("No streamingData available")
 
         var bestUrl: String? = null
-        var bestBitrate = -1
+        var bestScore = -1
         for (i in 0 until formats.length()) {
             val fmt = formats.getJSONObject(i)
             val mime = fmt.optString("mimeType", "")
             val url = fmt.optString("url", "")
             if (!mime.startsWith("audio/") || url.isEmpty()) continue
+            if (mime.contains("ec-3") || mime.contains("ac-3")) continue
             if (url.contains(".m3u8") || url.contains("hls_playlist")) continue
             val bitrate = fmt.optInt("bitrate", 0)
-            if (bitrate > bestBitrate) {
-                bestBitrate = bitrate
+            // Prefer standard AAC (mp4a.40.2) or Opus for maximum Android hardware decoder compatibility
+            val codecBonus = if (mime.contains("mp4a.40.2") || mime.contains("opus")) 1_000_000 else 0
+            val score = codecBonus + bitrate
+            if (score > bestScore) {
+                bestScore = score
                 bestUrl = url
             }
         }
         return bestUrl ?: throw IllegalStateException("No direct audio stream found")
     }
 
-    private fun resolveIosAudioUrl(videoId: String): String {
-        return try {
-            fetchClientAudioUrl(
+    private fun resolveAudioUrlForAttempt(videoId: String, attempt: Int): String {
+        return when (attempt) {
+            0 -> fetchClientAudioUrl(
                 videoId,
                 "IOS",
                 "20.11.6",
@@ -171,8 +213,7 @@ class BrioMediaPlugin : Plugin() {
                     put("osVersion", "16.7.7.20H330")
                 }
             )
-        } catch (_: Exception) {
-            fetchClientAudioUrl(
+            1 -> fetchClientAudioUrl(
                 videoId,
                 "ANDROID",
                 "20.10.38",
@@ -183,7 +224,31 @@ class BrioMediaPlugin : Plugin() {
                     put("osVersion", "14")
                 }
             )
+            else -> fetchClientAudioUrl(
+                videoId,
+                "ANDROID_VR",
+                "1.60.19",
+                "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+                JSONObject().apply {
+                    put("deviceMake", "Oculus")
+                    put("deviceModel", "Quest 3")
+                    put("androidSdkVersion", 32)
+                    put("osName", "Android")
+                    put("osVersion", "12L")
+                }
+            )
         }
+    }
+
+    private fun resolveIosAudioUrl(videoId: String): Pair<String, Int> {
+        for (attempt in 0..2) {
+            try {
+                return resolveAudioUrlForAttempt(videoId, attempt) to attempt
+            } catch (_: Exception) {
+                // Try next Innertube client
+            }
+        }
+        throw IllegalStateException("All Innertube clients failed for $videoId")
     }
 
     @PluginMethod
@@ -201,17 +266,26 @@ class BrioMediaPlugin : Plugin() {
         val startSeconds = call.getDouble("startSeconds") ?: 0.0
         val autoPlay = call.getBoolean("autoPlay") ?: true
         val gen = loadGeneration.incrementAndGet()
+        currentVideoId = videoId
+        currentStartMs = (startSeconds * 1000.0).toLong()
+        currentAutoPlay = autoPlay
 
         executor.execute {
             try {
-                val streamUrl = if (!explicitUrl.isNullOrEmpty()) explicitUrl else resolveIosAudioUrl(videoId)
+                val (streamUrl, attemptIdx) = if (!explicitUrl.isNullOrEmpty()) {
+                    explicitUrl to 0
+                } else {
+                    resolveIosAudioUrl(videoId)
+                }
                 if (gen != loadGeneration.get()) return@execute
+                currentClientAttempt = attemptIdx
 
                 val metadata = MediaMetadata.Builder()
                     .setTitle(title)
                     .setArtist(artist)
                     .apply { if (!artworkUrl.isNullOrEmpty()) setArtworkUri(Uri.parse(artworkUrl)) }
                     .build()
+                currentMetadata = metadata
 
                 val mediaItem = MediaItem.Builder()
                     .setUri(streamUrl)

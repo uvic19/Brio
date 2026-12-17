@@ -41,7 +41,13 @@ export class CapacitorAudioPlayer {
       });
       const errHandle = await BrioMedia.addListener('playbackError', (event) => {
         if (this.usingFallback) return;
-        console.warn('Capacitor Media3 playbackError:', event?.message);
+        console.warn('Capacitor Media3 playbackError, trying YouTubeWebPlayer fallback:', event?.message);
+        if (this.trackMeta?.videoId) {
+          this.usingFallback = true;
+          const fb = this.ensureFallbackPlayer();
+          fb.loadAndPlay(this.trackMeta.videoId, this.currentPositionSec || 0);
+          return;
+        }
         this.onError?.(event?.code || 150);
       });
       const cmdHandle = await BrioMedia.addListener('remoteCommand', (event) => {
