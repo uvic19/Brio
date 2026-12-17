@@ -11,7 +11,8 @@ import {
   signOutUser,
   subscribeToAuthChanges,
 } from './services/firebase';
-import { getRuntimePlatform } from './services/nativeBridge';
+import { getRuntimePlatform, updateDesktopTray } from './services/nativeBridge';
+import { NativeAudioPlayer } from './services/nativeAudioPlayer';
 import { RingBuffer } from './services/ringBuffer';
 import { InvertedSearchIndex } from './services/searchIndex';
 import { SmartRotationHeap, isTrackEligible } from './services/smartRotation';
@@ -231,16 +232,18 @@ export default function App() {
   }, [activeTrack?.artworkUrl]);
 
   useEffect(() => {
-    const ytPlayer = new YouTubeWebPlayer({
+    const isElectron = getRuntimePlatform() === 'electron';
+    const playerOptions = {
       elementId: 'brio-yt-player',
+      crossfadeEnabled,
       onEnded: () => handleNextRef.current?.(),
       onError: (code) => {
-        console.error('YouTube Web Player error code:', code);
+        console.error('Player error code:', code);
         const current = activeTrackRef.current;
         const isEmbedBlocked = code === 101 || code === 150;
         if (isEmbedBlocked) {
           setAuthError(
-            `"${current?.title || 'Track'}" blocks browser embed playback (YouTube ${code}). Skipping — plays natively in Electron & Android APK.`
+            `"${current?.title || 'Track'}" could not play (${code}). Skipping to next track.`
           );
         } else {
           if (current?.videoId && !current.videoId.startsWith('ytm-')) {
@@ -253,15 +256,35 @@ export default function App() {
               })
             );
           }
-          setAuthError(`"${current?.title || 'Track'}" is unavailable (YouTube ${code}). Flagged & skipping.`);
+          setAuthError(`"${current?.title || 'Track'}" is unavailable (${code}). Flagged & skipping.`);
         }
         handleNextRef.current?.();
       },
-    });
-    ytPlayerRef.current = ytPlayer;
-    ytPlayer.setVolume(volume);
-    return () => ytPlayer.destroy();
+    };
+    const player = isElectron ? new NativeAudioPlayer(playerOptions) : new YouTubeWebPlayer(playerOptions);
+    ytPlayerRef.current = player;
+    player.setVolume(volume);
+    return () => player.destroy();
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    ytPlayerRef.current?.setCrossfade?.(crossfadeEnabled);
+  }, [crossfadeEnabled]);
+
+  useEffect(() => {
+    if (activeTrack && getRuntimePlatform() === 'electron') {
+      updateDesktopTray({ title: `${activeTrack.title} — ${activeTrack.artist}`, artworkUrl: activeTrack.artworkUrl });
+    }
+  }, [activeTrack]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.brioDesktop?.onTrayAction) return undefined;
+    return window.brioDesktop.onTrayAction((action) => {
+      if (action === 'togglePlay') shortcutsRef.current.togglePlay?.();
+      else if (action === 'next') shortcutsRef.current.next?.();
+      else if (action === 'prev') shortcutsRef.current.prev?.();
+    });
   }, []);
 
   useEffect(() => {

@@ -50,6 +50,9 @@ export async function syncRemotePlaylist(playlistId, onProgress = null) {
 export async function searchRemoteTracks(query) {
   const trimmed = String(query || '').trim();
   if (!trimmed) return [];
+  if (typeof window !== 'undefined' && window.brioDesktop?.searchTracks) {
+    return window.brioDesktop.searchTracks(trimmed);
+  }
   const response = await fetch(`/api/yt-search?q=${encodeURIComponent(trimmed)}`);
   const payload = await response.json();
   if (!response.ok) {
@@ -68,5 +71,11 @@ export async function resolveTrackStream(videoId) {
 export function updateDesktopTrayTitle(title) {
   if (typeof window !== 'undefined' && window.brioDesktop?.updateTrayTitle) {
     window.brioDesktop.updateTrayTitle(title);
+  }
+}
+
+export function updateDesktopTray(payload) {
+  if (typeof window !== 'undefined' && window.brioDesktop?.updateTray) {
+    window.brioDesktop.updateTray(payload);
   }
 }
