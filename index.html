@@ -27,6 +27,11 @@
     <meta property="og:image" content="https://brio.kridleapps.dev/brio-icon-dark.png" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Brio — Personal Music Player" />
+    <meta
+      name="twitter:description"
+      content="Open-source dark music player with Max-Heap Smart Rotation, Turntable CD scrubbing, and multi-playlist YouTube Music delta-sync."
+    />
+    <meta name="twitter:image" content="https://brio.kridleapps.dev/brio-icon-dark.png" />
 
     <script type="application/ld+json">
       {
@@ -37,8 +42,42 @@
         "applicationCategory": "MultimediaApplication",
         "softwareVersion": "1.0.0",
         "url": "https://brio.kridleapps.dev/",
+        "downloadUrl": "https://github.com/kridleapps/brio/releases/latest",
+        "license": "https://www.gnu.org/licenses/gpl-3.0.html",
         "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
         "description": "Minimal, dark-themed personal music player with Max-Heap Smart Rotation, Turntable View, and multi-playlist YouTube Music delta-sync."
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "How does Brio Smart Rotation differ from standard shuffle?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Brio uses a Binary Max-Heap weighted by days since last played, inverse play count, 24-hour cooldowns, and optional 14-day Spotlight boosts so every track in a 1,000+ song library is heard."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How do I move my Spotify or Apple Music playlist to Brio?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Transfer your playlist to YouTube Music using a tool like TuneMyMusic, set the YouTube Music playlist to Public or Unlisted (or sign in with Google in Brio), and run Delta Sync."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What is the difference between the Web Player, Windows .exe, and Android APK?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "The Web Player runs Smart Rotation, playlist sync, and sleep timer in your browser. The Windows Electron installer and Android Media3 APK add native stream resolution, crossfade, screen-off playback, and lock-screen or tray controls."
+            }
+          }
+        ]
       }
     </script>
 
@@ -249,19 +288,43 @@
             <span class="tile-tag mono">Android 14+ (Media3)</span>
             <h3>Android APK</h3>
             <p>Screen-off background playback, One UI lock-screen controls, and earbud media keys.</p>
-            <a class="btn-secondary" style="margin-top: 8px; width: fit-content; padding: 9px 18px; font-size: 0.82rem" href="https://github.com/kridleapps/brio/releases">GitHub Releases</a>
+            <a class="btn-secondary" style="margin-top: 8px; width: fit-content; padding: 9px 18px; font-size: 0.82rem" href="https://github.com/kridleapps/brio/releases/latest">Download APK</a>
           </article>
           <article class="tile">
             <span class="tile-tag mono">Windows 10 / 11 (Electron)</span>
             <h3>Windows Installer (.exe)</h3>
             <p>In-process YouTube Music playlist sync, keyboard shortcuts, and System Tray controls.</p>
-            <a class="btn-secondary" style="margin-top: 8px; width: fit-content; padding: 9px 18px; font-size: 0.82rem" href="https://github.com/kridleapps/brio/releases">GitHub Releases</a>
+            <a class="btn-secondary" style="margin-top: 8px; width: fit-content; padding: 9px 18px; font-size: 0.82rem" href="https://github.com/kridleapps/brio/releases/latest">Download .exe</a>
           </article>
           <article class="tile">
             <span class="tile-tag mono">Browser Companion</span>
             <h3>Web Player</h3>
             <p>Sign in with Google to import playlists, run Smart Rotation, and listen. (Crossfade &amp; screen-off playback require Desktop or Android APK.)</p>
             <a class="btn-primary" style="margin-top: 8px; width: fit-content; padding: 9px 18px; font-size: 0.82rem" href="/app">Sign In to Web App</a>
+          </article>
+        </div>
+      </section>
+
+      <section id="migrate">
+        <div class="sec-head">
+          <h2 class="display">Coming from Spotify or Apple Music?</h2>
+          <span class="mono" style="font-size: 0.78rem; color: var(--text-faint)">3-STEP MIGRATION</span>
+        </div>
+        <div class="grid-3">
+          <article class="tile">
+            <span class="tile-tag mono">STEP 01</span>
+            <h3>Transfer to YouTube Music</h3>
+            <p>Use TuneMyMusic or Soundiiz to copy your existing Spotify or Apple Music playlists into your YouTube Music account.</p>
+          </article>
+          <article class="tile">
+            <span class="tile-tag mono">STEP 02</span>
+            <h3>Copy Link or Sign In</h3>
+            <p>Set the playlist to Unlisted or Public and copy its URL — or sign in with Google directly inside Brio to browse your playlists.</p>
+          </article>
+          <article class="tile">
+            <span class="tile-tag mono">STEP 03</span>
+            <h3>Run Delta Sync</h3>
+            <p>Paste into Sync &amp; Clean. Brio imports only new tracks in O(M+N), resolves duplicates side-by-side, and flags dead links.</p>
           </article>
         </div>
       </section>
@@ -282,7 +345,11 @@
     </main>
 
     <footer>
-      <p>Brio • Open Source by KridleApps • <span class="mono">brio.kridleapps.dev</span></p>
+      <p>
+        Brio • GPLv3 Open Source by KridleApps •
+        <a href="https://github.com/kridleapps/brio" style="color: var(--accent); text-decoration: none">GitHub</a> •
+        <span class="mono">brio.kridleapps.dev</span>
+      </p>
     </footer>
   </body>
 </html>
