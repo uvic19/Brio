@@ -1,7 +1,8 @@
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
-const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage } = require('electron');
+const { Readable } = require('node:stream');
+const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, shell } = require('electron');
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -18,8 +19,11 @@ const MIME_TYPES = {
 let mainWindow = null;
 let tray = null;
 let staticServer = null;
+let streamProxyServer = null;
+let streamProxyPort = 0;
 let innertubeClient = null;
 let playlistServerModule = null;
+const streamCache = new Map();
 
 async function getPlaylistServer() {
   if (!playlistServerModule) {
@@ -68,11 +72,14 @@ function startStaticDistServer() {
 }
 
 async function createWindow() {
+  Menu.setApplicationMenu(null);
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 820,
     minWidth: 390,
     minHeight: 680,
+    frame: false,
+    autoHideMenuBar: true,
     backgroundColor: '#000000',
     icon: path.join(__dirname, '../public/brio-icon-dark.png'),
     webPreferences: {
@@ -135,17 +142,188 @@ ipcMain.handle('brio:search-tracks', async (_event, query) => {
   return searchYouTubeTracks(query);
 });
 
+ipcMain.on('brio:window-action', (_event, action) => {
+  if (!mainWindow) return;
+  if (action === 'minimize') mainWindow.minimize();
+  else if (action === 'maximize') {
+    if (mainWindow.isMaximized()) mainWindow.unmaximize();
+    else mainWindow.maximize();
+  } else if (action === 'close') mainWindow.close();
+});
+
+ipcMain.handle('brio:oauth-browser', async () => {
+  const devUrl = process.env.VITE_DEV_SERVER_URL;
+  const baseUrl = devUrl
+    ? `${devUrl.replace(/\/$/, '')}/app`
+    : `http://localhost:${await startStaticDistServer()}/app`;
+
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const finish = (fn, value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeoutId);
+      server.close();
+      fn(value);
+    };
+
+    const server = http.createServer((req, res) => {
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+      if (req.method === 'OPTIONS') {
+        res.writeHead(204);
+        res.end();
+        return;
+      }
+      if (req.method === 'POST' && req.url === '/auth/callback') {
+        let body = '';
+        req.on('data', (chunk) => {
+          body += chunk;
+          if (body.length > 65536) req.destroy();
+        });
+        req.on('end', () => {
+          try {
+            const payload = JSON.parse(body || '{}');
+            if (!payload.idToken) throw new Error('Missing idToken');
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ ok: true }));
+            mainWindow?.show();
+            mainWindow?.focus();
+            finish(resolve, { idToken: payload.idToken, accessToken: payload.accessToken || '' });
+          } catch (err) {
+            res.writeHead(400, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: err.message }));
+            finish(reject, err);
+          }
+        });
+        return;
+      }
+      res.writeHead(404);
+      res.end();
+    });
+
+    const timeoutId = setTimeout(() => {
+      finish(reject, new Error('Browser sign-in timed out. Please try again.'));
+    }, 120000);
+
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address();
+      shell.openExternal(`${baseUrl}?brioOAuthPort=${port}`).catch((err) => finish(reject, err));
+    });
+  });
+});
+
+async function resolveDirectAudioStream(videoId) {
+  const cached = streamCache.get(videoId);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached;
+  }
+
+  const yt = await getInnertube();
+  const clients = ['IOS', 'ANDROID', 'TV', 'WEB'];
+  let lastError = null;
+
+  for (const client of clients) {
+    try {
+      const info = await yt.getBasicInfo(videoId, { client });
+      const formats = (info.streaming_data?.adaptive_formats || []).filter(
+        (f) => f.mime_type?.includes('audio')
+      );
+      formats.sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
+
+      for (const format of formats) {
+        let resolvedUrl = null;
+        if (format.url && !format.has_cipher) {
+          resolvedUrl = format.url;
+        } else if (format.url || format.signature_cipher || format.cipher) {
+          resolvedUrl = await format.decipher(yt.session.player);
+        }
+        if (!resolvedUrl) continue;
+        if (resolvedUrl.includes('.m3u8') || resolvedUrl.includes('hls_playlist')) continue;
+
+        const entry = {
+          url: resolvedUrl,
+          mimeType: format.mime_type?.split(';')[0] || 'audio/mp4',
+          expiresAt: Date.now() + 5 * 60 * 60 * 1000,
+        };
+        streamCache.set(videoId, entry);
+        return entry;
+      }
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  throw lastError || new Error('Could not resolve audio stream');
+}
+
+function startStreamProxyServer() {
+  if (streamProxyServer && streamProxyPort) return Promise.resolve(streamProxyPort);
+  return new Promise((resolve) => {
+    streamProxyServer = http.createServer(async (req, res) => {
+      try {
+        const reqUrl = new URL(req.url || '/', 'http://127.0.0.1');
+        if (reqUrl.pathname !== '/stream') {
+          res.writeHead(404);
+          res.end();
+          return;
+        }
+        const videoId = reqUrl.searchParams.get('v');
+        if (!videoId) {
+          res.writeHead(400);
+          res.end('Missing videoId');
+          return;
+        }
+        const entry = await resolveDirectAudioStream(videoId);
+        const headers = {};
+        if (req.headers.range) headers.Range = req.headers.range;
+
+        const upstream = await fetch(entry.url, { headers });
+        if (!upstream.ok && upstream.status !== 206) {
+          streamCache.delete(videoId);
+          res.writeHead(upstream.status);
+          res.end();
+          return;
+        }
+
+        const outHeaders = {
+          'Content-Type': upstream.headers.get('content-type') || entry.mimeType,
+          'Accept-Ranges': upstream.headers.get('accept-ranges') || 'bytes',
+        };
+        const contentLength = upstream.headers.get('content-length');
+        if (contentLength) outHeaders['Content-Length'] = contentLength;
+        const contentRange = upstream.headers.get('content-range');
+        if (contentRange) outHeaders['Content-Range'] = contentRange;
+
+        res.writeHead(upstream.status, outHeaders);
+        if (upstream.body) {
+          const nodeStream = Readable.fromWeb(upstream.body);
+          req.on('close', () => nodeStream.destroy());
+          nodeStream.pipe(res);
+        } else {
+          res.end();
+        }
+      } catch (err) {
+        console.error('Stream proxy error:', err);
+        if (!res.headersSent) res.writeHead(502);
+        res.end();
+      }
+    });
+    streamProxyServer.listen(0, '127.0.0.1', () => {
+      streamProxyPort = streamProxyServer.address().port;
+      resolve(streamProxyPort);
+    });
+  });
+}
+
 ipcMain.handle('brio:resolve-stream', async (_event, videoId) => {
   if (!videoId) throw new Error('videoId is required');
-  const yt = await getInnertube();
-  const info = await yt.getBasicInfo(videoId);
-  const format = info.chooseFormat({ type: 'audio', quality: 'best' });
-  if (!format) throw new Error('No audio format found');
-  const url = format.has_cipher
-    ? await format.decipher(yt.session.player)
-    : format.url || (await format.decipher(yt.session.player));
-  if (!url) throw new Error('Could not resolve audio stream');
-  return { url, expiresInSec: 21600 };
+  await resolveDirectAudioStream(videoId);
+  const port = await startStreamProxyServer();
+  return {
+    url: `http://127.0.0.1:${port}/stream?v=${encodeURIComponent(videoId)}`,
+    expiresInSec: 21600,
+  };
 });
 
 ipcMain.on('brio:update-tray-title', (_event, title) => {
@@ -176,6 +354,7 @@ app.whenReady().then(async () => {
 
 app.on('before-quit', () => {
   staticServer?.close();
+  streamProxyServer?.close();
 });
 
 app.on('window-all-closed', () => {

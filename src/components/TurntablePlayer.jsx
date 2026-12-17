@@ -117,6 +117,9 @@ export function TurntablePlayer({
       if (cdSpinRef.current) {
         cdSpinRef.current.style.transform = '';
       }
+      if (progressCircleRef.current) {
+        progressCircleRef.current.style.strokeDashoffset = '';
+      }
       if (callbacksRef.current.onScrubEnd) {
         callbacksRef.current.onScrubEnd(positionRef.current);
       } else {
