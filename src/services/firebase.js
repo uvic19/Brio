@@ -41,9 +41,29 @@ const YT_TOKEN_KEY = 'brio_yt_oauth_token';
 
 export function getStoredYouTubeToken() {
   try {
-    return sessionStorage.getItem(YT_TOKEN_KEY) || '';
+    const raw = localStorage.getItem(YT_TOKEN_KEY);
+    if (!raw) return '';
+    const parsed = JSON.parse(raw);
+    if (parsed?.token && parsed?.expiresAt > Date.now()) {
+      return parsed.token;
+    }
+    localStorage.removeItem(YT_TOKEN_KEY);
+    return '';
   } catch {
     return '';
+  }
+}
+
+function storeYouTubeToken(accessToken) {
+  if (!accessToken) return;
+  try {
+    // Google OAuth access tokens expire in ~60 min; cache for 55 min across reloads/restarts
+    localStorage.setItem(
+      YT_TOKEN_KEY,
+      JSON.stringify({ token: accessToken, expiresAt: Date.now() + 55 * 60 * 1000 })
+    );
+  } catch {
+    // Ignore storage errors
   }
 }
 
@@ -74,13 +94,7 @@ export async function signInWithGoogle(includeYouTubeScope = true) {
     const { idToken, accessToken } = await window.brioDesktop.signInViaBrowser();
     const credential = GoogleAuthProvider.credential(idToken, accessToken || undefined);
     const result = await signInWithCredential(services.auth, credential);
-    if (accessToken) {
-      try {
-        sessionStorage.setItem(YT_TOKEN_KEY, accessToken);
-      } catch {
-        // Ignore storage errors
-      }
-    }
+    storeYouTubeToken(accessToken);
     return result.user;
   }
 
@@ -106,13 +120,7 @@ export async function signInWithGoogle(includeYouTubeScope = true) {
         await new Promise((r) => setTimeout(r, 600));
       }
     }
-    if (accessToken) {
-      try {
-        sessionStorage.setItem(YT_TOKEN_KEY, accessToken);
-      } catch {
-        // Ignore storage errors
-      }
-    }
+    storeYouTubeToken(accessToken);
     return result.user;
   }
 
@@ -122,13 +130,7 @@ export async function signInWithGoogle(includeYouTubeScope = true) {
   }
   const result = await signInWithPopup(services.auth, provider);
   const credential = GoogleAuthProvider.credentialFromResult(result);
-  if (credential?.accessToken) {
-    try {
-      sessionStorage.setItem(YT_TOKEN_KEY, credential.accessToken);
-    } catch {
-      // Ignore storage errors
-    }
-  }
+  storeYouTubeToken(credential?.accessToken);
   return result.user;
 }
 
@@ -155,7 +157,7 @@ export async function fetchMyYouTubePlaylists(accessToken) {
 export async function signOutUser() {
   const services = getFirebaseServices();
   try {
-    sessionStorage.removeItem(YT_TOKEN_KEY);
+    localStorage.removeItem(YT_TOKEN_KEY);
   } catch {
     // Ignore storage errors
   }
