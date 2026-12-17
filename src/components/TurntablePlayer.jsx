@@ -3,7 +3,6 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronDown, Dumbbell, Moon, MoreVertical, Pause, Play, Plus, SkipBack, SkipForward, Sparkles, Volume2 } from 'lucide-react';
 import { getRuntimePlatform } from '../services/nativeBridge';
 import { formatTime } from '../utils/formatTime';
-import { playScratchTick, unlockScratchAudio } from '../utils/scratchAudio';
 import { TrackArtwork } from './TrackArtwork';
 import { VolumeControl } from './VolumeControl';
 
@@ -84,7 +83,6 @@ export function TurntablePlayer({
       const rect = disc.getBoundingClientRect();
       centerRef.current = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
       dragAngleRef.current = getAngle(clientX, clientY);
-      unlockScratchAudio();
       setIsScrubbing(true);
       callbacksRef.current.onScrubStart?.();
     };
@@ -107,7 +105,6 @@ export function TurntablePlayer({
       const actualDeltaDeg = (actualDeltaSec / secondsPerRotation) * 360;
       scrubDegRef.current += actualDeltaDeg;
       positionRef.current = nextSec;
-      playScratchTick(deltaRad);
       applyVisuals(nextSec, scrubDegRef.current);
     };
 
