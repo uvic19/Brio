@@ -432,11 +432,8 @@ export default function App() {
   const handleScrubStart = () => {
     isScrubbingRef.current = true;
     wasPlayingBeforeScrubRef.current = isPlaying;
-    if (isPlaying) {
-      if (activeTrack && !activeTrack.videoId.startsWith('ytm-')) {
-        ytPlayerRef.current?.pause();
-      }
-      setIsPlaying(false);
+    if (isPlaying && activeTrack && !activeTrack.videoId.startsWith('ytm-')) {
+      ytPlayerRef.current?.pause();
     }
   };
 
@@ -448,9 +445,6 @@ export default function App() {
       if (wasPlayingBeforeScrubRef.current) {
         ytPlayerRef.current?.play();
       }
-    }
-    if (wasPlayingBeforeScrubRef.current) {
-      setIsPlaying(true);
     }
     wasPlayingBeforeScrubRef.current = false;
   };

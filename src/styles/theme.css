@@ -247,6 +247,16 @@ body {
   animation-play-state: paused;
 }
 
+.cd-disc {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.cd-disc.is-scrubbing {
+  animation: none !important;
+  will-change: transform;
+}
+
 * {
   scrollbar-width: thin;
   scrollbar-color: rgba(255, 255, 255, 0.16) transparent;

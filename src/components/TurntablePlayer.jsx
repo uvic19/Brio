@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronDown, Dumbbell, Moon, MoreVertical, Pause, Play, Plus, SkipBack, SkipForward, Sparkles, Volume2 } from 'lucide-react';
 import { getRuntimePlatform } from '../services/nativeBridge';
@@ -41,92 +41,126 @@ export function TurntablePlayer({
   const progressCircleRef = useRef(null);
   const timeTextRef = useRef(null);
   const dragAngleRef = useRef(null);
+  const centerRef = useRef({ x: 0, y: 0 });
   const positionRef = useRef(positionSec);
   const scrubDegRef = useRef(0);
-  const rafIdRef = useRef(0);
-  const [isDragging, setIsDragging] = useState(false);
+  const callbacksRef = useRef({ onSeek, onScrubStart, onScrubEnd, durationSec: track.durationSec });
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const isWeb = getRuntimePlatform() === 'web';
 
+  callbacksRef.current = { onSeek, onScrubStart, onScrubEnd, durationSec: track.durationSec };
+  if (dragAngleRef.current === null) {
+    positionRef.current = positionSec;
+  }
+
   const progress = track.durationSec > 0 ? Math.min(1, positionSec / track.durationSec) : 0;
   const dashOffset = RING_CIRCUMFERENCE * (1 - progress);
-  const isNeedleOnDisc = isPlaying && !isDragging;
+  const isNeedleOnDisc = isPlaying;
 
-  const getPointerAngle = (e) => {
-    const rect = discRef.current?.getBoundingClientRect();
-    if (!rect) return 0;
-    return Math.atan2(e.clientY - (rect.top + rect.height / 2), e.clientX - (rect.left + rect.width / 2));
-  };
+  useEffect(() => {
+    const disc = discRef.current;
+    if (!disc) return undefined;
 
-  const applyDragVisuals = (nextSec, nextDeg) => {
-    if (cdSpinRef.current) {
-      cdSpinRef.current.style.transform = `rotate(${nextDeg}deg)`;
-    }
-    if (progressCircleRef.current) {
-      const nextProgress = track.durationSec > 0 ? Math.min(1, nextSec / track.durationSec) : 0;
-      progressCircleRef.current.style.strokeDashoffset = `${RING_CIRCUMFERENCE * (1 - nextProgress)}`;
-    }
-    if (timeTextRef.current) {
-      timeTextRef.current.textContent = `${formatTime(nextSec)} / ${formatTime(track.durationSec)}`;
-    }
-  };
+    const getAngle = (clientX, clientY) =>
+      Math.atan2(clientY - centerRef.current.y, clientX - centerRef.current.x);
 
-  const handlePointerDown = (e) => {
-    e.preventDefault();
-    dragAngleRef.current = getPointerAngle(e);
-    positionRef.current = positionSec;
-    setIsDragging(true);
-    onScrubStart?.();
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {
-      // Ignore synthetic events without active pointer
-    }
-  };
+    const applyVisuals = (nextSec, nextDeg) => {
+      if (cdSpinRef.current) {
+        cdSpinRef.current.style.transform = `rotate3d(0, 0, 1, ${nextDeg}deg)`;
+      }
+      if (progressCircleRef.current) {
+        const dur = callbacksRef.current.durationSec || 0;
+        const nextProgress = dur > 0 ? Math.min(1, nextSec / dur) : 0;
+        progressCircleRef.current.style.strokeDashoffset = `${RING_CIRCUMFERENCE * (1 - nextProgress)}`;
+      }
+      if (timeTextRef.current) {
+        timeTextRef.current.textContent = `${formatTime(nextSec)} / ${formatTime(callbacksRef.current.durationSec)}`;
+      }
+    };
 
-  const handlePointerMove = (e) => {
-    if (dragAngleRef.current === null) return;
-    const currentAngle = getPointerAngle(e);
-    let deltaRad = currentAngle - dragAngleRef.current;
-    if (deltaRad > Math.PI) deltaRad -= 2 * Math.PI;
-    if (deltaRad < -Math.PI) deltaRad += 2 * Math.PI;
-    dragAngleRef.current = currentAngle;
+    const startDrag = (clientX, clientY) => {
+      const rect = disc.getBoundingClientRect();
+      centerRef.current = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+      dragAngleRef.current = getAngle(clientX, clientY);
+      cdSpinRef.current?.classList.add('is-scrubbing');
+      if (cdSpinRef.current) {
+        cdSpinRef.current.style.transform = `rotate3d(0, 0, 1, ${scrubDegRef.current}deg)`;
+      }
+      callbacksRef.current.onScrubStart?.();
+    };
 
-    const secondsPerRotation = Math.max(2, track.durationSec / ROTATIONS_PER_TRACK);
-    const deltaSec = (deltaRad / (2 * Math.PI)) * secondsPerRotation;
-    const nextSec = Math.max(0, Math.min(track.durationSec, positionRef.current + deltaSec));
-    const actualDeltaSec = nextSec - positionRef.current;
-    if (actualDeltaSec === 0) return;
+    const moveDrag = (clientX, clientY) => {
+      if (dragAngleRef.current === null) return;
+      const currentAngle = getAngle(clientX, clientY);
+      let deltaRad = currentAngle - dragAngleRef.current;
+      if (deltaRad > Math.PI) deltaRad -= 2 * Math.PI;
+      if (deltaRad < -Math.PI) deltaRad += 2 * Math.PI;
+      dragAngleRef.current = currentAngle;
 
-    const actualDeltaDeg = (actualDeltaSec / secondsPerRotation) * 360;
-    scrubDegRef.current += actualDeltaDeg;
-    positionRef.current = nextSec;
+      const dur = callbacksRef.current.durationSec || 0;
+      const secondsPerRotation = Math.max(2, dur / ROTATIONS_PER_TRACK);
+      const deltaSec = (deltaRad / (2 * Math.PI)) * secondsPerRotation;
+      const nextSec = Math.max(0, Math.min(dur, positionRef.current + deltaSec));
+      const actualDeltaSec = nextSec - positionRef.current;
+      if (actualDeltaSec === 0) return;
 
-    if (rafIdRef.current) cancelAnimationFrame(rafIdRef.current);
-    rafIdRef.current = requestAnimationFrame(() => {
-      applyDragVisuals(positionRef.current, scrubDegRef.current);
-    });
-  };
+      const actualDeltaDeg = (actualDeltaSec / secondsPerRotation) * 360;
+      scrubDegRef.current += actualDeltaDeg;
+      positionRef.current = nextSec;
+      applyVisuals(nextSec, scrubDegRef.current);
+    };
 
-  const handlePointerUp = (e) => {
-    if (dragAngleRef.current === null) return;
-    dragAngleRef.current = null;
-    if (rafIdRef.current) {
-      cancelAnimationFrame(rafIdRef.current);
-      rafIdRef.current = 0;
-    }
-    setIsDragging(false);
-    try {
-      if (e?.pointerId !== undefined) e.currentTarget.releasePointerCapture(e.pointerId);
-    } catch {
-      // Ignore if capture was already released
-    }
-    if (onScrubEnd) {
-      onScrubEnd(positionRef.current);
-    } else {
-      onSeek(positionRef.current, true);
-    }
-  };
+    const endDrag = () => {
+      if (dragAngleRef.current === null) return;
+      dragAngleRef.current = null;
+      cdSpinRef.current?.classList.remove('is-scrubbing');
+      if (cdSpinRef.current) {
+        cdSpinRef.current.style.transform = '';
+      }
+      if (callbacksRef.current.onScrubEnd) {
+        callbacksRef.current.onScrubEnd(positionRef.current);
+      } else {
+        callbacksRef.current.onSeek(positionRef.current, true);
+      }
+    };
+
+    const onTouchStart = (e) => {
+      if (e.touches.length !== 1) return;
+      e.preventDefault();
+      startDrag(e.touches[0].clientX, e.touches[0].clientY);
+    };
+    const onTouchMove = (e) => {
+      if (dragAngleRef.current === null || e.touches.length !== 1) return;
+      e.preventDefault();
+      moveDrag(e.touches[0].clientX, e.touches[0].clientY);
+    };
+    const onTouchEnd = () => endDrag();
+
+    const onMouseDown = (e) => {
+      e.preventDefault();
+      startDrag(e.clientX, e.clientY);
+    };
+    const onMouseMove = (e) => moveDrag(e.clientX, e.clientY);
+    const onMouseUp = () => endDrag();
+
+    disc.addEventListener('touchstart', onTouchStart, { passive: false });
+    disc.addEventListener('touchmove', onTouchMove, { passive: false });
+    disc.addEventListener('touchend', onTouchEnd);
+    disc.addEventListener('touchcancel', onTouchEnd);
+    disc.addEventListener('mousedown', onMouseDown);
+    window.addEventListener('mousemove', onMouseMove);
+    window.addEventListener('mouseup', onMouseUp);
+
+    return () => {
+      disc.removeEventListener('touchstart', onTouchStart);
+      disc.removeEventListener('touchmove', onTouchMove);
+      disc.removeEventListener('touchend', onTouchEnd);
+      disc.removeEventListener('touchcancel', onTouchEnd);
+      disc.removeEventListener('mousedown', onMouseDown);
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('mouseup', onMouseUp);
+    };
+  }, []);
 
   return (
     <section className="h-[100dvh] overflow-hidden w-full px-5 sm:px-8 lg:px-12 py-5 flex flex-col justify-between relative">
@@ -208,15 +242,11 @@ export function TurntablePlayer({
         <div
           aria-hidden="true"
           className={`pointer-events-none absolute w-56 h-56 sm:w-72 sm:h-72 rounded-full bg-[var(--accent)]/15 blur-3xl transition-opacity duration-500 ${
-            isPlaying || isDragging ? 'opacity-100' : 'opacity-40'
+            isPlaying ? 'opacity-100' : 'opacity-40'
           }`}
         />
         <div
           ref={discRef}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUp}
-          onPointerCancel={handlePointerUp}
           title="Hold & rotate CD to scrub"
           className="relative w-[264px] h-[264px] sm:w-[316px] sm:h-[316px] grid place-items-center select-none touch-none cursor-grab active:cursor-grabbing"
         >
@@ -239,9 +269,8 @@ export function TurntablePlayer({
 
           <div
             ref={cdSpinRef}
-            style={isDragging ? { transform: `rotate(${scrubDegRef.current}deg)` } : undefined}
-            className={`cd-disc relative w-[232px] h-[232px] sm:w-[268px] sm:h-[268px] rounded-full grid place-items-center ${
-              isDragging ? '' : `animate-cd-spin ${!isPlaying ? 'animate-cd-paused' : ''}`
+            className={`cd-disc relative w-[232px] h-[232px] sm:w-[268px] sm:h-[268px] rounded-full grid place-items-center animate-cd-spin ${
+              !isPlaying ? 'animate-cd-paused' : ''
             }`}
           >
             <div className="w-[114px] h-[114px] sm:w-[132px] sm:h-[132px] rounded-full overflow-hidden border-2 border-[#070709]/85 bg-gradient-to-br from-[var(--accent)] to-white/20 grid place-items-center">
@@ -264,7 +293,7 @@ export function TurntablePlayer({
               transformOrigin: '18px 18px',
               transform: `rotate(${isNeedleOnDisc ? 22 : -10}deg)`,
             }}
-            className="pointer-events-none absolute -top-1 -right-1 sm:top-0 sm:right-0 w-9 h-44 sm:h-52 transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] will-change-transform z-10"
+            className="pointer-events-none absolute -top-1 -right-1 sm:top-0 sm:right-0 w-9 h-44 sm:h-52 transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform z-10"
           >
             <div className="w-9 h-9 rounded-full bg-[#16161b] border border-white/25 shadow-lg grid place-items-center">
               <div className="w-3.5 h-3.5 rounded-full bg-white/30 border border-white/40" />
