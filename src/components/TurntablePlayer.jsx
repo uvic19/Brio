@@ -37,20 +37,38 @@ export function TurntablePlayer({
   onCycleSleepTimer,
 }) {
   const discRef = useRef(null);
+  const cdSpinRef = useRef(null);
+  const progressCircleRef = useRef(null);
+  const timeTextRef = useRef(null);
   const dragAngleRef = useRef(null);
   const positionRef = useRef(positionSec);
+  const scrubDegRef = useRef(0);
+  const rafIdRef = useRef(0);
   const [isDragging, setIsDragging] = useState(false);
-  const [scrubRotationDeg, setScrubRotationDeg] = useState(0);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const isWeb = getRuntimePlatform() === 'web';
 
   const progress = track.durationSec > 0 ? Math.min(1, positionSec / track.durationSec) : 0;
   const dashOffset = RING_CIRCUMFERENCE * (1 - progress);
+  const isNeedleOnDisc = isPlaying && !isDragging;
 
   const getPointerAngle = (e) => {
     const rect = discRef.current?.getBoundingClientRect();
     if (!rect) return 0;
     return Math.atan2(e.clientY - (rect.top + rect.height / 2), e.clientX - (rect.left + rect.width / 2));
+  };
+
+  const applyDragVisuals = (nextSec, nextDeg) => {
+    if (cdSpinRef.current) {
+      cdSpinRef.current.style.transform = `rotate(${nextDeg}deg)`;
+    }
+    if (progressCircleRef.current) {
+      const nextProgress = track.durationSec > 0 ? Math.min(1, nextSec / track.durationSec) : 0;
+      progressCircleRef.current.style.strokeDashoffset = `${RING_CIRCUMFERENCE * (1 - nextProgress)}`;
+    }
+    if (timeTextRef.current) {
+      timeTextRef.current.textContent = `${formatTime(nextSec)} / ${formatTime(track.durationSec)}`;
+    }
   };
 
   const handlePointerDown = (e) => {
@@ -81,14 +99,22 @@ export function TurntablePlayer({
     if (actualDeltaSec === 0) return;
 
     const actualDeltaDeg = (actualDeltaSec / secondsPerRotation) * 360;
-    setScrubRotationDeg((prev) => prev + actualDeltaDeg);
+    scrubDegRef.current += actualDeltaDeg;
     positionRef.current = nextSec;
-    onSeek(nextSec, false);
+
+    if (rafIdRef.current) cancelAnimationFrame(rafIdRef.current);
+    rafIdRef.current = requestAnimationFrame(() => {
+      applyDragVisuals(positionRef.current, scrubDegRef.current);
+    });
   };
 
   const handlePointerUp = (e) => {
     if (dragAngleRef.current === null) return;
     dragAngleRef.current = null;
+    if (rafIdRef.current) {
+      cancelAnimationFrame(rafIdRef.current);
+      rafIdRef.current = 0;
+    }
     setIsDragging(false);
     try {
       if (e?.pointerId !== undefined) e.currentTarget.releasePointerCapture(e.pointerId);
@@ -197,6 +223,7 @@ export function TurntablePlayer({
           <svg className="absolute inset-0 w-full h-full -rotate-90 pointer-events-none" viewBox="0 0 320 320">
             <circle cx="160" cy="160" r={RING_RADIUS} fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="4.5" />
             <circle
+              ref={progressCircleRef}
               cx="160"
               cy="160"
               r={RING_RADIUS}
@@ -206,11 +233,13 @@ export function TurntablePlayer({
               strokeLinecap="round"
               strokeDasharray={RING_CIRCUMFERENCE}
               strokeDashoffset={dashOffset}
+              style={{ willChange: 'stroke-dashoffset' }}
             />
           </svg>
 
           <div
-            style={isDragging ? { transform: `rotate(${scrubRotationDeg}deg)` } : undefined}
+            ref={cdSpinRef}
+            style={isDragging ? { transform: `rotate(${scrubDegRef.current}deg)` } : undefined}
             className={`cd-disc relative w-[232px] h-[232px] sm:w-[268px] sm:h-[268px] rounded-full grid place-items-center ${
               isDragging ? '' : `animate-cd-spin ${!isPlaying ? 'animate-cd-paused' : ''}`
             }`}
@@ -227,6 +256,28 @@ export function TurntablePlayer({
             </div>
             <div className="absolute w-7 h-7 rounded-full bg-[#070709] border-2 border-white/25 pointer-events-none" />
           </div>
+
+          {/* Turntable Tonearm / Stylus Pin: drops onto disc when playing, lifts when paused */}
+          <div
+            aria-hidden="true"
+            style={{
+              transformOrigin: '18px 18px',
+              transform: `rotate(${isNeedleOnDisc ? 22 : -10}deg)`,
+            }}
+            className="pointer-events-none absolute -top-1 -right-1 sm:top-0 sm:right-0 w-9 h-44 sm:h-52 transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] will-change-transform z-10"
+          >
+            <div className="w-9 h-9 rounded-full bg-[#16161b] border border-white/25 shadow-lg grid place-items-center">
+              <div className="w-3.5 h-3.5 rounded-full bg-white/30 border border-white/40" />
+            </div>
+            <div className="w-1 h-28 sm:h-32 mx-auto -mt-1 rounded-full bg-gradient-to-b from-white/55 via-white/35 to-white/50 shadow" />
+            <div className="w-3.5 h-6 mx-auto -mt-0.5 rounded-sm bg-[#1a1a20] border border-white/25 flex flex-col items-center justify-end pb-1">
+              <span
+                className={`w-1.5 h-1.5 rounded-full transition-colors duration-200 ${
+                  isNeedleOnDisc ? 'bg-[var(--accent)] shadow-[0_0_8px_var(--accent)]' : 'bg-white/35'
+                }`}
+              />
+            </div>
+          </div>
         </div>
       </div>
 
@@ -235,7 +286,7 @@ export function TurntablePlayer({
           <div className="min-w-0 flex-1">
             <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight truncate">{track.title}</h1>
             <p className="text-sm text-[var(--text-dim)] truncate mt-0.5">{track.artist}</p>
-            <p className="font-mono-num text-xs text-[var(--text-faint)] mt-1">
+            <p ref={timeTextRef} className="font-mono-num text-xs text-[var(--text-faint)] mt-1">
               {formatTime(positionSec)} / {formatTime(track.durationSec)}
             </p>
           </div>
