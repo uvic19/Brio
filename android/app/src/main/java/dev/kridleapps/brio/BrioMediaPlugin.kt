@@ -29,6 +29,7 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.URL
 import java.nio.charset.StandardCharsets
+import java.util.concurrent.ConcurrentLinkedDeque
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -39,6 +40,10 @@ class BrioMediaPlugin : Plugin() {
     private val executor = Executors.newSingleThreadExecutor()
     private val authExecutor = Executors.newSingleThreadExecutor()
     private val loadGeneration = AtomicInteger(0)
+    private val upcomingQueue = ConcurrentLinkedDeque<JSONObject>()
+    private val autoPlayedHistory = ConcurrentLinkedDeque<String>()
+    @Volatile
+    private var lastJsPlayAt: Long = 0L
     @Volatile
     private var currentVideoId: String = ""
     @Volatile
@@ -57,9 +62,18 @@ class BrioMediaPlugin : Plugin() {
     override fun load() {
         requestNotificationPermissionIfNeeded()
         BrioPlaybackService.onRemoteAction = { action ->
+            val beforeTs = lastJsPlayAt
             val payload = JSObject()
             payload.put("action", action)
             notifyListeners("remoteCommand", payload)
+            if (action == "next") {
+                executor.execute {
+                    Thread.sleep(350)
+                    if (lastJsPlayAt == beforeTs && upcomingQueue.isNotEmpty()) {
+                        advanceNativeQueue()
+                    }
+                }
+            }
         }
         val sessionToken = SessionToken(context, ComponentName(context, BrioPlaybackService::class.java))
         controllerFuture = MediaController.Builder(context, sessionToken).buildAsync()
@@ -74,12 +88,22 @@ class BrioMediaPlugin : Plugin() {
             }
             controller.addListener(object : Player.Listener {
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
-                    emitPlaybackState(if (isPlaying) 1 else 2)
+                    val effectiveState = when {
+                        controller.playbackState == Player.STATE_ENDED -> 0
+                        isPlaying || controller.playWhenReady -> 1
+                        else -> 2
+                    }
+                    emitPlaybackState(effectiveState)
                 }
 
                 override fun onPlaybackStateChanged(playbackState: Int) {
                     if (playbackState == Player.STATE_ENDED) {
                         emitPlaybackState(0)
+                        if (upcomingQueue.isNotEmpty()) {
+                            advanceNativeQueue()
+                        }
+                    } else if (playbackState == Player.STATE_READY && controller.playWhenReady) {
+                        emitPlaybackState(1)
                     }
                 }
 
@@ -266,6 +290,46 @@ class BrioMediaPlugin : Plugin() {
         return upgraded
     }
 
+    private fun advanceNativeQueue() {
+        val nextTrack = upcomingQueue.pollFirst() ?: return
+        val nextId = nextTrack.optString("videoId", "")
+        if (nextId.isEmpty()) return
+        val title = nextTrack.optString("title", "Unknown Track")
+        val artist = nextTrack.optString("artist", "Unknown Artist")
+        val artwork = upgradeArtworkUrl(nextTrack.optString("artworkUrl", ""))
+        autoPlayedHistory.addLast(nextId)
+        startPlaybackInternal(nextId, null, title, artist, artwork, 0.0, true, null)
+        val event = JSObject()
+        event.put("videoId", nextId)
+        notifyListeners("trackAutoAdvanced", event)
+    }
+
+    @PluginMethod
+    fun setUpcomingQueue(call: PluginCall) {
+        val arr = call.getArray("tracks")
+        upcomingQueue.clear()
+        if (arr != null) {
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                if (obj.optString("videoId", "").isNotEmpty()) {
+                    upcomingQueue.addLast(obj)
+                }
+            }
+        }
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun consumeAutoPlayed(call: PluginCall) {
+        val list = com.getcapacitor.JSArray()
+        while (autoPlayedHistory.isNotEmpty()) {
+            autoPlayedHistory.pollFirst()?.let { list.put(it) }
+        }
+        val ret = JSObject()
+        ret.put("videoIds", list)
+        call.resolve(ret)
+    }
+
     @PluginMethod
     fun playTrack(call: PluginCall) {
         val videoId = call.getString("videoId") ?: ""
@@ -275,11 +339,25 @@ class BrioMediaPlugin : Plugin() {
             return
         }
 
+        lastJsPlayAt = System.currentTimeMillis()
         val title = call.getString("title") ?: "Unknown Track"
         val artist = call.getString("artist") ?: "Unknown Artist"
         val artworkUrl = upgradeArtworkUrl(call.getString("artworkUrl"))
         val startSeconds = call.getDouble("startSeconds") ?: 0.0
         val autoPlay = call.getBoolean("autoPlay") ?: true
+        startPlaybackInternal(videoId, explicitUrl, title, artist, artworkUrl, startSeconds, autoPlay, call)
+    }
+
+    private fun startPlaybackInternal(
+        videoId: String,
+        explicitUrl: String?,
+        title: String,
+        artist: String,
+        artworkUrl: String?,
+        startSeconds: Double,
+        autoPlay: Boolean,
+        call: PluginCall?
+    ) {
         val gen = loadGeneration.incrementAndGet()
         currentVideoId = videoId
         currentStartMs = (startSeconds * 1000.0).toLong()
@@ -318,11 +396,11 @@ class BrioMediaPlugin : Plugin() {
                         controller.prepare()
                         controller.playWhenReady = autoPlay
                     }
-                    call.resolve()
+                    call?.resolve()
                 }
             } catch (e: Exception) {
                 if (gen == loadGeneration.get()) {
-                    call.reject(e.message ?: "Failed to resolve audio stream", e)
+                    call?.reject(e.message ?: "Failed to resolve audio stream", e)
                 }
             }
         }

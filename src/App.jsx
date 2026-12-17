@@ -260,9 +260,16 @@ export default function App() {
     const playerOptions = {
       elementId: 'brio-yt-player',
       crossfadeEnabled,
-      onEnded: () => handleNextRef.current?.(),
+      onEnded: () => {
+        if (getRuntimePlatform() !== 'capacitor') handleNextRef.current?.();
+      },
       onNext: () => handleNextRef.current?.(),
       onPrev: () => handlePrevRef.current?.(),
+      onAutoAdvance: (videoId) => {
+        setActiveTrackId(videoId);
+        setPositionSec(0);
+        setIsPlaying(true);
+      },
       onStateChange: (state) => {
         if (state === 1) {
           consecutiveErrorCountRef.current = 0;
@@ -421,6 +428,33 @@ export default function App() {
   const queuedIds = useMemo(() => new Set(playNextQueue.map((t) => t.videoId)), [playNextQueue]);
   const libraryIds = useMemo(() => new Set(tracks.map((t) => t.videoId)), [tracks]);
   const isActiveInLibrary = Boolean(activeTrack?.videoId && libraryIds.has(activeTrack.videoId));
+
+  useEffect(() => {
+    if (getRuntimePlatform() !== 'capacitor' || !ytPlayerRef.current?.setUpcomingQueue) return;
+    const upcoming = [];
+    const seen = new Set(activeTrackId ? [activeTrackId] : []);
+    for (const qTrack of playNextQueue) {
+      if (qTrack?.videoId && !seen.has(qTrack.videoId)) {
+        seen.add(qTrack.videoId);
+        upcoming.push(qTrack);
+      }
+      if (upcoming.length >= 5) break;
+    }
+    if (upcoming.length < 5) {
+      const pool = filteredTracks.filter((t) => !seen.has(t.videoId));
+      if (isSmartRotationActive) {
+        const sorted = [...pool].sort((a, b) => (a.lastPlayedAt || 0) - (b.lastPlayedAt || 0));
+        upcoming.push(...sorted.slice(0, 5 - upcoming.length));
+      } else {
+        for (let i = pool.length - 1; i > 0; i -= 1) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [pool[i], pool[j]] = [pool[j], pool[i]];
+        }
+        upcoming.push(...pool.slice(0, 5 - upcoming.length));
+      }
+    }
+    ytPlayerRef.current.setUpcomingQueue(upcoming);
+  }, [activeTrackId, playNextQueue, filteredTracks, isSmartRotationActive]);
 
   const handleVolumeChange = (nextVolume) => {
     setVolume(nextVolume);

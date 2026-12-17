@@ -8,13 +8,14 @@ const BrioMedia = registerPlugin('BrioMedia');
  * Automatically falls back to YouTubeWebPlayer if native Innertube resolution fails.
  */
 export class CapacitorAudioPlayer {
-  constructor({ elementId = 'brio-yt-player', onEnded, onError, onStateChange, onNext, onPrev }) {
+  constructor({ elementId = 'brio-yt-player', onEnded, onError, onStateChange, onNext, onPrev, onAutoAdvance }) {
     this.elementId = elementId;
     this.onEnded = onEnded;
     this.onError = onError;
     this.onStateChange = onStateChange;
     this.onNext = onNext;
     this.onPrev = onPrev;
+    this.onAutoAdvance = onAutoAdvance;
     this.volume = 80;
     this.currentState = 2;
     this.currentPositionSec = 0;
@@ -54,7 +55,10 @@ export class CapacitorAudioPlayer {
         if (event?.action === 'next') this.onNext?.();
         else if (event?.action === 'prev') this.onPrev?.();
       });
-      this.listeners.push(stateHandle, errHandle, cmdHandle);
+      const autoHandle = await BrioMedia.addListener('trackAutoAdvanced', (event) => {
+        if (event?.videoId) this.onAutoAdvance?.(event.videoId);
+      });
+      this.listeners.push(stateHandle, errHandle, cmdHandle, autoHandle);
     } catch (err) {
       console.error('Failed to attach BrioMedia listeners:', err);
     }
@@ -74,6 +78,19 @@ export class CapacitorAudioPlayer {
 
   setTrackMeta(track) {
     this.trackMeta = track || null;
+  }
+
+  setUpcomingQueue(tracks = []) {
+    const clean = (tracks || [])
+      .filter((t) => t?.videoId && !t.videoId.startsWith('ytm-'))
+      .slice(0, 5)
+      .map((t) => ({
+        videoId: t.videoId,
+        title: t.title || 'Unknown Track',
+        artist: t.artist || 'Unknown Artist',
+        artworkUrl: t.artworkUrl || `https://i.ytimg.com/vi/${t.videoId}/sddefault.jpg`,
+      }));
+    BrioMedia.setUpcomingQueue({ tracks: clean }).catch(() => {});
   }
 
   ensureFallbackPlayer() {
