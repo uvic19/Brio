@@ -62,6 +62,10 @@ class BrioPlaybackService : MediaSessionService() {
                 }
             }
 
+            override fun hasNextMediaItem(): Boolean = true
+
+            override fun hasPreviousMediaItem(): Boolean = true
+
             override fun seekToNext() {
                 onRemoteAction?.invoke("next")
             }

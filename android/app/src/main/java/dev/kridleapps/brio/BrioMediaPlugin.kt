@@ -251,6 +251,21 @@ class BrioMediaPlugin : Plugin() {
         throw IllegalStateException("All Innertube clients failed for $videoId")
     }
 
+    private fun upgradeArtworkUrl(rawUrl: String?): String? {
+        if (rawUrl.isNullOrEmpty()) return rawUrl
+        var upgraded = rawUrl
+        if (upgraded.contains("googleusercontent.com") && upgraded.contains("=w")) {
+            upgraded = upgraded.replace(Regex("=w\\d+-h\\d+[^\\s]*"), "=w544-h544-l90-rj")
+        }
+        if (upgraded.contains("i.ytimg.com/vi/")) {
+            upgraded = upgraded
+                .replace("/default.jpg", "/sddefault.jpg")
+                .replace("/mqdefault.jpg", "/sddefault.jpg")
+                .replace("/hqdefault.jpg", "/sddefault.jpg")
+        }
+        return upgraded
+    }
+
     @PluginMethod
     fun playTrack(call: PluginCall) {
         val videoId = call.getString("videoId") ?: ""
@@ -262,7 +277,7 @@ class BrioMediaPlugin : Plugin() {
 
         val title = call.getString("title") ?: "Unknown Track"
         val artist = call.getString("artist") ?: "Unknown Artist"
-        val artworkUrl = call.getString("artworkUrl")
+        val artworkUrl = upgradeArtworkUrl(call.getString("artworkUrl"))
         val startSeconds = call.getDouble("startSeconds") ?: 0.0
         val autoPlay = call.getBoolean("autoPlay") ?: true
         val gen = loadGeneration.incrementAndGet()
