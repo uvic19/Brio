@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { App as CapacitorApp } from '@capacitor/app';
 import { MotionConfig } from 'framer-motion';
+import { ENABLE_YOUTUBE_SESSION_CONTROLS } from './config/featureFlags';
 import { DEFAULT_SKIN_ID, DEFAULT_THEME_ID } from './config/themes';
 import {
   fetchPlaybackState,
@@ -307,8 +308,12 @@ export default function App() {
         }
       },
       onAuthRequired: () => {
-        setRequiresYouTubeSession(true);
-        setAuthError('Connect your YouTube session to play this track on Android.');
+        setRequiresYouTubeSession(ENABLE_YOUTUBE_SESSION_CONTROLS);
+        setAuthError(
+          ENABLE_YOUTUBE_SESSION_CONTROLS
+            ? 'Connect your YouTube session to play this track on Android.'
+            : 'YouTube requires account verification for this track. Try another public track.'
+        );
         setIsPlaying(false);
       },
       onError: (code) => {
@@ -341,7 +346,9 @@ export default function App() {
           : new YouTubeWebPlayer(playerOptions);
     ytPlayerRef.current = player;
     player.setVolume(volume);
-    player.getYouTubeSessionStatus?.().then((status) => setYouTubeSessionConnected(Boolean(status?.connected)));
+    if (ENABLE_YOUTUBE_SESSION_CONTROLS) {
+      player.getYouTubeSessionStatus?.().then((status) => setYouTubeSessionConnected(Boolean(status?.connected)));
+    }
     return () => player.destroy();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -351,7 +358,7 @@ export default function App() {
   }, [crossfadeEnabled]);
 
   useEffect(() => {
-    if (!user || getRuntimePlatform() !== 'capacitor') return undefined;
+    if (!ENABLE_YOUTUBE_SESSION_CONTROLS || !user || getRuntimePlatform() !== 'capacitor') return undefined;
     let isCancelled = false;
     ytPlayerRef.current?.getYouTubeSessionStatus?.().then((status) => {
       if (isCancelled) return;
@@ -1004,7 +1011,7 @@ export default function App() {
                     {uxState === 'ready' && authError && (
                       <>
                         <ErrorBanner message={authError} onRetry={() => { setAuthError(''); setRequiresYouTubeSession(false); }} />
-                        {requiresYouTubeSession && getRuntimePlatform() === 'capacitor' && (
+                        {ENABLE_YOUTUBE_SESSION_CONTROLS && requiresYouTubeSession && getRuntimePlatform() === 'capacitor' && (
                           <button
                             type="button"
                             onClick={handleConnectYouTubeSession}
@@ -1015,7 +1022,7 @@ export default function App() {
                         )}
                       </>
                     )}
-                    {showYouTubeSessionPrompt && getRuntimePlatform() === 'capacitor' && !youtubeSessionConnected && (
+                    {ENABLE_YOUTUBE_SESSION_CONTROLS && showYouTubeSessionPrompt && getRuntimePlatform() === 'capacitor' && !youtubeSessionConnected && (
                       <div className="skin-tile p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div>
                           <p className="text-sm font-medium">Connect YouTube for Android playback</p>

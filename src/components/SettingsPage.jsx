@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ArrowLeft, Disc3, LayoutGrid, RefreshCw, RotateCcw, Search } from 'lucide-react';
+import { ENABLE_YOUTUBE_SESSION_CONTROLS } from '../config/featureFlags';
 import { THEME_PRESETS } from '../config/themes';
 import { getRuntimePlatform } from '../services/nativeBridge';
 
@@ -140,7 +141,7 @@ export function SettingsPage({
           </div>
         )}
 
-        {!isWeb && matchesQuery('youtube session android login playback') && (
+        {ENABLE_YOUTUBE_SESSION_CONTROLS && !isWeb && matchesQuery('youtube session android login playback') && (
           <div className="py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <p className="text-sm font-medium">YouTube Session</p>

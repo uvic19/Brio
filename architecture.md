@@ -31,7 +31,7 @@ flowchart TB
 
     subgraph Cloud["Cloud & External APIs"]
         FB["Firebase Firestore (Tracks, Counts, Last-Played Sync)"]
-        YT["YouTube Music (Innertube + Web IFrame)"]
+        YT["YouTube (NewPipeExtractor + Web IFrame)"]
         LRC["LRCLIB API [Planned v1.2.0]"]
     end
 
@@ -63,7 +63,8 @@ flowchart TB
 ### 3.1 Android (Capacitor + `Media3`)
 - **`MediaSessionService` (`foregroundServiceType="mediaPlayback"`):** Keeps playback alive with the screen off, generates One UI notification & lock-screen media widgets, and handles AVRCP earbud commands (Realme Buds T310).
 - **`MediaItem.ClippingConfiguration` *[Planned v1.1.0]*:** Wraps **Blend Mode** slices natively in `ClippingMediaSource` for exact start/end boundaries and accurate lock-screen progress bars.
-- **On-Device Innertube HTTP:** Resolves YouTube audio/video streams directly from the device's IP, bypassing browser CORS restrictions.
+- **NewPipeExtractor:** Resolves public YouTube audio streams on-device before passing them to Media3; ordinary public-track playback does not require a YouTube Music sign-in.
+- **Session boundary:** The legacy in-app YouTube WebView session capture is not used by the NewPipe playback path, and its UI is hidden pending a supported authenticated use. Do not mix those cookies into native playback requests.
 
 ### 3.2 Windows Desktop (Electron)
 - **In-Process `youtubei.js`:** Runs YouTube Music playlist delta-sync, search, and stream deciphering (`Platform.shim.eval`) locally without a separate sidecar binary, paired with a dual-deck `<audio>` engine (`NativeAudioPlayer`) for 3-second crossfades.

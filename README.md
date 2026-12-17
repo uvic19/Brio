@@ -13,9 +13,9 @@ A minimal, dark-themed personal music player built for **Android (`Capacitor` + 
 
 ### Android playback architecture
 
-Android resolves YouTube audio with NewPipeExtractor and plays the returned stream through Media3 `MediaSessionService`. This keeps playback and the lock-screen notification in a foreground service while Brio is backgrounded. Playback state is delivered through native events; the UI does not poll the Capacitor bridge continuously. The next queued stream is prefetched and short-lived stream URLs are cached.
+Android resolves public YouTube audio with NewPipeExtractor and plays the returned stream through Media3 `MediaSessionService`. A YouTube Music sign-in is not required for ordinary public tracks; Brio's Firebase sign-in is separate and is used for the user's library and sync. The optional YouTube-session UI is currently hidden because the captured in-app WebView cookies are not used by the NewPipe playback path.
 
-If Android playback fails, first reconnect the YouTube session from Settings and retry. Do not replace the extractor with hand-written Innertube requests or hard-code a YouTube client User-Agent: those approaches caused HTTP 400/403 failures and WebView fallback in the `v1.0.1` investigation.
+Playback may still fail for unavailable, age-restricted, region-restricted, or account-gated videos, or when YouTube changes extraction requirements or temporarily blocks requests. Do not treat signing in to YouTube Music as a playback fix. Do not replace NewPipeExtractor with hand-written Innertube requests or hard-code a YouTube client User-Agent: those approaches caused HTTP 400/403 failures and WebView fallback in the `v1.0.1` investigation.
 
 ## Migrating Playlists from Spotify or Apple Music
 1. Transfer your playlist to **YouTube Music** using a playlist migration tool such as TuneMyMusic or Soundiiz.

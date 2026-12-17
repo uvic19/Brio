@@ -21,6 +21,7 @@ All notable changes to **Brio** are documented here.
 - Native media items now retain their YouTube video ID across service/controller reconnections, keeping restored UI state aligned with the actual player item.
 - Manual stream preloads cancel queued upcoming-track prefetch work so user-initiated playback is not stuck behind background extraction.
 - Centered Turntable song details on phone layouts and made the Smart Rotation ON/OFF status explicit.
+- Hid YouTube-session prompts in Home and Settings behind a disabled feature flag; public-track playback remains available without that connection.
 - Snooze now snoozes the current track for 30 days without unexpectedly advancing playback.
 - Turntable Gym, Spotlight, and Snooze actions move above the track title, leaving long song names more room to wrap.
 
