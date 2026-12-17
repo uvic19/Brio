@@ -8,11 +8,13 @@ const BrioMedia = registerPlugin('BrioMedia');
  * Automatically falls back to YouTubeWebPlayer if native Innertube resolution fails.
  */
 export class CapacitorAudioPlayer {
-  constructor({ elementId = 'brio-yt-player', onEnded, onError, onStateChange }) {
+  constructor({ elementId = 'brio-yt-player', onEnded, onError, onStateChange, onNext, onPrev }) {
     this.elementId = elementId;
     this.onEnded = onEnded;
     this.onError = onError;
     this.onStateChange = onStateChange;
+    this.onNext = onNext;
+    this.onPrev = onPrev;
     this.volume = 80;
     this.currentState = 2;
     this.currentPositionSec = 0;
@@ -42,7 +44,11 @@ export class CapacitorAudioPlayer {
         console.warn('Capacitor Media3 playbackError:', event?.message);
         this.onError?.(event?.code || 150);
       });
-      this.listeners.push(stateHandle, errHandle);
+      const cmdHandle = await BrioMedia.addListener('remoteCommand', (event) => {
+        if (event?.action === 'next') this.onNext?.();
+        else if (event?.action === 'prev') this.onPrev?.();
+      });
+      this.listeners.push(stateHandle, errHandle, cmdHandle);
     } catch (err) {
       console.error('Failed to attach BrioMedia listeners:', err);
     }

@@ -46,6 +46,11 @@ class BrioMediaPlugin : Plugin() {
 
     override fun load() {
         requestNotificationPermissionIfNeeded()
+        BrioPlaybackService.onRemoteAction = { action ->
+            val payload = JSObject()
+            payload.put("action", action)
+            notifyListeners("remoteCommand", payload)
+        }
         val sessionToken = SessionToken(context, ComponentName(context, BrioPlaybackService::class.java))
         controllerFuture = MediaController.Builder(context, sessionToken).buildAsync()
         controllerFuture?.addListener({
@@ -96,7 +101,7 @@ class BrioMediaPlugin : Plugin() {
         notifyListeners("playbackState", payload)
     }
 
-    private fun resolveIosAudioUrl(videoId: String): String {
+    private fun fetchClientAudioUrl(videoId: String, clientName: String, clientVersion: String, userAgent: String, extraClient: JSONObject): String {
         val endpoint = URL("https://www.youtube.com/youtubei/v1/player?prettyPrint=false")
         val conn = (endpoint.openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
@@ -104,21 +109,23 @@ class BrioMediaPlugin : Plugin() {
             readTimeout = 10000
             doOutput = true
             setRequestProperty("Content-Type", "application/json")
-            setRequestProperty("User-Agent", "com.google.ios.youtube/20.11.6 (iPhone10,4; U; CPU iOS 16_7_7 like Mac OS X)")
+            setRequestProperty("User-Agent", userAgent)
         }
 
+        val clientObj = JSONObject().apply {
+            put("clientName", clientName)
+            put("clientVersion", clientVersion)
+            put("hl", "en")
+            put("gl", "IN")
+            val keys = extraClient.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                put(k, extraClient.get(k))
+            }
+        }
         val body = JSONObject().apply {
             put("videoId", videoId)
-            put("context", JSONObject().put("client", JSONObject().apply {
-                put("clientName", "IOS")
-                put("clientVersion", "20.11.6")
-                put("deviceMake", "Apple")
-                put("deviceModel", "iPhone10,4")
-                put("osName", "iOS")
-                put("osVersion", "16.7.7.20H330")
-                put("hl", "en")
-                put("gl", "IN")
-            }))
+            put("context", JSONObject().put("client", clientObj))
             put("contentCheckOk", true)
             put("racyCheckOk", true)
         }
@@ -148,6 +155,35 @@ class BrioMediaPlugin : Plugin() {
             }
         }
         return bestUrl ?: throw IllegalStateException("No direct audio stream found")
+    }
+
+    private fun resolveIosAudioUrl(videoId: String): String {
+        return try {
+            fetchClientAudioUrl(
+                videoId,
+                "IOS",
+                "20.11.6",
+                "com.google.ios.youtube/20.11.6 (iPhone10,4; U; CPU iOS 16_7_7 like Mac OS X)",
+                JSONObject().apply {
+                    put("deviceMake", "Apple")
+                    put("deviceModel", "iPhone10,4")
+                    put("osName", "iOS")
+                    put("osVersion", "16.7.7.20H330")
+                }
+            )
+        } catch (_: Exception) {
+            fetchClientAudioUrl(
+                videoId,
+                "ANDROID",
+                "20.10.38",
+                "com.google.android.youtube/20.10.38 (Linux; U; Android 14; en_US) gzip",
+                JSONObject().apply {
+                    put("androidSdkVersion", 34)
+                    put("osName", "Android")
+                    put("osVersion", "14")
+                }
+            )
+        }
     }
 
     @PluginMethod
@@ -222,7 +258,7 @@ class BrioMediaPlugin : Plugin() {
 
     @PluginMethod
     fun seekTo(call: PluginCall) {
-        val positionMs = call.getLong("positionMs") ?: 0L
+        val positionMs = call.getDouble("positionMs")?.toLong() ?: 0L
         bridge.executeOnMainThread {
             mediaController?.seekTo(positionMs)
             call.resolve()

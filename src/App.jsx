@@ -118,6 +118,7 @@ export default function App() {
   const lastBackPressRef = useRef(0);
   const ytPlayerRef = useRef(null);
   const handleNextRef = useRef(null);
+  const handlePrevRef = useRef(null);
   const activeTrackRef = useRef(null);
   const persistTrackRef = useRef(null);
   const lastNonZeroVolRef = useRef(volume > 0 ? volume : 80);
@@ -258,8 +259,15 @@ export default function App() {
       elementId: 'brio-yt-player',
       crossfadeEnabled,
       onEnded: () => handleNextRef.current?.(),
+      onNext: () => handleNextRef.current?.(),
+      onPrev: () => handlePrevRef.current?.(),
       onStateChange: (state) => {
-        if (state === 1) consecutiveErrorCountRef.current = 0;
+        if (state === 1) {
+          consecutiveErrorCountRef.current = 0;
+          setIsPlaying(true);
+        } else if (state === 2) {
+          setIsPlaying(false);
+        }
       },
       onError: (code) => {
         console.error('Player error code:', code);
@@ -548,6 +556,7 @@ export default function App() {
 
   useEffect(() => {
     handleNextRef.current = handleNext;
+    handlePrevRef.current = handlePrev;
     activeTrackRef.current = activeTrack;
     persistTrackRef.current = persistLibrarySnapshot;
     shortcutsRef.current = {
