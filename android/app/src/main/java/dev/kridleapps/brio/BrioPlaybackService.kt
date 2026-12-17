@@ -40,6 +40,7 @@ class BrioPlaybackService : MediaSessionService() {
             .setMediaSourceFactory(DefaultMediaSourceFactory(httpFactory))
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
+            .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
 
         val forwardingPlayer = object : ForwardingPlayer(exoPlayer) {

@@ -161,7 +161,12 @@ export default function App() {
           if (cloudTracks.length > 0) {
             setTracks(cloudTracks);
           }
-          if (cloudPlayback?.activeTrackId && (cloudPlayback.updatedAt || 0) >= initialPrefs.playbackUpdatedAt) {
+          const liveNative = await ytPlayerRef.current?.getLiveStatus?.();
+          if (liveNative?.videoId && liveNative.state === 1) {
+            setActiveTrackId(liveNative.videoId);
+            setPositionSec(liveNative.positionSec || 0);
+            setIsPlaying(true);
+          } else if (cloudPlayback?.activeTrackId && (cloudPlayback.updatedAt || 0) >= initialPrefs.playbackUpdatedAt) {
             setActiveTrackId(cloudPlayback.activeTrackId);
             setPositionSec(cloudPlayback.positionSec || 0);
             const matchedTrack = cloudTracks.find((t) => t.videoId === cloudPlayback.activeTrackId);

@@ -80,6 +80,19 @@ export class CapacitorAudioPlayer {
     this.trackMeta = track || null;
   }
 
+  async getLiveStatus() {
+    try {
+      const status = await BrioMedia.getStatus();
+      if (status?.videoId) {
+        this.currentState = status.state ?? 2;
+        this.currentPositionSec = status.positionSec ?? 0;
+      }
+      return status;
+    } catch {
+      return null;
+    }
+  }
+
   setUpcomingQueue(tracks = []) {
     const clean = (tracks || [])
       .filter((t) => t?.videoId && !t.videoId.startsWith('ytm-'))

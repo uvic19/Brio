@@ -75,6 +75,8 @@ class BrioMediaPlugin : Plugin() {
                 }
             }
         }
+        val serviceIntent = Intent(context, BrioPlaybackService::class.java)
+        ContextCompat.startForegroundService(context, serviceIntent)
         val sessionToken = SessionToken(context, ComponentName(context, BrioPlaybackService::class.java))
         controllerFuture = MediaController.Builder(context, sessionToken).buildAsync()
         controllerFuture?.addListener({
@@ -387,6 +389,7 @@ class BrioMediaPlugin : Plugin() {
 
                 bridge.executeOnMainThread {
                     if (gen != loadGeneration.get()) return@executeOnMainThread
+                    ContextCompat.startForegroundService(context, Intent(context, BrioPlaybackService::class.java))
                     val startMs = (startSeconds * 1000.0).toLong()
                     val controller = mediaController
                     if (controller == null) {
@@ -457,6 +460,7 @@ class BrioMediaPlugin : Plugin() {
                     else -> 2
                 }
                 ret.put("state", state)
+                ret.put("videoId", currentVideoId)
                 ret.put("positionSec", controller.currentPosition / 1000.0)
                 ret.put("durationSec", if (controller.duration > 0) controller.duration / 1000.0 else 0.0)
             }
