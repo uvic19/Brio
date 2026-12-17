@@ -175,7 +175,7 @@ export function TurntablePlayer({
             Playing From
           </p>
           <p className="text-xs font-semibold text-[var(--text)] capitalize">
-            {activePillLabel} • {isSmartRotationActive ? 'Smart Rotation' : 'Shuffle'}
+            {activePillLabel} • Smart Rotation {isSmartRotationActive ? 'ON' : 'OFF'}
           </p>
         </div>
 
@@ -335,7 +335,7 @@ export function TurntablePlayer({
         </div>
 
         <div className="flex items-center justify-between gap-4">
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1 text-center sm:text-left">
             <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight line-clamp-2">{track.title}</h1>
             <p className="text-sm text-[var(--text-dim)] truncate mt-0.5">{track.artist}</p>
             <p className="font-mono-num text-xs text-[var(--text-faint)] mt-1">

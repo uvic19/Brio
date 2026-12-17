@@ -20,6 +20,7 @@ All notable changes to **Brio** are documented here.
 - Stopped starting Android's foreground playback service during app launch or paused cueing; it now starts only for actual autoplay, avoiding the observed foreground-service timeout/ANR.
 - Native media items now retain their YouTube video ID across service/controller reconnections, keeping restored UI state aligned with the actual player item.
 - Manual stream preloads cancel queued upcoming-track prefetch work so user-initiated playback is not stuck behind background extraction.
+- Centered Turntable song details on phone layouts and made the Smart Rotation ON/OFF status explicit.
 - Snooze now snoozes the current track for 30 days without unexpectedly advancing playback.
 - Turntable Gym, Spotlight, and Snooze actions move above the track title, leaving long song names more room to wrap.
 
