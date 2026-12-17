@@ -10,6 +10,7 @@ import {
   signOutUser,
   subscribeToAuthChanges,
 } from './services/firebase';
+import { CapacitorAudioPlayer } from './services/capacitorAudioPlayer';
 import { getRuntimePlatform, updateDesktopTray } from './services/nativeBridge';
 import { NativeAudioPlayer } from './services/nativeAudioPlayer';
 import { RingBuffer } from './services/ringBuffer';
@@ -156,8 +157,12 @@ export default function App() {
           if (cloudPlayback?.activeTrackId && (cloudPlayback.updatedAt || 0) >= initialPrefs.playbackUpdatedAt) {
             setActiveTrackId(cloudPlayback.activeTrackId);
             setPositionSec(cloudPlayback.positionSec || 0);
+            const matchedTrack = cloudTracks.find((t) => t.videoId === cloudPlayback.activeTrackId);
+            ytPlayerRef.current?.setTrackMeta?.(matchedTrack || null);
             ytPlayerRef.current?.cue(cloudPlayback.activeTrackId, cloudPlayback.positionSec || 0);
           } else if (initialPrefs.activeTrackId) {
+            const matchedTrack = cloudTracks.find((t) => t.videoId === initialPrefs.activeTrackId);
+            ytPlayerRef.current?.setTrackMeta?.(matchedTrack || null);
             ytPlayerRef.current?.cue(initialPrefs.activeTrackId, initialPrefs.positionSec || 0);
           }
         } catch (err) {
@@ -244,7 +249,7 @@ export default function App() {
   }, [activeTrack?.artworkUrl]);
 
   useEffect(() => {
-    const isElectron = getRuntimePlatform() === 'electron';
+    const platform = getRuntimePlatform();
     const playerOptions = {
       elementId: 'brio-yt-player',
       crossfadeEnabled,
@@ -274,7 +279,12 @@ export default function App() {
         handleNextRef.current?.();
       },
     };
-    const player = isElectron ? new NativeAudioPlayer(playerOptions) : new YouTubeWebPlayer(playerOptions);
+    const player =
+      platform === 'electron'
+        ? new NativeAudioPlayer(playerOptions)
+        : platform === 'capacitor'
+          ? new CapacitorAudioPlayer(playerOptions)
+          : new YouTubeWebPlayer(playerOptions);
     ytPlayerRef.current = player;
     player.setVolume(volume);
     return () => player.destroy();
@@ -440,6 +450,7 @@ export default function App() {
       );
     }
     if (!track.videoId.startsWith('ytm-')) {
+      ytPlayerRef.current?.setTrackMeta?.(track);
       ytPlayerRef.current?.loadAndPlay(track.videoId, 0);
     } else {
       ytPlayerRef.current?.pause();

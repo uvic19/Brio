@@ -7,12 +7,21 @@ export function getRuntimePlatform() {
   return 'web';
 }
 
+function getApiBaseUrl() {
+  if (getRuntimePlatform() === 'capacitor') {
+    return (import.meta.env.VITE_API_BASE_URL || 'https://brio.kridleapps.dev').replace(/\/$/, '');
+  }
+  return '';
+}
+
 export async function syncRemotePlaylist(playlistId, onProgress = null) {
   if (typeof window !== 'undefined' && window.brioDesktop?.syncPlaylist) {
     return window.brioDesktop.syncPlaylist(playlistId);
   }
 
-  const response = await fetch(`/api/yt-playlist?list=${encodeURIComponent(playlistId)}&stream=1`);
+  const response = await fetch(
+    `${getApiBaseUrl()}/api/yt-playlist?list=${encodeURIComponent(playlistId)}&stream=1`
+  );
   const contentType = response.headers.get('content-type') || '';
 
   if (contentType.includes('text/event-stream') && response.body) {
@@ -53,7 +62,7 @@ export async function searchRemoteTracks(query) {
   if (typeof window !== 'undefined' && window.brioDesktop?.searchTracks) {
     return window.brioDesktop.searchTracks(trimmed);
   }
-  const response = await fetch(`/api/yt-search?q=${encodeURIComponent(trimmed)}`);
+  const response = await fetch(`${getApiBaseUrl()}/api/yt-search?q=${encodeURIComponent(trimmed)}`);
   const payload = await response.json();
   if (!response.ok) {
     throw new Error(payload?.error || 'YouTube Music search failed.');

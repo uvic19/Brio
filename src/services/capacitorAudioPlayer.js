@@ -1,0 +1,177 @@
+import { registerPlugin } from '@capacitor/core';
+import { YouTubeWebPlayer } from './ytWebPlayer';
+
+const BrioMedia = registerPlugin('BrioMedia');
+
+/**
+ * Native Android Media3 player adapter for Capacitor.
+ * Automatically falls back to YouTubeWebPlayer if native Innertube resolution fails.
+ */
+export class CapacitorAudioPlayer {
+  constructor({ elementId = 'brio-yt-player', onEnded, onError, onStateChange }) {
+    this.elementId = elementId;
+    this.onEnded = onEnded;
+    this.onError = onError;
+    this.onStateChange = onStateChange;
+    this.volume = 80;
+    this.currentState = 2;
+    this.currentPositionSec = 0;
+    this.trackMeta = null;
+    this.usingFallback = false;
+    this.fallbackPlayer = null;
+    this.listeners = [];
+    this.statusTimerId = 0;
+    this.setupListeners();
+  }
+
+  async setupListeners() {
+    try {
+      const stateHandle = await BrioMedia.addListener('playbackState', (event) => {
+        if (this.usingFallback) return;
+        this.currentState = event?.state ?? 2;
+        if (typeof event?.positionSec === 'number') {
+          this.currentPositionSec = event.positionSec;
+        }
+        if (this.currentState === 0) {
+          this.onEnded?.();
+        }
+        this.onStateChange?.(this.currentState);
+      });
+      const errHandle = await BrioMedia.addListener('playbackError', (event) => {
+        if (this.usingFallback) return;
+        console.warn('Capacitor Media3 playbackError:', event?.message);
+        this.onError?.(event?.code || 150);
+      });
+      this.listeners.push(stateHandle, errHandle);
+    } catch (err) {
+      console.error('Failed to attach BrioMedia listeners:', err);
+    }
+
+    this.statusTimerId = setInterval(async () => {
+      if (this.usingFallback || this.currentState !== 1) return;
+      try {
+        const status = await BrioMedia.getStatus();
+        if (typeof status?.positionSec === 'number') {
+          this.currentPositionSec = status.positionSec;
+        }
+      } catch {
+        // Ignore transient bridge polling errors
+      }
+    }, 1000);
+  }
+
+  setTrackMeta(track) {
+    this.trackMeta = track || null;
+  }
+
+  ensureFallbackPlayer() {
+    if (this.fallbackPlayer) return this.fallbackPlayer;
+    this.fallbackPlayer = new YouTubeWebPlayer({
+      elementId: this.elementId,
+      onEnded: () => {
+        if (this.usingFallback) this.onEnded?.();
+      },
+      onStateChange: (state) => {
+        if (this.usingFallback) this.onStateChange?.(state);
+      },
+      onError: (code) => {
+        if (this.usingFallback) this.onError?.(code);
+      },
+    });
+    this.fallbackPlayer.setVolume(this.volume);
+    return this.fallbackPlayer;
+  }
+
+  async dispatchTrack(videoId, startSeconds = 0, autoPlay = true) {
+    if (!videoId || videoId.startsWith('ytm-')) return;
+    try {
+      this.usingFallback = false;
+      this.fallbackPlayer?.pause();
+      await BrioMedia.playTrack({
+        videoId,
+        title: this.trackMeta?.title || 'Unknown Track',
+        artist: this.trackMeta?.artist || 'Unknown Artist',
+        artworkUrl: this.trackMeta?.artworkUrl || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+        startSeconds: Math.max(0, startSeconds || 0),
+        autoPlay,
+      });
+      this.currentPositionSec = Math.max(0, startSeconds || 0);
+      this.currentState = autoPlay ? 1 : 2;
+    } catch (err) {
+      console.warn('Native Media3 stream failed, falling back to YouTubeWebPlayer:', err?.message);
+      this.usingFallback = true;
+      const fb = this.ensureFallbackPlayer();
+      if (autoPlay) fb.loadAndPlay(videoId, startSeconds);
+      else fb.cue(videoId, startSeconds);
+    }
+  }
+
+  async loadAndPlay(videoId, startSeconds = 0) {
+    await this.dispatchTrack(videoId, startSeconds, true);
+  }
+
+  async cue(videoId, startSeconds = 0) {
+    await this.dispatchTrack(videoId, startSeconds, false);
+  }
+
+  play() {
+    if (this.usingFallback && this.fallbackPlayer) {
+      this.fallbackPlayer.play();
+      return;
+    }
+    this.currentState = 1;
+    BrioMedia.resume().catch((err) => console.error('Media3 resume failed:', err));
+  }
+
+  pause() {
+    if (this.usingFallback && this.fallbackPlayer) {
+      this.fallbackPlayer.pause();
+      return;
+    }
+    this.currentState = 2;
+    BrioMedia.pause().catch((err) => console.error('Media3 pause failed:', err));
+  }
+
+  seekTo(seconds) {
+    if (!Number.isFinite(seconds)) return;
+    if (this.usingFallback && this.fallbackPlayer) {
+      this.fallbackPlayer.seekTo(seconds);
+      return;
+    }
+    const clamped = Math.max(0, seconds);
+    this.currentPositionSec = clamped;
+    BrioMedia.seekTo({ positionMs: Math.round(clamped * 1000) }).catch((err) =>
+      console.error('Media3 seek failed:', err)
+    );
+  }
+
+  setVolume(volume) {
+    const clamped = Math.max(0, Math.min(100, Math.round(volume)));
+    this.volume = clamped;
+    BrioMedia.setVolume({ volume: clamped / 100 }).catch(() => {});
+    this.fallbackPlayer?.setVolume(clamped);
+  }
+
+  getCurrentTime() {
+    if (this.usingFallback && this.fallbackPlayer) {
+      return this.fallbackPlayer.getCurrentTime();
+    }
+    return this.currentPositionSec;
+  }
+
+  getPlayerState() {
+    if (this.usingFallback && this.fallbackPlayer) {
+      return this.fallbackPlayer.getPlayerState();
+    }
+    return this.currentState;
+  }
+
+  destroy() {
+    if (this.statusTimerId) clearInterval(this.statusTimerId);
+    this.listeners.forEach((handle) => handle?.remove?.());
+    this.listeners = [];
+    BrioMedia.pause().catch(() => {});
+    this.fallbackPlayer?.destroy();
+    this.fallbackPlayer = null;
+  }
+}
