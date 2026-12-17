@@ -93,7 +93,19 @@ export async function signInWithGoogle(includeYouTubeScope = true) {
       appId: firebaseConfig.appId,
     });
     const credential = GoogleAuthProvider.credential(idToken, accessToken || undefined);
-    const result = await signInWithCredential(services.auth, credential);
+    let result;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      if (document.visibilityState !== 'visible') {
+        await new Promise((r) => setTimeout(r, 450));
+      }
+      try {
+        result = await signInWithCredential(services.auth, credential);
+        break;
+      } catch (err) {
+        if (err?.code !== 'auth/network-request-failed' || attempt === 2) throw err;
+        await new Promise((r) => setTimeout(r, 600));
+      }
+    }
     if (accessToken) {
       try {
         sessionStorage.setItem(YT_TOKEN_KEY, accessToken);

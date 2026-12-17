@@ -317,6 +317,17 @@ class BrioMediaPlugin : Plugin() {
 
                             if (idToken.isNotEmpty()) {
                                 resolved = true
+                                bridge.executeOnMainThread {
+                                    val returnIntent = Intent(context, MainActivity::class.java).apply {
+                                        addFlags(
+                                            Intent.FLAG_ACTIVITY_NEW_TASK or
+                                                Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
+                                                Intent.FLAG_ACTIVITY_SINGLE_TOP
+                                        )
+                                    }
+                                    context.startActivity(returnIntent)
+                                }
+                                Thread.sleep(500)
                                 val ret = JSObject()
                                 ret.put("idToken", idToken)
                                 ret.put("accessToken", accessToken)

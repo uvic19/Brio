@@ -54,7 +54,7 @@ export function ErrorBanner({ message, onRetry }) {
         </div>
         <div className="min-w-0">
           <p className="text-sm font-medium text-[var(--text)]">Connection issue</p>
-          <p className="text-xs text-[var(--text-dim)] truncate">{message}</p>
+          <p className="text-xs text-[var(--text-dim)] break-words text-left">{message}</p>
         </div>
       </div>
       <button
