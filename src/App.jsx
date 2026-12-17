@@ -658,7 +658,7 @@ export default function App() {
       console.error('Google sign-in failed:', err);
       const message =
         err?.code === 'auth/configuration-not-found'
-          ? 'Enable Authentication → Google Sign-In in Firebase Console for brio-8881d.'
+          ? 'Enable Authentication → Google Sign-In in your Firebase Console.'
           : err?.message || 'Sign-in failed. Check Firebase Auth settings.';
       setAuthError(message);
       setUxState('error');
