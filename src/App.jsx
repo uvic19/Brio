@@ -27,6 +27,7 @@ import { HeaderBar } from './components/HeaderBar';
 import { MiniPlayer } from './components/MiniPlayer';
 import { PillsBar } from './components/PillsBar';
 import { SettingsPage } from './components/SettingsPage';
+import { SplashScreen } from './components/SplashScreen';
 import { EmptyLibraryState, ErrorBanner, LibrarySkeleton } from './components/StatusViews';
 import { SyncPage } from './components/SyncPage';
 import { TrackList } from './components/TrackList';
@@ -111,6 +112,7 @@ export default function App() {
   const [sleepTimerMin, setSleepTimerMin] = useState(0);
   const [playNextQueue, setPlayNextQueue] = useState([]);
   const [posterTint, setPosterTint] = useState(null);
+  const [showSplash, setShowSplash] = useState(true);
   const [showExitHint, setShowExitHint] = useState(false);
 
   const historyRef = useRef(new RingBuffer(50));
@@ -793,6 +795,7 @@ export default function App() {
 
   return (
     <MotionConfig reducedMotion="user">
+      {showSplash && <SplashScreen onComplete={() => setShowSplash(false)} />}
       <DesktopWindowBar />
       {showExitHint && (
         <div className="fixed bottom-20 left-1/2 -translate-x-1/2 z-[110] px-4 py-2 rounded-full text-xs font-medium bg-[rgba(18,18,22,0.92)] border border-[var(--glass-border)] text-[var(--text)] shadow-lg pointer-events-none">
