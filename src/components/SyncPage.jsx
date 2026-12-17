@@ -274,7 +274,7 @@ export function SyncPage({
           <p className="font-mono-num text-2xl font-bold text-[var(--text)]">
             {syncReport ? syncReport.deadLinks.length : tracks.filter((t) => t.isDeadLink).length}
           </p>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center justify-center gap-2">
             <p className="text-xs text-[var(--text-dim)]">Dead Links</p>
             {(syncReport ? syncReport.deadLinks.length : tracks.filter((t) => t.isDeadLink).length) > 0 && (
               <button
