@@ -2,14 +2,17 @@
 
 A minimal, dark-themed personal music player built for **Android (`Capacitor` + `Media3`)**, **Windows Desktop (`Electron`)**, and **Web (`brio.kridleapps.dev`)**, powered by **React + Vite** and **Firebase Firestore**.
 
-## Features (`v1.0.2`)
+## Features (`v1.1.0`)
 - **Smart Rotation:** Binary Max-Heap balanced freshness shuffle (`lastPlayedAt` decay, `playCount`, 24h cooldown) so every track in a 1,000+ song library gets heard.
 - **Spotlight (14d):** Boost new favorites for 14 days without deleting them.
 - **Pills & Swipe Gestures:** One-tap queue filters (*Fresh*, *Gym*, *60+ Days Unheard*), *Up Next* queue strip, Ring Buffer *Previous*, and Inverted Token Search.
 - **Turntable View & Classic View:** Spinning CD player with outer SVG progress ring, 2-turn rotational CD scrubbing, and poster-tinted ambience.
 - **Multi-Playlist Delta-Sync:** Import one or multiple YouTube Music playlists via $O(M+N)$ `Set` diffing, interactive side-by-side duplicate resolver, and dead-link flagger/restorer.
 - **Themes & Skins:** *Pitch Streamer* dark default with *Liquid Glass* and *Analog Studio* skins, plus *Coral*, *Mint*, and *Lilac* accents.
-- **Web vs. Native:** The Web companion (`/app`) runs Smart Rotation, playlist import, global search, and Sleep Timer via YouTube IFrame; **Crossfade**, screen-off background playback, lock-screen/tray controls, and embed-restricted tracks run natively in **Electron** and **Android (`Media3`)**.
+- **Live Lyrics:** Synced lyric highlighting, click-to-seek, scrolling, retry states, and expandable font-size control.
+- **Video Mode:** Web and Electron can resolve a trusted official music-video match and hand off from audio while preserving the playback timestamp.
+- **Brio Guide:** Cross-platform feature, platform, release-history, and update documentation is available from the info icon beside Settings.
+- **Web vs. Native:** The Web companion (`/app`) runs Smart Rotation, playlist import, global search, and YouTube IFrame playback; screen-off background playback, lock-screen controls, tray controls, and embed-restricted tracks run natively in **Electron** and **Android (`Media3`)**.
 
 ### Android playback architecture
 
@@ -41,6 +44,8 @@ Playback may still fail for unavailable, age-restricted, region-restricted, or a
 - `npm run electron:start` — Build and launch Windows Electron app
 - `npm run electron:dist` — Build Windows NSIS `.exe` installer (`electron-dist/`)
 - `npm run android:sync` — Build web bundle and sync Capacitor Android project (`android/`)
+
+For the complete user-facing feature and platform guide, open Brio's info page from the `i` button beside Settings.
 
 ## Disclaimer & Legal Notice
 Brio is an independent open-source project and is **not** a Google or YouTube product, nor is it endorsed by or affiliated with Google LLC, YouTube, or YouTube Music. Brio hosts no music library of its own; tracks stream directly from their original sources on-device.

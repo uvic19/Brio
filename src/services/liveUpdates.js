@@ -6,6 +6,12 @@ const LIVE_UPDATE_MANIFEST_URL = `${(
 const REQUEST_TIMEOUT_MS = 10000;
 let readyPromise;
 
+function getLiveUpdateError(error) {
+  if (error?.name === 'AbortError') return new Error('The update check timed out. Check your internet connection and try again.');
+  if (error instanceof TypeError) return new Error('The update server could not be reached. Check your internet connection and try again.');
+  return error;
+}
+
 export function validateLiveUpdateManifest(manifest, nativeVersionCode) {
   if (!manifest || !/^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(manifest.bundleId || '')) {
     throw new Error('The live-update manifest has an invalid bundle version.');
@@ -50,9 +56,22 @@ export async function checkAndroidLiveUpdate() {
   const timeoutId = setTimeout(() => controller.abort(new Error('Live-update check timed out.')), REQUEST_TIMEOUT_MS);
 
   try {
-    const response = await fetch(LIVE_UPDATE_MANIFEST_URL, { signal: controller.signal });
+    let response;
+    try {
+      response = await fetch(LIVE_UPDATE_MANIFEST_URL, { signal: controller.signal });
+    } catch (error) {
+      throw getLiveUpdateError(error);
+    }
     if (response.status === 204) return { status: 'not-available' };
-    if (!response.ok) throw new Error(`Live-update check failed (HTTP ${response.status}).`);
+    if (!response.ok) {
+      let detail = '';
+      try {
+        detail = (await response.json())?.error || '';
+      } catch {
+        // The endpoint may return an empty error response.
+      }
+      throw new Error(detail || `Live-update check failed (HTTP ${response.status}).`);
+    }
 
     const manifest = validateLiveUpdateManifest(await response.json(), versionResult.versionCode);
     if (manifest.bundleId === currentResult.bundleId) {

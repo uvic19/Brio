@@ -220,6 +220,11 @@ ipcMain.handle('brio:search-tracks', async (_event, query) => {
   return searchYouTubeTracks(query);
 });
 
+ipcMain.handle('brio:search-video-for-track', async (_event, track) => {
+  const { searchYouTubeVideoForTrack } = await getPlaylistServer();
+  return searchYouTubeVideoForTrack(track);
+});
+
 ipcMain.on('brio:window-action', (_event, action) => {
   if (!mainWindow) return;
   if (action === 'minimize') mainWindow.minimize();

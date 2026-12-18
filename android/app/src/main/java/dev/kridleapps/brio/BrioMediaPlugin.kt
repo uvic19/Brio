@@ -6,21 +6,13 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.media.AudioDeviceCallback
-import android.media.AudioDeviceInfo
-import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
 import android.util.Log
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.media.audiofx.DynamicsProcessing
-import android.media.audiofx.Equalizer
-import androidx.media3.common.PlaybackParameters
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
@@ -50,7 +42,6 @@ import java.net.ServerSocket
 import java.net.URL
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
-import java.util.Locale
 import java.util.Collections
 import java.util.LinkedHashMap
 import java.util.concurrent.atomic.AtomicBoolean
@@ -58,8 +49,6 @@ import java.util.concurrent.ConcurrentLinkedDeque
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
-
-private val EQUALIZER_FREQUENCIES_HZ = intArrayOf(32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000)
 
 private class BrioExtractorDownloader : Downloader() {
     override fun execute(request: Request): Response {
@@ -108,22 +97,10 @@ class BrioMediaPlugin : Plugin() {
     private var mediaController: MediaController? = null
     private val executor = Executors.newSingleThreadExecutor()
     private val authExecutor = Executors.newSingleThreadExecutor()
-    private val prefetchExecutor = Executors.newSingleThreadExecutor()
     private val loadGeneration = AtomicInteger(0)
-    private val prefetchGeneration = AtomicInteger(0)
     private val upcomingQueue = ConcurrentLinkedDeque<JSONObject>()
     private val autoPlayedHistory = ConcurrentLinkedDeque<String>()
     private val streamCache = ConcurrentHashMap<String, CachedStream>()
-    private val playbackSettings = JSONObject()
-    private var equalizerEffect: Equalizer? = null
-    private var dynamicsEffect: DynamicsProcessing? = null
-    private var effectsSessionId = 0
-    private var outputDeviceCallback: AudioDeviceCallback? = null
-    @Volatile
-    private var outputProfile = "default"
-    @Volatile
-    private var gaplessEnabled = true
-    private var eqBands = FloatArray(10)
     @Volatile
     private var lastJsPlayAt: Long = 0L
     @Volatile
@@ -147,7 +124,6 @@ class BrioMediaPlugin : Plugin() {
 
     override fun load() {
         requestNotificationPermissionIfNeeded()
-        registerOutputDeviceCallback()
         BrioPlaybackService.onRemoteAction = { action ->
             val beforeTs = lastJsPlayAt
             val payload = JSObject()
@@ -167,7 +143,6 @@ class BrioMediaPlugin : Plugin() {
         controllerFuture?.addListener({
             val controller = controllerFuture?.get() ?: return@addListener
             mediaController = controller
-            applyPlaybackSettings()
             pendingMediaItem?.let { (item, startMs, autoPlay) ->
                 pendingMediaItem = null
                 controller.setMediaItem(item, startMs)
@@ -256,191 +231,6 @@ class BrioMediaPlugin : Plugin() {
                 }
             })
         }, ContextCompat.getMainExecutor(context))
-    }
-
-    private fun registerOutputDeviceCallback() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
-        val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        val callback = object : AudioDeviceCallback() {
-            override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
-                publishOutputProfile()
-            }
-
-            override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
-                publishOutputProfile()
-            }
-        }
-        outputDeviceCallback = callback
-        audioManager.registerAudioDeviceCallback(callback, Handler(Looper.getMainLooper()))
-        outputProfile = detectOutputProfile()
-    }
-
-    private fun detectOutputProfile(): String {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return "default"
-        val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        val bluetoothDevice = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull { device ->
-            device.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
-                device.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
-                (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && (
-                    device.type == AudioDeviceInfo.TYPE_BLE_HEADSET ||
-                        device.type == AudioDeviceInfo.TYPE_BLE_SPEAKER
-                    ))
-        } ?: return "default"
-
-        val name = try {
-            bluetoothDevice.productName?.toString()?.lowercase(Locale.US).orEmpty()
-        } catch (_: SecurityException) {
-            ""
-        }
-        return if (listOf("car", "auto", "vehicle", "hands-free", "handsfree").any(name::contains)) {
-            "car"
-        } else {
-            "earbuds"
-        }
-    }
-
-    private fun publishOutputProfile() {
-        val detectedProfile = detectOutputProfile()
-        if (detectedProfile == outputProfile) return
-        outputProfile = detectedProfile
-        val features = playbackSettings.optJSONObject("features") ?: JSONObject()
-        if (!features.optBoolean("bluetoothAutoSwitch", false)) return
-        val payload = JSObject()
-        payload.put("profile", detectedProfile)
-        notifyListeners("outputDeviceChanged", payload)
-    }
-
-    private fun applyPlaybackSettings() {
-        val features = playbackSettings.optJSONObject("features") ?: JSONObject()
-        gaplessEnabled = features.optBoolean("gaplessEnabled", true)
-        BrioPlaybackService.activePlayer?.skipSilenceEnabled = features.optBoolean("silenceSkip", true)
-        val sessionId = BrioPlaybackService.audioSessionId
-        if (sessionId > 0 && sessionId != effectsSessionId) {
-            equalizerEffect?.release()
-            equalizerEffect = null
-            dynamicsEffect?.release()
-            dynamicsEffect = null
-            effectsSessionId = sessionId
-        }
-        applyEqualizer(features.optBoolean("equalizerEnabled", false))
-        applyVolumeLeveling(features.optBoolean("volumeLeveling", false))
-        val controller = mediaController
-        if (!gaplessEnabled && controller != null) {
-            val nextIndex = controller.currentMediaItemIndex + 1
-            if (controller.mediaItemCount > nextIndex) {
-                controller.removeMediaItems(nextIndex, controller.mediaItemCount)
-            }
-            if (pendingAutoAdvanceVideoId != controller.currentMediaItem?.mediaId) {
-                pendingAutoAdvanceVideoId = null
-            }
-        } else {
-            prepareNextQueueItem()
-        }
-    }
-
-    private fun applyEqualizer(enabled: Boolean) {
-        if (!enabled) {
-            equalizerEffect?.release()
-            equalizerEffect = null
-            return
-        }
-        val sessionId = BrioPlaybackService.audioSessionId
-        if (sessionId <= 0) return
-        try {
-            val effect = equalizerEffect ?: Equalizer(0, sessionId).also { equalizerEffect = it }
-            effect.enabled = true
-            val bandCount = effect.numberOfBands.toInt()
-            val range = effect.bandLevelRange
-            for (nativeBand in 0 until bandCount) {
-                val centerFrequency = effect.getCenterFreq(nativeBand.toShort()) / 1000f
-                val appBand = EQUALIZER_FREQUENCIES_HZ.indices.minByOrNull { index ->
-                    kotlin.math.abs(EQUALIZER_FREQUENCIES_HZ[index] - centerFrequency)
-                } ?: 0
-                val target = (eqBands[appBand] * 100).toInt().coerceIn(range[0].toInt(), range[1].toInt())
-                effect.setBandLevel(nativeBand.toShort(), target.toShort())
-            }
-        } catch (error: Exception) {
-            equalizerEffect?.release()
-            equalizerEffect = null
-            Log.e("BrioMedia", "Android equalizer could not be applied", error)
-        }
-    }
-
-    private fun applyVolumeLeveling(enabled: Boolean) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return
-        if (!enabled) {
-            dynamicsEffect?.release()
-            dynamicsEffect = null
-            return
-        }
-        val sessionId = BrioPlaybackService.audioSessionId
-        if (sessionId <= 0 || dynamicsEffect != null) return
-        try {
-            val compressor = DynamicsProcessing.Mbc(true, true, 1).apply {
-                setBand(
-                    0,
-                    DynamicsProcessing.MbcBand(
-                        true, 20_000f, 10f, 100f, 3f, -18f, 10f, -80f, 1f, 0f, 0f
-                    )
-                )
-            }
-            val config = DynamicsProcessing.Config.Builder(0, 2, false, 0, true, 1, false, 0, false)
-                .setMbcAllChannelsTo(compressor)
-                .build()
-            dynamicsEffect = DynamicsProcessing(0, sessionId, config).also { it.enabled = true }
-        } catch (error: Exception) {
-            dynamicsEffect?.release()
-            dynamicsEffect = null
-            Log.e("BrioMedia", "Android volume leveling could not be applied", error)
-        }
-    }
-
-    @Synchronized
-    private fun prepareNextQueueItem() {
-        if (!gaplessEnabled) return
-        val nextTrack = upcomingQueue.peekFirst() ?: return
-        val nextId = nextTrack.optString("videoId", "")
-        val controller = mediaController ?: return
-        if (nextId.isEmpty() || controller.mediaItemCount > controller.currentMediaItemIndex + 1) return
-        val generation = prefetchGeneration.get()
-        prefetchExecutor.execute {
-            try {
-                val streamUrl = resolveNewPipeAudioUrl(nextId)
-                if (generation != prefetchGeneration.get()) return@execute
-                val title = nextTrack.optString("title", "Unknown Track")
-                val artist = nextTrack.optString("artist", "Unknown Artist")
-                val artwork = upgradeArtworkUrl(nextTrack.optString("artworkUrl", ""))
-                val item = MediaItem.Builder()
-                    .setMediaId(nextId)
-                    .setUri(streamUrl)
-                    .setMediaMetadata(
-                        MediaMetadata.Builder()
-                            .setTitle(title)
-                            .setArtist(artist)
-                            .setArtworkUri(Uri.parse(artwork))
-                            .build()
-                    )
-                    .build()
-                bridge.executeOnMainThread {
-                    if (
-                        generation != prefetchGeneration.get() ||
-                        !gaplessEnabled ||
-                        upcomingQueue.peekFirst()?.optString("videoId") != nextId
-                    ) {
-                        return@executeOnMainThread
-                    }
-                    val liveController = mediaController ?: return@executeOnMainThread
-                    val nextIndex = liveController.currentMediaItemIndex + 1
-                    if (liveController.mediaItemCount > nextIndex) {
-                        liveController.removeMediaItems(nextIndex, liveController.mediaItemCount)
-                    }
-                    liveController.addMediaItem(item)
-                    pendingAutoAdvanceVideoId = nextId
-                }
-            } catch (error: Exception) {
-                Log.w("BrioMedia", "Could not prepare gapless next track $nextId: ${error.message}")
-            }
-        }
     }
 
     private fun requestNotificationPermissionIfNeeded() {
@@ -656,7 +446,6 @@ class BrioMediaPlugin : Plugin() {
 
     @PluginMethod
     fun setUpcomingQueue(call: PluginCall) {
-        val prefetchGen = prefetchGeneration.incrementAndGet()
         val arr = call.getArray("tracks")
         upcomingQueue.clear()
         if (arr != null) {
@@ -664,17 +453,6 @@ class BrioMediaPlugin : Plugin() {
                 val obj = arr.optJSONObject(i) ?: continue
                 if (obj.optString("videoId", "").isNotEmpty()) {
                     upcomingQueue.addLast(obj)
-                }
-            }
-        }
-        upcomingQueue.peekFirst()?.optString("videoId", "")?.takeIf { it.isNotEmpty() }?.let { nextId ->
-            prefetchExecutor.execute {
-                if (prefetchGen == prefetchGeneration.get()) {
-                    try {
-                        resolveNewPipeAudioUrl(nextId)
-                    } catch (error: Exception) {
-                        Log.w("BrioMedia", "Could not prefetch next track $nextId: ${error.message}")
-                    }
                 }
             }
         }
@@ -689,7 +467,6 @@ class BrioMediaPlugin : Plugin() {
             if (pendingAutoAdvanceVideoId != controller?.currentMediaItem?.mediaId) {
                 pendingAutoAdvanceVideoId = null
             }
-            prepareNextQueueItem()
         }
         call.resolve()
     }
@@ -703,24 +480,6 @@ class BrioMediaPlugin : Plugin() {
         val ret = JSObject()
         ret.put("videoIds", list)
         call.resolve(ret)
-    }
-
-    @PluginMethod
-    fun preloadTrack(call: PluginCall) {
-        val videoId = call.getString("videoId") ?: ""
-        if (videoId.isEmpty()) {
-            call.resolve()
-            return
-        }
-        prefetchGeneration.incrementAndGet()
-        prefetchExecutor.execute {
-            try {
-                resolveNewPipeAudioUrl(videoId)
-                call.resolve()
-            } catch (e: Exception) {
-                call.reject(e.message ?: "Could not preload audio stream", e)
-            }
-        }
     }
 
     @PluginMethod
@@ -840,39 +599,6 @@ class BrioMediaPlugin : Plugin() {
             mediaController?.volume = vol
             call.resolve()
         }
-    }
-
-    @PluginMethod
-    fun setPlaybackRate(call: PluginCall) {
-        val speed = (call.getDouble("speed") ?: 1.0).toFloat().coerceIn(0.5f, 2f)
-        val pitch = (call.getDouble("pitch") ?: speed.toDouble()).toFloat().coerceIn(0.5f, 2f)
-        bridge.executeOnMainThread {
-            mediaController?.playbackParameters = PlaybackParameters(speed, pitch)
-            call.resolve()
-        }
-    }
-
-    @PluginMethod
-    fun setPlaybackSettings(call: PluginCall) {
-        val features = call.getObject("features") ?: JSONObject()
-        val requestedBands = call.getArray("eqBands")
-        bridge.executeOnMainThread {
-            playbackSettings.put("features", features)
-            if (requestedBands != null) {
-                eqBands = FloatArray(10) { index ->
-                    requestedBands.optDouble(index, 0.0).toFloat().coerceIn(-12f, 12f)
-                }
-            }
-            applyPlaybackSettings()
-            call.resolve()
-        }
-    }
-
-    @PluginMethod
-    fun getOutputDeviceProfile(call: PluginCall) {
-        val profile = detectOutputProfile()
-        outputProfile = profile
-        call.resolve(JSObject().put("profile", profile))
     }
 
     @PluginMethod
@@ -1134,18 +860,8 @@ class BrioMediaPlugin : Plugin() {
             activeAuthServer?.close()
         } catch (_: Exception) {
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-            outputDeviceCallback?.let(audioManager::unregisterAudioDeviceCallback)
-        }
-        outputDeviceCallback = null
-        equalizerEffect?.release()
-        equalizerEffect = null
-        dynamicsEffect?.release()
-        dynamicsEffect = null
         executor.shutdownNow()
         authExecutor.shutdownNow()
-        prefetchExecutor.shutdownNow()
         controllerFuture?.let { MediaController.releaseFuture(it) }
         super.handleOnDestroy()
     }

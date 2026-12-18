@@ -1,12 +1,8 @@
 import { useState } from 'react';
-import { ArrowLeft, Disc3, LayoutGrid, Pencil, RefreshCw, RotateCcw, Search, Smartphone } from 'lucide-react';
+import { ArrowLeft, Disc3, Info, LayoutGrid, RefreshCw, RotateCcw, Search, Smartphone } from 'lucide-react';
 import { ENABLE_YOUTUBE_SESSION_CONTROLS } from '../config/featureFlags';
-import { isPlaybackFeatureSupported, playbackFeatureSupportHint } from '../config/playbackFeatures';
 import { THEME_PRESETS } from '../config/themes';
 import { getRuntimePlatform } from '../services/nativeBridge';
-import { EditFeaturesModal } from './EditFeaturesModal';
-import { EqualizerPanel } from './EqualizerPanel';
-import { FeatureToggleRow } from './FeatureToggleRow';
 
 export function SettingsPage({
   appVersion,
@@ -15,26 +11,14 @@ export function SettingsPage({
   onClearYouTubeSession,
   themeId,
   playerView,
-  crossfadeEnabled,
-  playbackFeatures,
-  pinnedMenuActions,
-  eqProfile,
-  eqBands,
-  bluetoothProfiles,
-  isEditFeaturesOpen,
+  customThemeColor,
   onBack,
   onChangeTheme,
+  onChangeCustomThemeColor,
   onChangePlayerView,
-  onToggleCrossfade,
-  onToggleFeature,
-  onTogglePinnedFeature,
-  onChangeEqProfile,
-  onChangeEqBand,
-  onChangeBluetoothProfile,
-  onOpenEditFeatures,
-  onCloseEditFeatures,
   onResetRotation,
   onOpenSync,
+  onOpenInfo,
   updateStatus,
   onCheckForUpdates,
   onInstallUpdate,
@@ -81,7 +65,15 @@ export function SettingsPage({
           Library
         </button>
         <h1 className="font-display text-2xl font-bold tracking-tight">Settings</h1>
-        <span className="w-16" aria-hidden="true" />
+        <button
+          type="button"
+          onClick={onOpenInfo}
+          aria-label="Open Brio guide"
+          title="Brio guide"
+          className="h-9 w-9 rounded-full border border-white/14 bg-white/6 text-[var(--text-dim)] grid place-items-center hover:text-[var(--text)] cursor-pointer"
+        >
+          <Info className="h-4 w-4" />
+        </button>
       </div>
 
       <div className="relative">
@@ -90,13 +82,13 @@ export function SettingsPage({
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search settings (theme, player, equalizer, silence skip, updates)..."
+          placeholder="Search settings (theme, player, updates)..."
           className="skin-pill w-full h-11 pl-11 pr-4 bg-white/[0.05] border border-white/[0.10] text-sm text-[var(--text)] placeholder:text-[var(--text-faint)] focus:outline-none focus:border-[var(--accent-border)]"
         />
       </div>
 
       <div className="divide-y divide-white/[0.07]">
-        {matchesQuery('theme preset coral mint lilac accent dark') && (
+        {matchesQuery('theme preset coral mint lilac accent custom color picker dark') && (
           <div className="py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <p className="text-sm font-medium">Neon Pastel Accent</p>
@@ -118,6 +110,31 @@ export function SettingsPage({
                   {preset.label}
                 </button>
               ))}
+              <label
+                className={`skin-pill relative inline-flex items-center gap-2 overflow-hidden px-3.5 py-1.5 text-xs font-medium border cursor-pointer ${
+                  themeId === 'custom'
+                    ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                    : 'border-white/12 bg-white/5 text-[var(--text-dim)] hover:text-[var(--text)]'
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className="w-2 h-2 rounded-full shrink-0 border border-white/25"
+                  style={{ backgroundColor: customThemeColor }}
+                />
+                Custom
+                <input
+                  type="color"
+                  value={customThemeColor}
+                  onClick={() => onChangeTheme('custom')}
+                  onChange={(event) => {
+                    onChangeTheme('custom');
+                    onChangeCustomThemeColor(event.target.value);
+                  }}
+                  aria-label="Choose custom accent color"
+                  className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                />
+              </label>
             </div>
           </div>
         )}
@@ -155,139 +172,6 @@ export function SettingsPage({
               </button>
             </div>
           </div>
-        )}
-
-        {matchesQuery('crossfade audio playback transition') && (
-          <FeatureToggleRow
-            title="Crossfade (3s)"
-            description="Smoothly blend between tracks."
-            enabled={crossfadeEnabled}
-            onToggle={onToggleCrossfade}
-            disabled={platform !== 'electron'}
-            hint={platform !== 'electron' ? 'Available only with the Electron audio player.' : ''}
-          />
-        )}
-
-        {matchesQuery('auto volume leveling loudness') && (
-          <FeatureToggleRow
-            title="Auto-Volume Leveling"
-            description="Keep perceived loudness consistent between tracks."
-            enabled={Boolean(playbackFeatures.volumeLeveling)}
-            onToggle={() => onToggleFeature('volumeLeveling')}
-            disabled={!isPlaybackFeatureSupported('volumeLeveling', platform)}
-            hint={playbackFeatureSupportHint('volumeLeveling', platform)}
-          />
-        )}
-
-        {matchesQuery('intro outro silence skip') && (
-          <FeatureToggleRow
-            title="Intro / Outro Silence Skip"
-            description="Skip quiet sections at the start and end of tracks."
-            enabled={Boolean(playbackFeatures.silenceSkip)}
-            onToggle={() => onToggleFeature('silenceSkip')}
-            disabled={!isPlaybackFeatureSupported('silenceSkip', platform)}
-            hint={playbackFeatureSupportHint('silenceSkip', platform)}
-          />
-        )}
-
-        {matchesQuery('gapless playback transition') && (
-          <FeatureToggleRow
-            title="Gapless Playback"
-            description="Reduce the pause between consecutive tracks."
-            enabled={Boolean(playbackFeatures.gaplessEnabled)}
-            onToggle={() => onToggleFeature('gaplessEnabled')}
-            disabled={!isPlaybackFeatureSupported('gaplessEnabled', platform)}
-            hint={playbackFeatureSupportHint('gaplessEnabled', platform)}
-          />
-        )}
-
-        {matchesQuery('pitch scrub turntable playback speed') && (
-          <FeatureToggleRow
-            title="Pitch Scrub"
-            description="Hear playback speed and pitch change while dragging the turntable."
-            enabled={Boolean(playbackFeatures.pitchScrub)}
-            onToggle={() => onToggleFeature('pitchScrub')}
-            disabled={!isPlaybackFeatureSupported('pitchScrub', platform)}
-            hint={playbackFeatureSupportHint('pitchScrub', platform)}
-          />
-        )}
-
-        {matchesQuery('equalizer eq 10 band profile sound') && (
-          <>
-            <FeatureToggleRow
-              title="10-Band Equalizer"
-              description="Enable custom frequency shaping and saved sound profiles."
-              enabled={Boolean(playbackFeatures.equalizerEnabled)}
-              onToggle={() => onToggleFeature('equalizerEnabled')}
-              disabled={!isPlaybackFeatureSupported('equalizerEnabled', platform)}
-              hint={playbackFeatureSupportHint('equalizerEnabled', platform)}
-            />
-            <EqualizerPanel
-              enabled={
-                Boolean(playbackFeatures.equalizerEnabled) &&
-                isPlaybackFeatureSupported('equalizerEnabled', platform)
-              }
-              bands={eqBands}
-              profile={eqProfile}
-              onChangeProfile={onChangeEqProfile}
-              onChangeBand={onChangeEqBand}
-            />
-          </>
-        )}
-
-        {matchesQuery('bluetooth auto switch earbuds car profile') && (
-          <>
-            <FeatureToggleRow
-              title="Bluetooth Auto-Switch"
-              description="Select a sound profile when your output device changes."
-              enabled={Boolean(playbackFeatures.bluetoothAutoSwitch)}
-              onToggle={() => onToggleFeature('bluetoothAutoSwitch')}
-              disabled={!isPlaybackFeatureSupported('bluetoothAutoSwitch', platform)}
-              hint={
-                platform === 'capacitor'
-                  ? 'Device switching is managed by Android.'
-                  : playbackFeatureSupportHint('bluetoothAutoSwitch', platform)
-              }
-            />
-            <div className="py-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {['earbuds', 'car'].map((device) => (
-                <label key={device} className="flex items-center justify-between gap-3 text-xs text-[var(--text-dim)]">
-                  <span className="capitalize">{device} profile</span>
-                  <select
-                    value={bluetoothProfiles[device]}
-                    onChange={(event) => onChangeBluetoothProfile(device, event.target.value)}
-                    disabled={
-                      !playbackFeatures.bluetoothAutoSwitch ||
-                      !isPlaybackFeatureSupported('bluetoothAutoSwitch', platform)
-                    }
-                    aria-label={`${device} Bluetooth profile`}
-                    className="skin-pill h-9 px-3 bg-white/[0.06] border border-white/10 text-xs text-[var(--text)]"
-                  >
-                    <option value="default">Default</option>
-                    <option value="earbuds">Earbuds</option>
-                    <option value="car">Car</option>
-                    <option value="laptop">Laptop</option>
-                  </select>
-                </label>
-              ))}
-            </div>
-          </>
-        )}
-
-        {matchesQuery('edit features menu quick access player three dot') && (
-          <button
-            type="button"
-            onClick={onOpenEditFeatures}
-            className="w-full py-5 flex items-center justify-between gap-3 text-left hover:bg-white/[0.03] px-2 -mx-2 rounded-xl cursor-pointer"
-          >
-            <div>
-              <p className="text-sm font-medium">Edit Features</p>
-              <p className="text-xs text-[var(--text-dim)]">
-                Choose which enabled playback features appear in the three-dot menu
-              </p>
-            </div>
-            <Pencil className="w-4 h-4 text-[var(--accent)]" />
-          </button>
         )}
 
         {matchesQuery('updates automatic update electron android') && platform !== 'web' && (
@@ -426,12 +310,6 @@ export function SettingsPage({
           </div>
         )}
       </div>
-      <EditFeaturesModal
-        isOpen={isEditFeaturesOpen}
-        pinnedFeatures={pinnedMenuActions}
-        onChange={onTogglePinnedFeature}
-        onClose={onCloseEditFeatures}
-      />
     </section>
   );
 }

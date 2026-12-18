@@ -3,11 +3,11 @@ import { App as CapacitorApp } from '@capacitor/app';
 import { MotionConfig } from 'framer-motion';
 import { ENABLE_YOUTUBE_SESSION_CONTROLS } from './config/featureFlags';
 import {
-  DEFAULT_PINNED_MENU_ACTIONS,
-  DEFAULT_PLAYBACK_FEATURES,
-  isPlaybackFeatureSupported,
-} from './config/playbackFeatures';
-import { DEFAULT_SKIN_ID, DEFAULT_THEME_ID } from './config/themes';
+  DEFAULT_CUSTOM_THEME_COLOR,
+  DEFAULT_SKIN_ID,
+  DEFAULT_THEME_ID,
+  THEME_PRESETS,
+} from './config/themes';
 import { fetchTrackLyrics, findActiveLyricIndex } from './services/lyrics';
 import { shouldHoldPendingSeek } from './services/playbackTimeline';
 import {
@@ -20,7 +20,6 @@ import {
   subscribeToAuthChanges,
 } from './services/firebase';
 import { CapacitorAudioPlayer } from './services/capacitorAudioPlayer';
-import { normalizeEqualizerBands } from './services/audioProcessing';
 import { getRuntimePlatform, updateDesktopTray } from './services/nativeBridge';
 import { NativeAudioPlayer } from './services/nativeAudioPlayer';
 import { RingBuffer } from './services/ringBuffer';
@@ -33,6 +32,7 @@ import { BrowserOAuthBridge } from './components/BrowserOAuthBridge';
 import { ClassicPlayer } from './components/ClassicPlayer';
 import { DesktopWindowBar } from './components/DesktopWindowBar';
 import { HeaderBar } from './components/HeaderBar';
+import { InfoPage } from './components/InfoPage';
 import { LyricsPage } from './components/LyricsPage';
 import { MiniPlayer } from './components/MiniPlayer';
 import { PillsBar } from './components/PillsBar';
@@ -49,25 +49,24 @@ const PILL_LABELS = { fresh: 'Fresh Rotation', gym: 'Gym', unheard: '60+ Days Un
 const PREFS_KEY = 'brio_prefs_v1';
 const SESSION_KEY = 'brio_has_session';
 const TRACKS_CACHE_KEY = 'brio_tracks_cache_v1';
-const VALID_PAGES = new Set(['library', 'player', 'lyrics', 'settings', 'sync']);
-const EQ_PROFILE_KEYS = ['default', 'earbuds', 'car', 'laptop'];
-const DEFAULT_EQ_PROFILE_BANDS = {
-  default: Array(10).fill(0),
-  earbuds: [2, 1, 0, 0, -1, 0, 1, 2, 2, 1],
-  car: [1, 1, 0, -1, -1, 0, 1, 1, 0, -1],
-  laptop: [2, 1, 0, -1, 0, 1, 1, 0, 0, 0],
-};
+const VALID_PAGES = new Set(['library', 'player', 'lyrics', 'settings', 'info', 'sync']);
+const VALID_THEME_IDS = new Set([...Object.keys(THEME_PRESETS), 'custom']);
 
-function createEqProfiles(savedProfiles, activeProfile, legacyBands) {
-  const profiles = savedProfiles && typeof savedProfiles === 'object' && !Array.isArray(savedProfiles)
-    ? savedProfiles
-    : {};
-  return Object.fromEntries(EQ_PROFILE_KEYS.map((profile) => [
-    profile,
-    normalizeEqualizerBands(
-      profiles[profile] ?? (profile === activeProfile ? legacyBands : DEFAULT_EQ_PROFILE_BANDS[profile])
-    ),
-  ]));
+function normalizeHexColor(color) {
+  return /^#[\da-f]{6}$/i.test(color) ? color : DEFAULT_CUSTOM_THEME_COLOR;
+}
+
+function hexToRgba(hex, alpha) {
+  const value = normalizeHexColor(hex).slice(1);
+  const red = Number.parseInt(value.slice(0, 2), 16);
+  const green = Number.parseInt(value.slice(2, 4), 16);
+  const blue = Number.parseInt(value.slice(4, 6), 16);
+  return `rgba(${red}, ${green}, ${blue}, ${alpha})`;
+}
+
+function getLyricsCacheKey(track) {
+  if (!track) return '';
+  return `${track.artist}\u0000${track.title}\u0000${track.durationSec || 0}`;
 }
 
 function loadCachedTracks() {
@@ -87,25 +86,11 @@ function getPageFromHash() {
 function loadPrefs() {
   try {
     const parsed = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}');
-    const eqProfile = EQ_PROFILE_KEYS.includes(parsed.eqProfile) ? parsed.eqProfile : 'default';
-    const eqProfiles = createEqProfiles(parsed.eqProfiles, eqProfile, parsed.eqBands);
-    const savedBluetoothProfiles = parsed.bluetoothProfiles || {};
     return {
       skinId: parsed.skinId || DEFAULT_SKIN_ID,
-      themeId: parsed.themeId || DEFAULT_THEME_ID,
+      themeId: VALID_THEME_IDS.has(parsed.themeId) ? parsed.themeId : DEFAULT_THEME_ID,
+      customThemeColor: normalizeHexColor(parsed.customThemeColor),
       playerView: parsed.playerView || 'turntable',
-      crossfadeEnabled: parsed.crossfadeEnabled ?? true,
-      playbackFeatures: { ...DEFAULT_PLAYBACK_FEATURES, ...parsed.playbackFeatures },
-      pinnedMenuActions: Array.isArray(parsed.pinnedMenuActions)
-        ? parsed.pinnedMenuActions
-        : DEFAULT_PINNED_MENU_ACTIONS,
-      eqProfile,
-      eqProfiles,
-      eqBands: eqProfiles[eqProfile],
-      bluetoothProfiles: {
-        earbuds: EQ_PROFILE_KEYS.includes(savedBluetoothProfiles.earbuds) ? savedBluetoothProfiles.earbuds : 'earbuds',
-        car: EQ_PROFILE_KEYS.includes(savedBluetoothProfiles.car) ? savedBluetoothProfiles.car : 'car',
-      },
       isSmartRotationActive: parsed.isSmartRotationActive ?? true,
       volume: typeof parsed.volume === 'number' ? parsed.volume : 80,
       sortBy: parsed.sortBy || 'default',
@@ -117,14 +102,8 @@ function loadPrefs() {
     return {
       skinId: DEFAULT_SKIN_ID,
       themeId: DEFAULT_THEME_ID,
+      customThemeColor: DEFAULT_CUSTOM_THEME_COLOR,
       playerView: 'turntable',
-      crossfadeEnabled: true,
-      playbackFeatures: DEFAULT_PLAYBACK_FEATURES,
-      pinnedMenuActions: DEFAULT_PINNED_MENU_ACTIONS,
-      eqProfile: 'default',
-      eqBands: Array(10).fill(0),
-      eqProfiles: createEqProfiles(null, 'default', []),
-      bluetoothProfiles: { earbuds: 'earbuds', car: 'car' },
       isSmartRotationActive: true,
       volume: 80,
       sortBy: 'default',
@@ -146,14 +125,8 @@ export default function App() {
   const [uxState, setUxState] = useState('ready');
   const skinId = DEFAULT_SKIN_ID;
   const [themeId, setThemeId] = useState(initialPrefs.themeId);
+  const [customThemeColor, setCustomThemeColor] = useState(initialPrefs.customThemeColor);
   const [playerView, setPlayerView] = useState(initialPrefs.playerView);
-  const [playbackFeatures, setPlaybackFeatures] = useState(initialPrefs.playbackFeatures);
-  const [pinnedMenuActions, setPinnedMenuActions] = useState(initialPrefs.pinnedMenuActions);
-  const [eqProfile, setEqProfile] = useState(initialPrefs.eqProfile);
-  const [eqProfiles, setEqProfiles] = useState(initialPrefs.eqProfiles);
-  const [eqBands, setEqBands] = useState(initialPrefs.eqBands);
-  const [bluetoothProfiles, setBluetoothProfiles] = useState(initialPrefs.bluetoothProfiles);
-  const [isEditFeaturesOpen, setIsEditFeaturesOpen] = useState(false);
   const [isVideoMode, setIsVideoMode] = useState(false);
   const [activePill, setActivePill] = useState('fresh');
   const [sortBy, setSortBy] = useState(initialPrefs.sortBy);
@@ -163,7 +136,6 @@ export default function App() {
   const [positionSec, setPositionSec] = useState(initialPrefs.positionSec);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isSmartRotationActive, setIsSmartRotationActive] = useState(initialPrefs.isSmartRotationActive);
-  const [crossfadeEnabled, setCrossfadeEnabled] = useState(initialPrefs.crossfadeEnabled);
   const [volume, setVolume] = useState(initialPrefs.volume);
   const [playNextQueue, setPlayNextQueue] = useState([]);
   const [posterTint, setPosterTint] = useState(null);
@@ -175,6 +147,7 @@ export default function App() {
   const [lyricsStatus, setLyricsStatus] = useState('empty');
   const [lyricsKind, setLyricsKind] = useState('empty');
   const [lyricsLines, setLyricsLines] = useState([]);
+  const [lyricsTrackKey, setLyricsTrackKey] = useState('');
   const [lyricsRetryCount, setLyricsRetryCount] = useState(0);
   const [updateStatus, setUpdateStatus] = useState({ status: 'idle' });
 
@@ -191,22 +164,17 @@ export default function App() {
   const shortcutsRef = useRef({});
   const isScrubbingRef = useRef(false);
   const wasPlayingBeforeScrubRef = useRef(false);
-  const pitchScrubWasActiveRef = useRef(false);
   const consecutiveErrorCountRef = useRef(0);
   const lyricsCacheRef = useRef(new Map());
   const pendingSeekRef = useRef(null);
   const isVideoModeRef = useRef(isVideoMode);
   const videoPlayerRef = useRef(null);
-  const playbackFeaturesRef = useRef(playbackFeatures);
-  const bluetoothProfilesRef = useRef(bluetoothProfiles);
-  const eqProfilesRef = useRef(eqProfiles);
+  const exitVideoModeRef = useRef(null);
   isVideoModeRef.current = isVideoMode;
-  playbackFeaturesRef.current = playbackFeatures;
-  bluetoothProfilesRef.current = bluetoothProfiles;
-  eqProfilesRef.current = eqProfiles;
 
   const navigateTo = useCallback((page) => {
     const nextPage = VALID_PAGES.has(page) ? page : 'library';
+    if (nextPage !== 'player') exitVideoModeRef.current?.();
     setActivePage(nextPage);
     if (window.location.hash !== `#${nextPage}`) {
       window.location.hash = `#${nextPage}`;
@@ -214,7 +182,11 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const onHashChange = () => setActivePage(getPageFromHash());
+    const onHashChange = () => {
+      const nextPage = getPageFromHash();
+      if (nextPage !== 'player') exitVideoModeRef.current?.();
+      setActivePage(nextPage);
+    };
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
@@ -290,22 +262,27 @@ export default function App() {
   }, [tracks]);
 
   useEffect(() => {
-    document.documentElement.setAttribute('data-theme', themeId);
-    document.documentElement.setAttribute('data-skin', skinId);
+    const root = document.documentElement;
+    root.setAttribute('data-theme', themeId);
+    root.setAttribute('data-skin', skinId);
+    if (themeId === 'custom') {
+      root.style.setProperty('--accent', customThemeColor);
+      root.style.setProperty('--accent-soft', hexToRgba(customThemeColor, 0.16));
+      root.style.setProperty('--accent-border', hexToRgba(customThemeColor, 0.42));
+      root.style.setProperty('--orb-1', hexToRgba(customThemeColor, 0.24));
+      root.style.setProperty('--orb-2', hexToRgba(customThemeColor, 0.18));
+    } else {
+      ['--accent', '--accent-soft', '--accent-border', '--orb-1', '--orb-2']
+        .forEach((property) => root.style.removeProperty(property));
+    }
     try {
       localStorage.setItem(
         PREFS_KEY,
         JSON.stringify({
           skinId,
           themeId,
+          customThemeColor,
           playerView,
-          crossfadeEnabled,
-          playbackFeatures,
-          pinnedMenuActions,
-          eqProfile,
-          eqProfiles,
-          eqBands,
-          bluetoothProfiles,
           isSmartRotationActive,
           volume,
           sortBy,
@@ -319,15 +296,9 @@ export default function App() {
     }
   }, [
     themeId,
+    customThemeColor,
     skinId,
     playerView,
-    crossfadeEnabled,
-    playbackFeatures,
-    pinnedMenuActions,
-    eqProfile,
-    eqProfiles,
-    eqBands,
-    bluetoothProfiles,
     isSmartRotationActive,
     volume,
     sortBy,
@@ -357,41 +328,17 @@ export default function App() {
     () => lyricsKind === 'synced' ? findActiveLyricIndex(lyricsLines, positionSec * 1000) : -1,
     [lyricsKind, lyricsLines, positionSec]
   );
-  const applyOutputDeviceProfile = useCallback((event) => {
-    if (!playbackFeaturesRef.current.bluetoothAutoSwitch) return;
-    const device = event?.profile;
-    if (!['default', 'earbuds', 'car'].includes(device)) return;
-    const profile = bluetoothProfilesRef.current[device] || device;
-    const bands = eqProfilesRef.current[profile] || Array(10).fill(0);
-    setEqProfile(profile);
-    setEqBands(bands);
-    setPlaybackFeatures((features) => ({ ...features, equalizerEnabled: true }));
-  }, []);
-
-  const handleChangeEqProfile = (profile) => {
-    if (!EQ_PROFILE_KEYS.includes(profile)) return;
-    setEqProfile(profile);
-    setEqBands(eqProfiles[profile] || Array(10).fill(0));
-  };
-
-  const handleChangeEqBand = (index, value) => {
-    if (!Number.isInteger(index) || index < 0 || index >= 10) return;
-    const nextBands = normalizeEqualizerBands(eqBands.map((band, bandIndex) => (
-      bandIndex === index ? value : band
-    )));
-    setEqBands(nextBands);
-    setEqProfiles((current) => ({ ...current, [eqProfile]: nextBands }));
-  };
-
   useEffect(() => {
-    if (activePage !== 'lyrics' || !activeTrack) {
+    if (!['player', 'lyrics'].includes(activePage) || !activeTrack) {
       setLyricsStatus('empty');
       setLyricsKind('empty');
       setLyricsLines([]);
+      setLyricsTrackKey('');
       return undefined;
     }
 
-    const cacheKey = `${activeTrack.artist}\u0000${activeTrack.title}\u0000${activeTrack.durationSec || 0}`;
+    const cacheKey = getLyricsCacheKey(activeTrack);
+    setLyricsTrackKey(cacheKey);
     const cached = lyricsCacheRef.current.get(cacheKey);
     if (cached) {
       setLyricsKind(cached.kind);
@@ -402,6 +349,8 @@ export default function App() {
 
     const controller = new AbortController();
     setLyricsStatus('loading');
+    setLyricsKind('empty');
+    setLyricsLines([]);
     fetchTrackLyrics(activeTrack, { signal: controller.signal })
       .then((result) => {
         if (controller.signal.aborted) return;
@@ -433,10 +382,6 @@ export default function App() {
     const platform = getRuntimePlatform();
     const playerOptions = {
       elementId: 'brio-yt-player',
-      crossfadeEnabled,
-      playbackFeatures,
-      eqBands,
-      onOutputDeviceChanged: applyOutputDeviceProfile,
       onEnded: () => {
         if (getRuntimePlatform() !== 'capacitor' && !isVideoModeRef.current) handleNextRef.current?.();
       },
@@ -516,27 +461,6 @@ export default function App() {
     return () => player.destroy();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  useEffect(() => {
-    ytPlayerRef.current?.setCrossfade?.(crossfadeEnabled);
-  }, [crossfadeEnabled]);
-
-  useEffect(() => {
-    ytPlayerRef.current?.setPlaybackSettings?.(playbackFeatures, eqBands);
-  }, [playbackFeatures, eqBands]);
-
-  useEffect(() => {
-    if (getRuntimePlatform() !== 'capacitor' || !playbackFeatures.bluetoothAutoSwitch) return undefined;
-    let isCancelled = false;
-    ytPlayerRef.current?.getOutputDeviceProfile?.()
-      .then((event) => {
-        if (!isCancelled) applyOutputDeviceProfile(event);
-      })
-      .catch((error) => console.error('Unable to read the current audio output profile:', error));
-    return () => {
-      isCancelled = true;
-    };
-  }, [playbackFeatures.bluetoothAutoSwitch, applyOutputDeviceProfile]);
 
   useEffect(() => {
     if (!ENABLE_YOUTUBE_SESSION_CONTROLS || !user || getRuntimePlatform() !== 'capacitor') return undefined;
@@ -709,40 +633,6 @@ export default function App() {
     ytPlayerRef.current.setUpcomingQueue(upcoming);
   }, [activeTrackId, playNextQueue, filteredTracks, isSmartRotationActive]);
 
-  useEffect(() => {
-    if (
-      getRuntimePlatform() !== 'electron' ||
-      !playbackFeatures.gaplessEnabled ||
-      isVideoMode ||
-      !activeTrackId
-    ) {
-      return;
-    }
-
-    const queuedTrack = playNextQueue.find((track) => track?.videoId);
-    let nextTrack = queuedTrack;
-    if (!nextTrack && isSmartRotationActive) {
-      nextTrack = rotationHeap.peek();
-      if (nextTrack?.videoId === activeTrackId) {
-        nextTrack = filteredTracks.find((track) => track.videoId !== activeTrackId);
-      }
-    } else if (!nextTrack) {
-      const candidates = filteredTracks.filter((track) => track.videoId !== activeTrackId);
-      nextTrack = candidates[Math.floor(Math.random() * candidates.length)];
-    }
-    if (nextTrack?.videoId) {
-      ytPlayerRef.current?.preloadTrack?.(nextTrack.videoId);
-    }
-  }, [
-    activeTrackId,
-    filteredTracks,
-    isSmartRotationActive,
-    isVideoMode,
-    playNextQueue,
-    playbackFeatures.gaplessEnabled,
-    rotationHeap,
-  ]);
-
   const handleVolumeChange = (nextVolume) => {
     setVolume(nextVolume);
     ytPlayerRef.current?.setVolume(nextVolume);
@@ -804,22 +694,6 @@ export default function App() {
     }
   };
 
-  const handleToggleFeature = (featureId) => {
-    if (!isPlaybackFeatureSupported(featureId, getRuntimePlatform())) return;
-    setPlaybackFeatures((prev) => ({ ...prev, [featureId]: !prev[featureId] }));
-  };
-
-  const handleTogglePinnedFeature = (featureId) => {
-    setPinnedMenuActions((prev) =>
-      prev.includes(featureId) ? prev.filter((id) => id !== featureId) : [...prev, featureId]
-    );
-  };
-
-  const handleOpenEditFeatures = () => {
-    setIsEditFeaturesOpen(true);
-    navigateTo('settings');
-  };
-
   const handleToggleVideoMode = () => {
     if (getRuntimePlatform() === 'capacitor' || !activeTrack) return;
 
@@ -849,6 +723,10 @@ export default function App() {
       setIsPlaying(false);
       ytPlayerRef.current?.cue(activeTrack.videoId, resumeAt);
     }
+  };
+
+  exitVideoModeRef.current = () => {
+    if (isVideoModeRef.current) handleToggleVideoMode();
   };
 
   const handleAddTrack = (track) => {
@@ -938,21 +816,12 @@ export default function App() {
   const handleScrubStart = () => {
     isScrubbingRef.current = true;
     wasPlayingBeforeScrubRef.current = isPlaying;
-    pitchScrubWasActiveRef.current = Boolean(
-      isPlaying &&
-      playbackFeaturesRef.current.pitchScrub &&
-      ytPlayerRef.current?.setScrubRate?.(1)
-    );
-    if (isPlaying && !pitchScrubWasActiveRef.current && activeTrack && !activeTrack.videoId.startsWith('ytm-')) {
+    if (isPlaying && activeTrack && !activeTrack.videoId.startsWith('ytm-')) {
       ytPlayerRef.current?.pause();
     }
   };
 
-  const handleScrubMove = (deltaSec, elapsedMs) => {
-    if (!pitchScrubWasActiveRef.current || !Number.isFinite(deltaSec) || !Number.isFinite(elapsedMs)) return;
-    const speed = Math.max(0.5, Math.min(2, 1 + (deltaSec / (elapsedMs / 1000)) * 0.15));
-    ytPlayerRef.current?.setScrubRate?.(speed);
-  };
+  const handleScrubMove = () => {};
 
   const handleScrubEnd = (finalSec) => {
     isScrubbingRef.current = false;
@@ -961,13 +830,11 @@ export default function App() {
     pendingSeekRef.current = { targetSec, startedAt: performance.now() };
     setPositionSec(targetSec);
     if (activeTrack && !activeTrack.videoId.startsWith('ytm-')) {
-      if (pitchScrubWasActiveRef.current) ytPlayerRef.current?.setScrubRate?.(1);
       ytPlayerRef.current?.seekTo(targetSec);
-      if (wasPlayingBeforeScrubRef.current && !pitchScrubWasActiveRef.current) {
+      if (wasPlayingBeforeScrubRef.current) {
         ytPlayerRef.current?.play();
       }
     }
-    pitchScrubWasActiveRef.current = false;
     wasPlayingBeforeScrubRef.current = false;
   };
 
@@ -1187,6 +1054,20 @@ export default function App() {
   };
 
   const PlayerComponent = playerView === 'turntable' ? TurntablePlayer : ClassicPlayer;
+  const hasLyricsForActiveTrack = lyricsTrackKey === getLyricsCacheKey(activeTrack)
+    && lyricsStatus === 'ready'
+    && lyricsLines.length > 0;
+  const lyricsDisabledHint = lyricsTrackKey !== getLyricsCacheKey(activeTrack) || lyricsStatus === 'loading'
+    ? 'Checking for lyrics…'
+    : lyricsStatus === 'error'
+      ? 'Could not check lyrics. Click to retry.'
+      : 'Lyrics not available for this song.';
+  const handleOpenLyrics = () => {
+    if (hasLyricsForActiveTrack) navigateTo('lyrics');
+  };
+  const handleRetryLyrics = lyricsStatus === 'error'
+    ? () => setLyricsRetryCount((count) => count + 1)
+    : undefined;
   const activeOrbStyle = ['player', 'lyrics'].includes(activePage) && posterTint ? { background: posterTint } : undefined;
   const isWeb = getRuntimePlatform() === 'web';
 
@@ -1306,6 +1187,7 @@ export default function App() {
                 onSignIn={handleSignIn}
                 onSignOut={handleSignOut}
                 onOpenSettings={() => navigateTo('settings')}
+                onOpenInfo={() => navigateTo('info')}
                 onOpenSync={() => navigateTo('sync')}
               />
             )}
@@ -1332,9 +1214,6 @@ export default function App() {
                 isPlaying={isPlaying}
                 isInLibrary={isActiveInLibrary}
                 isSpotlit={isSpotlit}
-                crossfadeEnabled={crossfadeEnabled}
-                featureSettings={playbackFeatures}
-                pinnedMenuActions={pinnedMenuActions}
                 isVideoMode={isVideoMode}
                 volume={volume}
                 onChangeVolume={handleVolumeChange}
@@ -1349,10 +1228,10 @@ export default function App() {
                 onNext={handleNext}
                 onToggleSpotlight={handleToggleSpotlight}
                 onToggleGym={handleToggleGym}
-                onToggleCrossfade={() => setCrossfadeEnabled((c) => !c)}
-                onToggleFeature={handleToggleFeature}
-                onOpenLyrics={() => navigateTo('lyrics')}
-                onOpenEditFeatures={handleOpenEditFeatures}
+                onOpenLyrics={handleOpenLyrics}
+                lyricsDisabled={!hasLyricsForActiveTrack}
+                lyricsDisabledHint={lyricsDisabledHint}
+                onRetryLyrics={handleRetryLyrics}
                 onToggleVideoMode={handleToggleVideoMode}
                 videoPlayerRef={videoPlayerRef}
                 onPositionChange={handleVideoPositionChange}
@@ -1372,31 +1251,16 @@ export default function App() {
                     onConnectYouTubeSession={handleConnectYouTubeSession}
                     onClearYouTubeSession={handleClearYouTubeSession}
                     themeId={themeId}
+                    customThemeColor={customThemeColor}
                     playerView={playerView}
-                    crossfadeEnabled={crossfadeEnabled}
-                    playbackFeatures={playbackFeatures}
-                    pinnedMenuActions={pinnedMenuActions}
-                    eqProfile={eqProfile}
-                    eqBands={eqBands}
-                    bluetoothProfiles={bluetoothProfiles}
-                    isEditFeaturesOpen={isEditFeaturesOpen}
                     updateStatus={updateStatus}
                     onBack={() => navigateTo('library')}
                     onChangeTheme={setThemeId}
+                    onChangeCustomThemeColor={setCustomThemeColor}
                     onChangePlayerView={setPlayerView}
-                    onToggleCrossfade={() => setCrossfadeEnabled((c) => !c)}
-                    onToggleFeature={handleToggleFeature}
-                    onTogglePinnedFeature={handleTogglePinnedFeature}
-                    onChangeEqProfile={handleChangeEqProfile}
-                    onChangeEqBand={handleChangeEqBand}
-                    onChangeBluetoothProfile={(device, profile) => {
-                      if (!['earbuds', 'car'].includes(device) || !EQ_PROFILE_KEYS.includes(profile)) return;
-                      setBluetoothProfiles((current) => ({ ...current, [device]: profile }));
-                    }}
-                    onOpenEditFeatures={() => setIsEditFeaturesOpen(true)}
-                    onCloseEditFeatures={() => setIsEditFeaturesOpen(false)}
                     onResetRotation={handleResetRotation}
                     onOpenSync={() => navigateTo('sync')}
+                    onOpenInfo={() => navigateTo('info')}
                     onCheckForUpdates={handleCheckForUpdates}
                     onInstallUpdate={handleInstallUpdate}
                   />
@@ -1411,6 +1275,13 @@ export default function App() {
                     onPlayTrack={playTrack}
                     onTogglePlay={handleTogglePlay}
                     onTracksUpdated={setTracks}
+                    onBack={() => navigateTo('library')}
+                  />
+                )}
+
+                {activePage === 'info' && (
+                  <InfoPage
+                    appVersion={import.meta.env.VITE_APP_VERSION}
                     onBack={() => navigateTo('library')}
                   />
                 )}

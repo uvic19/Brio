@@ -77,6 +77,14 @@
   --orb-2: rgba(56, 189, 248, 0.18);
 }
 
+[data-theme="coral"] {
+  --accent: #fda4af;
+  --accent-soft: rgba(253, 164, 175, 0.16);
+  --accent-border: rgba(253, 164, 175, 0.42);
+  --orb-1: rgba(251, 113, 133, 0.24);
+  --orb-2: rgba(244, 114, 182, 0.18);
+}
+
 [data-theme="lilac"] {
   --accent: #d8b4fe;
   --accent-soft: rgba(216, 180, 254, 0.16);
@@ -203,6 +211,17 @@ select option:checked {
 
 .no-scrollbar::-webkit-scrollbar {
   display: none;
+}
+
+.lyrics-scroll-viewport {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.lyrics-scroll-viewport::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
 }
 
 .brio-range {

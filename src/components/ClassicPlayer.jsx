@@ -1,9 +1,7 @@
-import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { ChevronDown, Disc3, Dumbbell, MicVocal, MoreVertical, Pause, Play, Plus, SkipBack, SkipForward, Sparkles, Video } from 'lucide-react';
+import { ChevronDown, Disc3, Dumbbell, MicVocal, Pause, Play, Plus, SkipBack, SkipForward, Sparkles, Video } from 'lucide-react';
 import { getRuntimePlatform } from '../services/nativeBridge';
 import { formatTime } from '../utils/formatTime';
-import { PlaybackOptionsMenu } from './PlaybackOptionsMenu';
 import { PlayerIconButton } from './PlayerIconButton';
 import { TrackArtwork } from './TrackArtwork';
 import { VolumeControl } from './VolumeControl';
@@ -17,9 +15,6 @@ export function ClassicPlayer({
   isPlaying,
   isInLibrary,
   isSpotlit,
-  crossfadeEnabled,
-  featureSettings,
-  pinnedMenuActions,
   isVideoMode,
   volume,
   onChangeVolume,
@@ -31,17 +26,16 @@ export function ClassicPlayer({
   onNext,
   onToggleSpotlight,
   onToggleGym,
-  onToggleCrossfade,
-  onToggleFeature,
   onOpenLyrics,
-  onOpenEditFeatures,
+  lyricsDisabled,
+  lyricsDisabledHint,
+  onRetryLyrics,
   onToggleVideoMode,
   videoPlayerRef,
   onPositionChange,
   onPlayingChange,
   onVideoEnded,
 }) {
-  const [isMenuOpen, setIsMenuOpen] = useState(false);
   const canToggleVideo = getRuntimePlatform() !== 'capacitor';
 
   return (
@@ -74,7 +68,6 @@ export function ClassicPlayer({
             <button
               type="button"
               onClick={() => {
-                setIsMenuOpen(false);
                 onToggleVideoMode();
               }}
               aria-label={isVideoMode ? 'Switch to audio mode' : 'Switch to video mode'}
@@ -83,28 +76,6 @@ export function ClassicPlayer({
             >
               {isVideoMode ? <Disc3 className="w-5 h-5" /> : <Video className="w-5 h-5" />}
             </button>
-          )}
-          {!isVideoMode && (
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setIsMenuOpen((prev) => !prev)}
-                aria-label="More playback options"
-                className="w-10 h-10 rounded-full bg-white/8 border border-white/14 text-[var(--text)] grid place-items-center cursor-pointer hover:bg-white/12"
-              >
-                <MoreVertical className="w-5 h-5" />
-              </button>
-              <PlaybackOptionsMenu
-                isOpen={isMenuOpen}
-                pinnedFeatures={pinnedMenuActions}
-                featureSettings={{ ...featureSettings, crossfadeEnabled }}
-                onToggleFeature={(featureId) => {
-                  if (featureId === 'crossfadeEnabled') onToggleCrossfade();
-                  else onToggleFeature(featureId);
-                }}
-                onOpenEditFeatures={onOpenEditFeatures}
-              />
-            </div>
           )}
         </div>
       </div>
@@ -139,10 +110,12 @@ export function ClassicPlayer({
       </div>
 
       <div className={`w-full ${isVideoMode ? 'max-w-4xl' : 'max-w-3xl'} mx-auto pb-2 shrink-0`}>
-        <div className="min-w-0 text-center mb-5">
-          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight truncate">{track.title}</h1>
-          <p className="text-sm text-[var(--text-dim)] truncate mt-0.5">{track.artist}</p>
-        </div>
+        {!isVideoMode && (
+          <div className="min-w-0 text-center mb-5">
+            <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight truncate">{track.title}</h1>
+            <p className="text-sm text-[var(--text-dim)] truncate mt-0.5">{track.artist}</p>
+          </div>
+        )}
 
         {!isVideoMode && (
           <>
@@ -189,7 +162,14 @@ export function ClassicPlayer({
               </div>
 
               <div className="col-span-2 flex items-center justify-center gap-2 sm:contents">
-                <PlayerIconButton label="Open Live Lyrics" title="Live Lyrics" onClick={onOpenLyrics}>
+                <PlayerIconButton
+                  label="Open Live Lyrics"
+                  title={lyricsDisabled ? lyricsDisabledHint : 'Live Lyrics'}
+                  onClick={onOpenLyrics}
+                  disabled={lyricsDisabled}
+                  disabledHint={lyricsDisabledHint}
+                  onDisabledClick={onRetryLyrics}
+                >
                   <MicVocal className="w-5 h-5" />
                 </PlayerIconButton>
                 <PlayerIconButton label="Previous track" onClick={onPrev}>

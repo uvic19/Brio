@@ -3,6 +3,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('brioDesktop', {
   syncPlaylist: (playlistId) => ipcRenderer.invoke('brio:sync-playlist', playlistId),
   searchTracks: (query) => ipcRenderer.invoke('brio:search-tracks', query),
+  searchVideoForTrack: (track) => ipcRenderer.invoke('brio:search-video-for-track', track),
   resolveStreamUrl: (videoId) => ipcRenderer.invoke('brio:resolve-stream', videoId),
   checkForUpdates: () => ipcRenderer.invoke('brio:check-updates'),
   installUpdate: () => ipcRenderer.invoke('brio:install-update'),

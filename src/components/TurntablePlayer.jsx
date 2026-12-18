@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { ChevronDown, Disc3, Dumbbell, MicVocal, MoreVertical, Pause, Play, Plus, SkipBack, SkipForward, Sparkles, Video } from 'lucide-react';
+import { ChevronDown, Disc3, Dumbbell, MicVocal, Pause, Play, Plus, SkipBack, SkipForward, Sparkles, Video } from 'lucide-react';
 import { getRuntimePlatform } from '../services/nativeBridge';
 import { formatTime } from '../utils/formatTime';
-import { PlaybackOptionsMenu } from './PlaybackOptionsMenu';
 import { PlayerIconButton } from './PlayerIconButton';
 import { TrackArtwork } from './TrackArtwork';
 import { VolumeControl } from './VolumeControl';
@@ -21,9 +20,6 @@ export function TurntablePlayer({
   isPlaying,
   isInLibrary,
   isSpotlit,
-  crossfadeEnabled,
-  featureSettings,
-  pinnedMenuActions,
   isVideoMode,
   volume,
   onChangeVolume,
@@ -38,10 +34,10 @@ export function TurntablePlayer({
   onNext,
   onToggleSpotlight,
   onToggleGym,
-  onToggleCrossfade,
-  onToggleFeature,
   onOpenLyrics,
-  onOpenEditFeatures,
+  lyricsDisabled,
+  lyricsDisabledHint,
+  onRetryLyrics,
   onToggleVideoMode,
   videoPlayerRef,
   onPositionChange,
@@ -59,7 +55,6 @@ export function TurntablePlayer({
   const callbacksRef = useRef({ onSeek, onScrubStart, onScrubMove, onScrubEnd, durationSec: track.durationSec });
   const [isScrubbing, setIsScrubbing] = useState(false);
   const [scrubPreviewSec, setScrubPreviewSec] = useState(positionSec);
-  const [isMenuOpen, setIsMenuOpen] = useState(false);
   const canToggleVideo = getRuntimePlatform() !== 'capacitor';
 
   callbacksRef.current = { onSeek, onScrubStart, onScrubMove, onScrubEnd, durationSec: track.durationSec };
@@ -208,7 +203,6 @@ export function TurntablePlayer({
             <button
               type="button"
               onClick={() => {
-                setIsMenuOpen(false);
                 onToggleVideoMode();
               }}
               aria-label={isVideoMode ? 'Switch to audio mode' : 'Switch to video mode'}
@@ -217,28 +211,6 @@ export function TurntablePlayer({
             >
               {isVideoMode ? <Disc3 className="w-5 h-5" /> : <Video className="w-5 h-5" />}
             </button>
-          )}
-          {!isVideoMode && (
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setIsMenuOpen((prev) => !prev)}
-                aria-label="More playback options"
-                className="w-10 h-10 rounded-full bg-white/8 border border-white/14 text-[var(--text)] grid place-items-center cursor-pointer hover:bg-white/12"
-              >
-                <MoreVertical className="w-5 h-5" />
-              </button>
-              <PlaybackOptionsMenu
-                isOpen={isMenuOpen}
-                pinnedFeatures={pinnedMenuActions}
-                featureSettings={{ ...featureSettings, crossfadeEnabled }}
-                onToggleFeature={(featureId) => {
-                  if (featureId === 'crossfadeEnabled') onToggleCrossfade();
-                  else onToggleFeature(featureId);
-                }}
-                onOpenEditFeatures={onOpenEditFeatures}
-              />
-            </div>
           )}
         </div>
       </div>
@@ -337,44 +309,55 @@ export function TurntablePlayer({
       </div>
 
       <div className={`w-full ${isVideoMode ? 'max-w-4xl' : 'max-w-3xl'} mx-auto pb-2 shrink-0`}>
-        <div className="min-w-0 text-center mb-5">
-          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight line-clamp-2">{track.title}</h1>
-          <p className="text-sm text-[var(--text-dim)] truncate mt-0.5">{track.artist}</p>
-          {!isVideoMode && (
+        {!isVideoMode && (
+          <div className="min-w-0 text-center mb-5">
+            <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight line-clamp-2">{track.title}</h1>
+            <p className="text-sm text-[var(--text-dim)] truncate mt-0.5">{track.artist}</p>
             <p className="font-mono-num text-xs text-[var(--text-faint)] mt-1">
               {formatTime(isScrubbing ? scrubPreviewSec : positionSec)} / {formatTime(track.durationSec)}
             </p>
-          )}
-        </div>
+          </div>
+        )}
 
         {!isVideoMode && (
-          <div className="grid grid-cols-2 items-center gap-y-4 sm:flex sm:justify-center sm:gap-2">
-            <div className="flex items-center justify-start gap-1 sm:contents">
+          <div className="flex flex-col items-center gap-y-3 sm:flex-row sm:justify-center sm:gap-2">
+            <div className="flex w-full items-center justify-center gap-1 sm:contents">
               {!isInLibrary && (
                 <PlayerIconButton label="Add track to library" onClick={() => onAddTrack?.(track)}>
                   <Plus className="w-4 h-4" />
                 </PlayerIconButton>
               )}
-              <PlayerIconButton
-                label="Toggle Gym"
-                title="Toggle Gym"
-                pressed={Boolean(track.isGym)}
-                onClick={() => onToggleGym?.(track.videoId)}
-              >
-                <Dumbbell className="w-4 h-4" />
-              </PlayerIconButton>
-              <PlayerIconButton
-                label="Spotlight 14 days"
-                title="Spotlight (14d)"
-                pressed={isSpotlit}
-                onClick={onToggleSpotlight}
-              >
-                <Sparkles className="w-4 h-4" />
-              </PlayerIconButton>
+              <div className="hidden sm:block">
+                <PlayerIconButton
+                  label="Toggle Gym"
+                  title="Toggle Gym"
+                  pressed={Boolean(track.isGym)}
+                  onClick={() => onToggleGym?.(track.videoId)}
+                >
+                  <Dumbbell className="w-4 h-4" />
+                </PlayerIconButton>
+              </div>
+              <div className="hidden sm:block">
+                <PlayerIconButton
+                  label="Spotlight 14 days"
+                  title="Spotlight (14d)"
+                  pressed={isSpotlit}
+                  onClick={onToggleSpotlight}
+                >
+                  <Sparkles className="w-4 h-4" />
+                </PlayerIconButton>
+              </div>
             </div>
 
-            <div className="col-span-2 flex items-center justify-center gap-2 sm:contents">
-              <PlayerIconButton label="Open Live Lyrics" title="Live Lyrics" onClick={onOpenLyrics}>
+            <div className="flex items-center justify-center gap-1 sm:contents">
+              <PlayerIconButton
+                label="Open Live Lyrics"
+                title={lyricsDisabled ? lyricsDisabledHint : 'Live Lyrics'}
+                onClick={onOpenLyrics}
+                disabled={lyricsDisabled}
+                disabledHint={lyricsDisabledHint}
+                onDisabledClick={onRetryLyrics}
+              >
                 <MicVocal className="w-5 h-5" />
               </PlayerIconButton>
               <PlayerIconButton label="Previous track" onClick={onPrev}>
@@ -394,10 +377,24 @@ export function TurntablePlayer({
               <PlayerIconButton label="Next track" onClick={onNext}>
                 <SkipForward className="w-6 h-6" />
               </PlayerIconButton>
+              <div className="sm:hidden">
+                <PlayerIconButton
+                  label="Spotlight 14 days"
+                  title="Spotlight (14d)"
+                  pressed={isSpotlit}
+                  onClick={onToggleSpotlight}
+                >
+                  <Sparkles className="w-4 h-4" />
+                </PlayerIconButton>
+              </div>
             </div>
 
-            <div className="col-start-2 row-start-1 flex justify-end sm:contents">
-              <VolumeControl volume={volume} onChangeVolume={onChangeVolume} />
+            <div className="flex w-full justify-center sm:contents">
+              <VolumeControl
+                volume={volume}
+                onChangeVolume={onChangeVolume}
+                className="w-full max-w-[220px] sm:w-auto sm:max-w-none"
+              />
             </div>
           </div>
         )}

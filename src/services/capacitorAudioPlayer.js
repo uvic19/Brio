@@ -17,7 +17,6 @@ export class CapacitorAudioPlayer {
     onPrev,
     onAutoAdvance,
     onAuthRequired,
-    onOutputDeviceChanged,
   }) {
     this.elementId = elementId;
     this.onEnded = onEnded;
@@ -27,7 +26,6 @@ export class CapacitorAudioPlayer {
     this.onPrev = onPrev;
     this.onAutoAdvance = onAutoAdvance;
     this.onAuthRequired = onAuthRequired;
-    this.onOutputDeviceChanged = onOutputDeviceChanged;
     this.volume = 80;
     this.currentState = 2;
     this.currentPositionSec = 0;
@@ -78,10 +76,7 @@ export class CapacitorAudioPlayer {
       const autoHandle = await BrioMedia.addListener('trackAutoAdvanced', (event) => {
         if (event?.videoId) this.onAutoAdvance?.(event.videoId);
       });
-      const outputHandle = await BrioMedia.addListener('outputDeviceChanged', (event) => {
-        if (!this.usingFallback) this.onOutputDeviceChanged?.(event);
-      });
-      this.listeners.push(stateHandle, errHandle, cmdHandle, autoHandle, outputHandle);
+      this.listeners.push(stateHandle, errHandle, cmdHandle, autoHandle);
     } catch (err) {
       console.error('Failed to attach BrioMedia listeners:', err);
     }
@@ -106,32 +101,6 @@ export class CapacitorAudioPlayer {
 
   async clearYouTubeSession() {
     return BrioMedia.clearYouTubeSession();
-  }
-
-  async preloadTrack(videoId) {
-    if (!videoId || videoId.startsWith('ytm-')) return;
-    await BrioMedia.preloadTrack({ videoId }).catch((err) =>
-      console.warn('Native stream preloading failed:', err?.message)
-    );
-  }
-
-  async getOutputDeviceProfile() {
-    return BrioMedia.getOutputDeviceProfile();
-  }
-
-  setPlaybackSettings(features, eqBands) {
-    BrioMedia.setPlaybackSettings({ features, eqBands }).catch((error) => {
-      console.error('Android playback settings update failed:', error);
-    });
-  }
-
-  setScrubRate(speed) {
-    if (this.usingFallback || !Number.isFinite(speed)) return false;
-    const rate = Math.max(0.5, Math.min(2, speed));
-    BrioMedia.setPlaybackRate({ speed: rate, pitch: rate }).catch((error) => {
-      console.error('Android pitch-scrub rate update failed:', error);
-    });
-    return true;
   }
 
   advanceNativeQueue() {
@@ -187,7 +156,6 @@ export class CapacitorAudioPlayer {
     try {
       this.usingFallback = false;
       this.fallbackPlayer?.pause();
-      await this.preloadTrack(videoId);
       await BrioMedia.playTrack({
         videoId,
         title: this.trackMeta?.title || 'Unknown Track',

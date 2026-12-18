@@ -70,6 +70,29 @@ export async function searchRemoteTracks(query) {
   return payload.tracks || [];
 }
 
+export async function searchRemoteVideoForTrack(track) {
+  const payload = {
+    videoId: track?.videoId || '',
+    artist: track?.artist || '',
+    title: track?.title || '',
+    durationSec: track?.durationSec || 0,
+  };
+  if (!payload.videoId || !payload.artist || !payload.title) return null;
+
+  if (typeof window !== 'undefined' && window.brioDesktop?.searchVideoForTrack) {
+    return window.brioDesktop.searchVideoForTrack(payload);
+  }
+
+  const response = await fetch(`${getApiBaseUrl()}/api/yt-video-search`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result?.error || 'Video search failed.');
+  return result.video || null;
+}
+
 export async function resolveTrackStream(videoId) {
   if (typeof window !== 'undefined' && window.brioDesktop?.resolveStreamUrl) {
     return window.brioDesktop.resolveStreamUrl(videoId);

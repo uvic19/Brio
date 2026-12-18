@@ -22,6 +22,8 @@ export default async function handler(req) {
       },
       signal: AbortSignal.timeout(8000),
     });
+    // GitHub returns 404 when this repository has no published release yet.
+    // That is a valid "no update" state, not a failed update check.
     if (releaseResponse.status === 404) return new Response(null, { status: 204 });
     if (!releaseResponse.ok) throw new Error(`GitHub release lookup failed (HTTP ${releaseResponse.status}).`);
 

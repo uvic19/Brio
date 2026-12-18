@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, ListPlus, LogIn, LogOut, Play, Plus, RefreshCw, Search, Settings, X } from 'lucide-react';
+import { Check, Info, ListPlus, LogIn, LogOut, Play, Plus, RefreshCw, Search, Settings, X } from 'lucide-react';
 import { searchRemoteTracks } from '../services/nativeBridge';
 import { formatTime } from '../utils/formatTime';
 import { TrackArtwork } from './TrackArtwork';
@@ -19,6 +19,7 @@ export function HeaderBar({
   onSignIn,
   onSignOut,
   onOpenSettings,
+  onOpenInfo,
   onOpenSync,
 }) {
   const [failedAvatarUrl, setFailedAvatarUrl] = useState(null);
@@ -265,6 +266,15 @@ export function HeaderBar({
           <RefreshCw className="w-4 h-4" />
         </button>
 
+        <button
+          type="button"
+          onClick={onOpenInfo}
+          aria-label="Open Brio guide"
+          title="Brio guide"
+          className="w-9 h-9 rounded-full bg-white/6 border border-white/14 text-[var(--text-dim)] hover:text-[var(--text)] grid place-items-center cursor-pointer"
+        >
+          <Info className="w-4 h-4" />
+        </button>
         <button
           type="button"
           onClick={onOpenSettings}

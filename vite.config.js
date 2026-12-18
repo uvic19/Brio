@@ -6,6 +6,7 @@ import tailwindcss from '@tailwindcss/vite';
 import {
   fetchArtistImage,
   fetchYouTubePlaylistTracks,
+  searchYouTubeVideoForTrack,
   searchYouTubeTracks,
 } from './src/services/ytPlaylistServer.js';
 
@@ -51,6 +52,28 @@ function brioDevMiddleware() {
             res.statusCode = 500;
             res.end(JSON.stringify({ error: err?.message || 'Search failed' }));
           }
+          return;
+        }
+
+        if (req.url?.startsWith('/api/yt-video-search')) {
+          let body = '';
+          req.on('data', (chunk) => {
+            body += chunk;
+            if (body.length > 65536) req.destroy();
+          });
+          req.on('end', async () => {
+            res.setHeader('Content-Type', 'application/json');
+            try {
+              const track = JSON.parse(body || '{}');
+              const video = await searchYouTubeVideoForTrack(track);
+              res.statusCode = 200;
+              res.end(JSON.stringify({ video }));
+            } catch (err) {
+              console.error('Dev yt-video-search error:', err);
+              res.statusCode = 502;
+              res.end(JSON.stringify({ error: 'Video search is temporarily unavailable.' }));
+            }
+          });
           return;
         }
 

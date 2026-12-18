@@ -2,6 +2,22 @@
 
 All notable changes to **Brio** are documented here.
 
+## [1.1.0] — 2026-12-18
+### Added
+- Added the cross-platform Brio Guide with active feature explanations, platform availability, update behavior, and release history.
+- Added an info button beside Settings in the main header and inside Settings on Android and desktop.
+
+### Fixed
+- Video Mode now searches through the platform bridge for a separate official music-video result instead of rendering the track's original YouTube Music audio/Topic upload as a fake video.
+- Android/web video search now uses the Netlify `yt-video-search` function; Electron uses a dedicated IPC handler.
+- Android live-update checks now distinguish an unpublished update, unreachable endpoint, timeout, and server error.
+- Video Mode now uses native YouTube controls while Brio preserves audio/video timestamp synchronization.
+- Video search rejects unknown channels and unsuitable lyric, cover, remix, visualizer, live, and fan uploads.
+- Lyrics font-size controls collapse to `Aa` until hovered or focused, and YouTube captions are not requested by Brio.
+
+### Release note
+- Android live updates cover compatible web-bundle changes. Native Android changes require a new APK. This release's APK artifact is debug-signed because no production keystore is configured yet.
+
 ## [1.0.2] — 2026-12-17 (Android Playback Race Fix)
 ### Fixed
 - Android track changes now carry an explicit video ID through native playback events, preventing stale native positions or old playback states from updating the newly selected track.
@@ -61,7 +77,7 @@ All notable changes to **Brio** are documented here.
 - **Smart Rotation** Max-Heap engine ($O(N)$ build, $O(\log N)$ pop/update) with decay, **Spotlight (14d)**, **Snooze (30d)**, and 24h cooldown.
 - **Pills** (*Fresh*, *Gym*, *60+ Days Unheard*), **Up Next** queue strip, **Ring Buffer** *Previous* (`C = 50`), and **Inverted Token Search**.
 - **Play Page** with **Turntable View** (outer SVG progress ring, 2-turn rotational CD scrub, poster tinting), **Classic View**, **Volume Control**, and **Fade-Out Sleep Timer**.
-- **Platform Note (Web vs. Native):** Web (`/app`) supports Smart Rotation, playlist import, global search, and YouTube IFrame playback; **Crossfade (3s)**, screen-off playback, and label embed-restricted tracks require **Electron** or **Android APK**.
+- **Platform Note (Web vs. Native):** Web (`/app`) supports Smart Rotation, playlist import, global search, and YouTube IFrame playback; screen-off playback, native media controls, and label embed-restricted tracks require **Electron** or **Android APK**.
 - **Firebase Google Sign-In** & Firestore per-user track sync (`users/{uid}/tracks`).
 - **Native Shells:** Electron (`youtubei.js` delta-sync + Windows System Tray) and Capacitor Android `Media3` foreground service.
 - **Public Website (`brio.kridleapps.dev`):** AEO/GEO/SEO-optimized Landing Page, Downloads, and Changelog.
