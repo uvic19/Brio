@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { App as CapacitorApp } from '@capacitor/app';
 import { MotionConfig } from 'framer-motion';
 import { ENABLE_YOUTUBE_SESSION_CONTROLS } from './config/featureFlags';
+import { DEFAULT_PINNED_MENU_ACTIONS, DEFAULT_PLAYBACK_FEATURES } from './config/playbackFeatures';
 import { DEFAULT_SKIN_ID, DEFAULT_THEME_ID } from './config/themes';
 import {
   fetchPlaybackState,
@@ -25,6 +26,7 @@ import { BrowserOAuthBridge } from './components/BrowserOAuthBridge';
 import { ClassicPlayer } from './components/ClassicPlayer';
 import { DesktopWindowBar } from './components/DesktopWindowBar';
 import { HeaderBar } from './components/HeaderBar';
+import { LyricsPage } from './components/LyricsPage';
 import { MiniPlayer } from './components/MiniPlayer';
 import { PillsBar } from './components/PillsBar';
 import { SettingsPage } from './components/SettingsPage';
@@ -40,7 +42,7 @@ const PILL_LABELS = { fresh: 'Fresh Rotation', gym: 'Gym', unheard: '60+ Days Un
 const PREFS_KEY = 'brio_prefs_v1';
 const SESSION_KEY = 'brio_has_session';
 const TRACKS_CACHE_KEY = 'brio_tracks_cache_v1';
-const VALID_PAGES = new Set(['library', 'player', 'settings', 'sync']);
+const VALID_PAGES = new Set(['library', 'player', 'lyrics', 'settings', 'sync']);
 
 function loadCachedTracks() {
   try {
@@ -64,6 +66,15 @@ function loadPrefs() {
       themeId: parsed.themeId || DEFAULT_THEME_ID,
       playerView: parsed.playerView || 'turntable',
       crossfadeEnabled: parsed.crossfadeEnabled ?? true,
+      playbackFeatures: { ...DEFAULT_PLAYBACK_FEATURES, ...parsed.playbackFeatures },
+      pinnedMenuActions: Array.isArray(parsed.pinnedMenuActions)
+        ? parsed.pinnedMenuActions
+        : DEFAULT_PINNED_MENU_ACTIONS,
+      eqProfile: parsed.eqProfile || 'default',
+      eqBands: Array.isArray(parsed.eqBands) && parsed.eqBands.length === 10
+        ? parsed.eqBands
+        : Array(10).fill(0),
+      bluetoothProfiles: { earbuds: 'earbuds', car: 'car', ...parsed.bluetoothProfiles },
       isSmartRotationActive: parsed.isSmartRotationActive ?? true,
       volume: typeof parsed.volume === 'number' ? parsed.volume : 80,
       sortBy: parsed.sortBy || 'default',
@@ -77,6 +88,11 @@ function loadPrefs() {
       themeId: DEFAULT_THEME_ID,
       playerView: 'turntable',
       crossfadeEnabled: true,
+      playbackFeatures: DEFAULT_PLAYBACK_FEATURES,
+      pinnedMenuActions: DEFAULT_PINNED_MENU_ACTIONS,
+      eqProfile: 'default',
+      eqBands: Array(10).fill(0),
+      bluetoothProfiles: { earbuds: 'earbuds', car: 'car' },
       isSmartRotationActive: true,
       volume: 80,
       sortBy: 'default',
@@ -99,6 +115,13 @@ export default function App() {
   const skinId = DEFAULT_SKIN_ID;
   const [themeId, setThemeId] = useState(initialPrefs.themeId);
   const [playerView, setPlayerView] = useState(initialPrefs.playerView);
+  const [playbackFeatures, setPlaybackFeatures] = useState(initialPrefs.playbackFeatures);
+  const [pinnedMenuActions, setPinnedMenuActions] = useState(initialPrefs.pinnedMenuActions);
+  const [eqProfile, setEqProfile] = useState(initialPrefs.eqProfile);
+  const [eqBands, setEqBands] = useState(initialPrefs.eqBands);
+  const [bluetoothProfiles, setBluetoothProfiles] = useState(initialPrefs.bluetoothProfiles);
+  const [isEditFeaturesOpen, setIsEditFeaturesOpen] = useState(false);
+  const [isVideoMode, setIsVideoMode] = useState(false);
   const [activePill, setActivePill] = useState('fresh');
   const [sortBy, setSortBy] = useState(initialPrefs.sortBy);
   const [searchQuery, setSearchQuery] = useState('');
@@ -227,6 +250,11 @@ export default function App() {
           themeId,
           playerView,
           crossfadeEnabled,
+          playbackFeatures,
+          pinnedMenuActions,
+          eqProfile,
+          eqBands,
+          bluetoothProfiles,
           isSmartRotationActive,
           volume,
           sortBy,
@@ -238,7 +266,22 @@ export default function App() {
     } catch {
       // Ignore storage quota errors in restricted WebViews
     }
-  }, [themeId, skinId, playerView, crossfadeEnabled, isSmartRotationActive, volume, sortBy, activeTrackId, positionSec]);
+  }, [
+    themeId,
+    skinId,
+    playerView,
+    crossfadeEnabled,
+    playbackFeatures,
+    pinnedMenuActions,
+    eqProfile,
+    eqBands,
+    bluetoothProfiles,
+    isSmartRotationActive,
+    volume,
+    sortBy,
+    activeTrackId,
+    positionSec,
+  ]);
 
   useEffect(() => {
     if (!user || !activeTrackId) return undefined;
@@ -485,6 +528,26 @@ export default function App() {
   const handleVolumeChange = (nextVolume) => {
     setVolume(nextVolume);
     ytPlayerRef.current?.setVolume(nextVolume);
+  };
+
+  const handleToggleFeature = (featureId) => {
+    setPlaybackFeatures((prev) => ({ ...prev, [featureId]: !prev[featureId] }));
+  };
+
+  const handleTogglePinnedFeature = (featureId) => {
+    setPinnedMenuActions((prev) =>
+      prev.includes(featureId) ? prev.filter((id) => id !== featureId) : [...prev, featureId]
+    );
+  };
+
+  const handleOpenEditFeatures = () => {
+    setIsEditFeaturesOpen(true);
+    navigateTo('settings');
+  };
+
+  const handleToggleVideoMode = () => {
+    if (getRuntimePlatform() === 'capacitor') return;
+    setIsVideoMode((prev) => !prev);
   };
 
   const handleAddTrack = (track) => {
@@ -790,7 +853,7 @@ export default function App() {
   };
 
   const PlayerComponent = playerView === 'turntable' ? TurntablePlayer : ClassicPlayer;
-  const activeOrbStyle = activePage === 'player' && posterTint ? { background: posterTint } : undefined;
+  const activeOrbStyle = ['player', 'lyrics'].includes(activePage) && posterTint ? { background: posterTint } : undefined;
   const isWeb = getRuntimePlatform() === 'web';
 
   useEffect(() => {
@@ -809,6 +872,10 @@ export default function App() {
     let hintTimer = 0;
 
     CapacitorApp.addListener('backButton', () => {
+      if (activePageRef.current === 'lyrics') {
+        navigateTo('player');
+        return;
+      }
       if (activePageRef.current !== 'library') {
         navigateTo('library');
         return;
@@ -889,7 +956,7 @@ export default function App() {
 
         <div className="relative z-10 w-full flex-1 min-h-0 flex flex-col">
           <div className="shrink-0">
-            {activePage !== 'player' && (
+            {activePage !== 'player' && activePage !== 'lyrics' && (
               <HeaderBar
                 user={user}
                 isCheckingAuth={isCheckingAuth}
@@ -910,7 +977,13 @@ export default function App() {
             )}
           </div>
 
-          {activePage === 'player' && activeTrack ? (
+          {activePage === 'lyrics' ? (
+            <LyricsPage
+              track={activeTrack}
+              onBack={() => navigateTo('player')}
+              onSeek={handleSeek}
+            />
+          ) : activePage === 'player' && activeTrack ? (
             <div className="flex-1 min-h-0">
               <PlayerComponent
                 key={activeTrack.videoId}
@@ -922,6 +995,9 @@ export default function App() {
                 isInLibrary={isActiveInLibrary}
                 isSpotlit={isSpotlit}
                 crossfadeEnabled={crossfadeEnabled}
+                featureSettings={playbackFeatures}
+                pinnedMenuActions={pinnedMenuActions}
+                isVideoMode={isVideoMode}
                 volume={volume}
                 onChangeVolume={handleVolumeChange}
                 onAddTrack={handleAddTrack}
@@ -935,6 +1011,10 @@ export default function App() {
                 onToggleSpotlight={handleToggleSpotlight}
                 onToggleGym={handleToggleGym}
                 onToggleCrossfade={() => setCrossfadeEnabled((c) => !c)}
+                onToggleFeature={handleToggleFeature}
+                onOpenLyrics={() => navigateTo('lyrics')}
+                onOpenEditFeatures={handleOpenEditFeatures}
+                onToggleVideoMode={handleToggleVideoMode}
               />
             </div>
           ) : (
@@ -948,10 +1028,27 @@ export default function App() {
                     themeId={themeId}
                     playerView={playerView}
                     crossfadeEnabled={crossfadeEnabled}
+                    playbackFeatures={playbackFeatures}
+                    pinnedMenuActions={pinnedMenuActions}
+                    eqProfile={eqProfile}
+                    eqBands={eqBands}
+                    bluetoothProfiles={bluetoothProfiles}
+                    isEditFeaturesOpen={isEditFeaturesOpen}
                     onBack={() => navigateTo('library')}
                     onChangeTheme={setThemeId}
                     onChangePlayerView={setPlayerView}
                     onToggleCrossfade={() => setCrossfadeEnabled((c) => !c)}
+                    onToggleFeature={handleToggleFeature}
+                    onTogglePinnedFeature={handleTogglePinnedFeature}
+                    onChangeEqProfile={setEqProfile}
+                    onChangeEqBand={(index, value) =>
+                      setEqBands((prev) => prev.map((band, bandIndex) => (bandIndex === index ? value : band)))
+                    }
+                    onChangeBluetoothProfile={(device, profile) =>
+                      setBluetoothProfiles((prev) => ({ ...prev, [device]: profile }))
+                    }
+                    onOpenEditFeatures={() => setIsEditFeaturesOpen(true)}
+                    onCloseEditFeatures={() => setIsEditFeaturesOpen(false)}
                     onResetRotation={handleResetRotation}
                     onOpenSync={() => navigateTo('sync')}
                   />
@@ -1073,7 +1170,7 @@ export default function App() {
           )}
         </div>
 
-        {activePage !== 'player' && (
+        {activePage !== 'player' && activePage !== 'lyrics' && (
           <MiniPlayer
             track={activeTrack}
             positionSec={positionSec}

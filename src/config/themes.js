@@ -40,5 +40,5 @@ export const SKIN_PRESETS = {
   },
 };
 
-export const DEFAULT_THEME_ID = 'coral';
+export const DEFAULT_THEME_ID = 'mint';
 export const DEFAULT_SKIN_ID = 'spotify';

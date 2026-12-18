@@ -25,11 +25,11 @@
   --radius-pill: 999px;
   --orb-opacity: 1;
 
-  --accent: #fda4af;
-  --accent-soft: rgba(253, 164, 175, 0.16);
-  --accent-border: rgba(253, 164, 175, 0.42);
-  --orb-1: rgba(251, 113, 133, 0.26);
-  --orb-2: rgba(251, 191, 36, 0.16);
+  --accent: #6ee7b7;
+  --accent-soft: rgba(110, 231, 183, 0.16);
+  --accent-border: rgba(110, 231, 183, 0.42);
+  --orb-1: rgba(52, 211, 153, 0.24);
+  --orb-2: rgba(56, 189, 248, 0.18);
 
   --ease-spring: cubic-bezier(0.32, 0.72, 0, 1);
 }

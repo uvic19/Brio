@@ -1,8 +1,11 @@
 import { useState } from 'react';
-import { ArrowLeft, Disc3, LayoutGrid, RefreshCw, RotateCcw, Search } from 'lucide-react';
+import { ArrowLeft, Disc3, LayoutGrid, Pencil, RefreshCw, RotateCcw, Search, Smartphone } from 'lucide-react';
 import { ENABLE_YOUTUBE_SESSION_CONTROLS } from '../config/featureFlags';
 import { THEME_PRESETS } from '../config/themes';
 import { getRuntimePlatform } from '../services/nativeBridge';
+import { EditFeaturesModal } from './EditFeaturesModal';
+import { EqualizerPanel } from './EqualizerPanel';
+import { FeatureToggleRow } from './FeatureToggleRow';
 
 export function SettingsPage({
   appVersion,
@@ -12,17 +15,31 @@ export function SettingsPage({
   themeId,
   playerView,
   crossfadeEnabled,
+  playbackFeatures,
+  pinnedMenuActions,
+  eqProfile,
+  eqBands,
+  bluetoothProfiles,
+  isEditFeaturesOpen,
   onBack,
   onChangeTheme,
   onChangePlayerView,
   onToggleCrossfade,
+  onToggleFeature,
+  onTogglePinnedFeature,
+  onChangeEqProfile,
+  onChangeEqBand,
+  onChangeBluetoothProfile,
+  onOpenEditFeatures,
+  onCloseEditFeatures,
   onResetRotation,
   onOpenSync,
 }) {
   const [query, setQuery] = useState('');
   const [isConfirmingReset, setIsConfirmingReset] = useState(false);
   const [didReset, setDidReset] = useState(false);
-  const isWeb = getRuntimePlatform() === 'web';
+  const platform = getRuntimePlatform();
+  const isWeb = platform === 'web';
   const normalizedQuery = query.trim().toLowerCase();
   const matchesQuery = (text) => !normalizedQuery || text.toLowerCase().includes(normalizedQuery);
 
@@ -47,7 +64,7 @@ export function SettingsPage({
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search settings (skin, theme, turntable, sync, crossfade)..."
+          placeholder="Search settings (theme, player, equalizer, silence skip, updates)..."
           className="skin-pill w-full h-11 pl-11 pr-4 bg-white/[0.05] border border-white/[0.10] text-sm text-[var(--text)] placeholder:text-[var(--text-faint)] focus:outline-none focus:border-[var(--accent-border)]"
         />
       </div>
@@ -114,29 +131,123 @@ export function SettingsPage({
           </div>
         )}
 
-        {matchesQuery('crossfade audio playback') && (
+        {matchesQuery('crossfade audio playback transition') && (
+          <FeatureToggleRow
+            title="Crossfade (3s)"
+            description="Smoothly blend between tracks."
+            enabled={crossfadeEnabled}
+            onToggle={onToggleCrossfade}
+            disabled={isWeb}
+            hint={isWeb ? 'Not available with the browser YouTube player.' : ''}
+          />
+        )}
+
+        {matchesQuery('auto volume leveling loudness') && (
+          <FeatureToggleRow
+            title="Auto-Volume Leveling"
+            description="Keep perceived loudness consistent between tracks."
+            enabled={Boolean(playbackFeatures.volumeLeveling)}
+            onToggle={() => onToggleFeature('volumeLeveling')}
+          />
+        )}
+
+        {matchesQuery('intro outro silence skip') && (
+          <FeatureToggleRow
+            title="Intro / Outro Silence Skip"
+            description="Skip quiet sections at the start and end of tracks."
+            enabled={Boolean(playbackFeatures.silenceSkip)}
+            onToggle={() => onToggleFeature('silenceSkip')}
+          />
+        )}
+
+        {matchesQuery('gapless playback transition') && (
+          <FeatureToggleRow
+            title="Gapless Playback"
+            description="Reduce the pause between consecutive tracks."
+            enabled={Boolean(playbackFeatures.gaplessEnabled)}
+            onToggle={() => onToggleFeature('gaplessEnabled')}
+          />
+        )}
+
+        {matchesQuery('equalizer eq 10 band profile sound') && (
+          <>
+            <FeatureToggleRow
+              title="10-Band Equalizer"
+              description="Enable custom frequency shaping and saved sound profiles."
+              enabled={Boolean(playbackFeatures.equalizerEnabled)}
+              onToggle={() => onToggleFeature('equalizerEnabled')}
+            />
+            <EqualizerPanel
+              enabled={Boolean(playbackFeatures.equalizerEnabled)}
+              bands={eqBands}
+              profile={eqProfile}
+              onChangeProfile={onChangeEqProfile}
+              onChangeBand={onChangeEqBand}
+            />
+          </>
+        )}
+
+        {matchesQuery('bluetooth auto switch earbuds car profile') && (
+          <>
+            <FeatureToggleRow
+              title="Bluetooth Auto-Switch"
+              description="Select a sound profile when your output device changes."
+              enabled={Boolean(playbackFeatures.bluetoothAutoSwitch)}
+              onToggle={() => onToggleFeature('bluetoothAutoSwitch')}
+              hint={platform === 'capacitor' ? 'Device switching is managed by Android.' : 'Device detection support depends on this platform.'}
+            />
+            <div className="py-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {['earbuds', 'car'].map((device) => (
+                <label key={device} className="flex items-center justify-between gap-3 text-xs text-[var(--text-dim)]">
+                  <span className="capitalize">{device} profile</span>
+                  <select
+                    value={bluetoothProfiles[device]}
+                    onChange={(event) => onChangeBluetoothProfile(device, event.target.value)}
+                    aria-label={`${device} Bluetooth profile`}
+                    className="skin-pill h-9 px-3 bg-white/[0.06] border border-white/10 text-xs text-[var(--text)]"
+                  >
+                    <option value="default">Default</option>
+                    <option value="earbuds">Earbuds</option>
+                    <option value="car">Car</option>
+                    <option value="laptop">Laptop</option>
+                  </select>
+                </label>
+              ))}
+            </div>
+          </>
+        )}
+
+        {matchesQuery('edit features menu quick access player three dot') && (
+          <button
+            type="button"
+            onClick={onOpenEditFeatures}
+            className="w-full py-5 flex items-center justify-between gap-3 text-left hover:bg-white/[0.03] px-2 -mx-2 rounded-xl cursor-pointer"
+          >
+            <div>
+              <p className="text-sm font-medium">Edit Features</p>
+              <p className="text-xs text-[var(--text-dim)]">
+                Choose which enabled playback features appear in the three-dot menu
+              </p>
+            </div>
+            <Pencil className="w-4 h-4 text-[var(--accent)]" />
+          </button>
+        )}
+
+        {matchesQuery('updates automatic update electron android') && platform !== 'web' && (
           <div className="py-5 flex items-center justify-between gap-4">
             <div>
-              <p className="text-sm font-medium">Crossfade (3s)</p>
+              <p className="text-sm font-medium">App Updates</p>
               <p className="text-xs text-[var(--text-dim)]">
-                {isWeb
-                  ? 'Desktop (Electron) & Android APK only — browsers cannot overlap YouTube IFrames'
-                  : 'Smooth fade between tracks'}
+                {platform === 'electron' ? 'Automatic Windows update status' : 'Android app update status'}
               </p>
             </div>
             <button
               type="button"
-              disabled={isWeb}
-              onClick={onToggleCrossfade}
-              className={`skin-pill px-4 py-1.5 text-xs font-mono-num border ${
-                isWeb
-                  ? 'border-white/10 bg-white/5 text-[var(--text-faint)] cursor-not-allowed'
-                  : crossfadeEnabled
-                    ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)] cursor-pointer'
-                    : 'border-white/12 bg-white/5 text-[var(--text-dim)] cursor-pointer'
-              }`}
+              disabled
+              className="skin-pill inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs border border-white/10 bg-white/5 text-[var(--text-faint)] cursor-not-allowed"
             >
-              {isWeb ? 'NATIVE' : crossfadeEnabled ? 'ON' : 'OFF'}
+              {platform === 'electron' ? <RefreshCw className="w-3.5 h-3.5" /> : <Smartphone className="w-3.5 h-3.5" />}
+              Check for updates
             </button>
           </div>
         )}
@@ -250,6 +361,12 @@ export function SettingsPage({
           </div>
         )}
       </div>
+      <EditFeaturesModal
+        isOpen={isEditFeaturesOpen}
+        pinnedFeatures={pinnedMenuActions}
+        onChange={onTogglePinnedFeature}
+        onClose={onCloseEditFeatures}
+      />
     </section>
   );
 }

@@ -1,10 +1,12 @@
 import { useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
-import { ChevronDown, Dumbbell, MoreVertical, Pause, Play, Plus, SkipBack, SkipForward, Sparkles, Volume2 } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { ChevronDown, Disc3, Dumbbell, MicVocal, MoreVertical, Pause, Play, Plus, SkipBack, SkipForward, Sparkles, Video } from 'lucide-react';
 import { getRuntimePlatform } from '../services/nativeBridge';
 import { formatTime } from '../utils/formatTime';
+import { PlaybackOptionsMenu } from './PlaybackOptionsMenu';
 import { TrackArtwork } from './TrackArtwork';
 import { VolumeControl } from './VolumeControl';
+import { VideoModeSurface } from './VideoModeSurface';
 
 export function ClassicPlayer({
   track,
@@ -15,6 +17,9 @@ export function ClassicPlayer({
   isInLibrary,
   isSpotlit,
   crossfadeEnabled,
+  featureSettings,
+  pinnedMenuActions,
+  isVideoMode,
   volume,
   onChangeVolume,
   onAddTrack,
@@ -26,9 +31,13 @@ export function ClassicPlayer({
   onToggleSpotlight,
   onToggleGym,
   onToggleCrossfade,
+  onToggleFeature,
+  onOpenLyrics,
+  onOpenEditFeatures,
+  onToggleVideoMode,
 }) {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const isWeb = getRuntimePlatform() === 'web';
+  const canToggleVideo = getRuntimePlatform() !== 'capacitor';
 
   return (
     <section className="h-[100dvh] overflow-hidden w-full px-5 sm:px-8 lg:px-12 py-5 flex flex-col justify-between relative">
@@ -51,74 +60,89 @@ export function ClassicPlayer({
           </p>
         </div>
 
-        <div className="relative">
-          <button
-            type="button"
-            onClick={() => setIsMenuOpen((prev) => !prev)}
-            aria-label="More playback options"
-            className="w-10 h-10 rounded-full bg-white/8 border border-white/14 text-[var(--text)] grid place-items-center cursor-pointer hover:bg-white/12"
-          >
-            <MoreVertical className="w-5 h-5" />
-          </button>
-
-          <AnimatePresence>
-            {isMenuOpen && (
-              <motion.div
-                initial={{ opacity: 0, scale: 0.94, y: -6 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.94, y: -6 }}
-                transition={{ duration: 0.16, ease: [0.32, 0.72, 0, 1] }}
-                className="menu-popover absolute right-0 top-12 w-56 rounded-2xl py-1 divide-y divide-white/[0.07] z-20 origin-top-right"
-              >
-                <button
-                  type="button"
-                  disabled={isWeb}
-                  onClick={onToggleCrossfade}
-                  title={isWeb ? 'Available in Electron & Android APK' : 'Toggle Crossfade'}
-                  className={`w-full flex items-center justify-between text-xs px-4 py-3 transition-colors ${
-                    isWeb ? 'opacity-55 cursor-not-allowed' : 'hover:bg-white/[0.06] cursor-pointer'
-                  }`}
-                >
-                  <span className="flex items-center gap-2.5 text-[var(--text)]">
-                    <Volume2 className="w-4 h-4 text-[var(--accent)]" />
-                    Crossfade (3s)
-                  </span>
-                  <span className="font-mono-num text-[11px] font-semibold text-[var(--accent)]">
-                    {isWeb ? 'APP ONLY' : crossfadeEnabled ? 'ON' : 'OFF'}
-                  </span>
-                </button>
-              </motion.div>
-            )}
-          </AnimatePresence>
+        <div className="flex items-center gap-2">
+          {canToggleVideo && (
+            <button
+              type="button"
+              onClick={onToggleVideoMode}
+              aria-label={isVideoMode ? 'Switch to audio mode' : 'Switch to video mode'}
+              title={isVideoMode ? 'Audio Mode' : 'Video Mode'}
+              className="w-10 h-10 rounded-full bg-white/8 border border-white/14 text-[var(--text)] grid place-items-center cursor-pointer hover:bg-white/12"
+            >
+              {isVideoMode ? <Disc3 className="w-5 h-5" /> : <Video className="w-5 h-5" />}
+            </button>
+          )}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setIsMenuOpen((prev) => !prev)}
+              aria-label="More playback options"
+              className="w-10 h-10 rounded-full bg-white/8 border border-white/14 text-[var(--text)] grid place-items-center cursor-pointer hover:bg-white/12"
+            >
+              <MoreVertical className="w-5 h-5" />
+            </button>
+            <PlaybackOptionsMenu
+              isOpen={isMenuOpen}
+              pinnedFeatures={pinnedMenuActions}
+              featureSettings={{ ...featureSettings, crossfadeEnabled }}
+              onToggleFeature={(featureId) => {
+                if (featureId === 'crossfadeEnabled') onToggleCrossfade();
+                else onToggleFeature(featureId);
+              }}
+              onOpenEditFeatures={onOpenEditFeatures}
+            />
+          </div>
         </div>
       </div>
 
       <div className="flex-1 min-h-0 flex items-center justify-center">
-        <TrackArtwork
-          videoId={track.videoId}
-          src={track.artworkUrl}
-          alt={track.title}
-          width={296}
-          height={296}
-          className="w-[256px] h-[256px] sm:w-[296px] sm:h-[296px] rounded-3xl object-cover border border-white/15 bg-white/5"
-        />
+        {isVideoMode && canToggleVideo ? (
+          <VideoModeSurface track={track} />
+        ) : (
+          <TrackArtwork
+            videoId={track.videoId}
+            src={track.artworkUrl}
+            alt={track.title}
+            width={296}
+            height={296}
+            className="w-[256px] h-[256px] sm:w-[296px] sm:h-[296px] rounded-3xl object-cover border border-white/15 bg-white/5"
+          />
+        )}
       </div>
 
       <div className="w-full max-w-xl mx-auto space-y-5 pb-2 shrink-0">
-        <div className="flex items-center justify-between gap-4">
-          <div className="min-w-0 flex-1">
+        <div className="min-w-0 text-center">
             <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight truncate">{track.title}</h1>
             <p className="text-sm text-[var(--text-dim)] truncate mt-0.5">{track.artist}</p>
+        </div>
+
+        <div className="space-y-1.5">
+          <input
+            type="range"
+            min={0}
+            max={track.durationSec}
+            step="any"
+            value={positionSec}
+            onChange={(e) => onSeek(Number(e.target.value))}
+            aria-label="Seek track"
+            className="w-full accent-[var(--accent)] cursor-pointer"
+          />
+          <div className="flex justify-between font-mono-num text-xs text-[var(--text-dim)]">
+            <span>{formatTime(positionSec)}</span>
+            <span>{formatTime(track.durationSec)}</span>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-[1fr_auto_1fr] items-center gap-y-4 sm:gap-4">
+          <div className="flex items-center justify-start gap-2 sm:col-start-1 sm:row-start-1">
             {!isInLibrary && (
               <button
                 type="button"
                 onClick={() => onAddTrack?.(track)}
-                className="skin-pill inline-flex items-center gap-1 px-3 py-2 text-xs font-semibold bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent-border)] cursor-pointer hover:opacity-90"
+                aria-label="Add track to library"
+                className="w-10 h-10 rounded-full border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)] grid place-items-center cursor-pointer"
               >
-                <Plus className="w-3.5 h-3.5" />
-                Add
+                <Plus className="w-4 h-4" />
               </button>
             )}
             <button
@@ -148,29 +172,17 @@ export function ClassicPlayer({
               <Sparkles className="w-4 h-4" />
             </button>
           </div>
-        </div>
 
-        <div className="space-y-1.5">
-          <input
-            type="range"
-            min={0}
-            max={track.durationSec}
-            step="any"
-            value={positionSec}
-            onChange={(e) => onSeek(Number(e.target.value))}
-            aria-label="Seek track"
-            className="w-full accent-[var(--accent)] cursor-pointer"
-          />
-          <div className="flex justify-between font-mono-num text-xs text-[var(--text-dim)]">
-            <span>{formatTime(positionSec)}</span>
-            <span>{formatTime(track.durationSec)}</span>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] items-center gap-4">
-          <div className="hidden sm:block" aria-hidden="true" />
-
-          <div className="flex items-center justify-center gap-6">
+          <div className="col-span-2 sm:col-span-1 sm:col-start-2 sm:row-start-1 relative flex items-center justify-center gap-5">
+            <button
+              type="button"
+              onClick={onOpenLyrics}
+              aria-label="Open Live Lyrics"
+              title="Live Lyrics"
+              className="absolute left-[calc(50%_-_148px)] sm:left-[-52px] top-1/2 -translate-y-1/2 w-10 h-10 rounded-full text-[var(--text-dim)] hover:text-[var(--accent)] hover:bg-white/10 grid place-items-center cursor-pointer"
+            >
+              <MicVocal className="w-5 h-5" />
+            </button>
             <button
               type="button"
               onClick={onPrev}
@@ -200,7 +212,7 @@ export function ClassicPlayer({
             </button>
           </div>
 
-          <div className="flex justify-center sm:justify-end">
+          <div className="flex justify-end sm:col-start-3 sm:row-start-1">
             <VolumeControl volume={volume} onChangeVolume={onChangeVolume} />
           </div>
         </div>
