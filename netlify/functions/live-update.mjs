@@ -2,16 +2,20 @@ const RELEASES_API_URL = 'https://api.github.com/repos/uvic19/Brio/releases/late
 const MANIFEST_ASSET_NAME = 'Brio-live-update.json';
 
 function response(body, status = 200) {
-  return new Response(body, {
+  return new Response(status === 204 ? null : body, {
     status,
     headers: {
       'Cache-Control': 'public, max-age=60, s-maxage=60',
       'Content-Type': 'application/json; charset=utf-8',
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'GET, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type',
     },
   });
 }
 
 export default async function handler(req) {
+  if (req.method === 'OPTIONS') return response(null, 204);
   if (req.method !== 'GET') return response(JSON.stringify({ error: 'Method not allowed.' }), 405);
 
   try {
@@ -24,12 +28,12 @@ export default async function handler(req) {
     });
     // GitHub returns 404 when this repository has no published release yet.
     // That is a valid "no update" state, not a failed update check.
-    if (releaseResponse.status === 404) return new Response(null, { status: 204 });
+    if (releaseResponse.status === 404) return response(null, 204);
     if (!releaseResponse.ok) throw new Error(`GitHub release lookup failed (HTTP ${releaseResponse.status}).`);
 
     const release = await releaseResponse.json();
     const asset = release.assets?.find((item) => item.name === MANIFEST_ASSET_NAME);
-    if (!asset?.browser_download_url) return new Response(null, { status: 204 });
+    if (!asset?.browser_download_url) return response(null, 204);
 
     const manifestResponse = await fetch(asset.browser_download_url, {
       headers: { 'User-Agent': 'Brio-Live-Update' },

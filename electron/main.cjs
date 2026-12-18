@@ -162,6 +162,14 @@ function sendUpdateStatus(status, detail = {}) {
   mainWindow.webContents.send('brio:update-status', { status, ...detail });
 }
 
+function getUpdaterErrorMessage(error) {
+  const message = error?.message || 'Update check failed.';
+  if (message.includes('releases.atom') || message.includes('HttpError: 404')) {
+    return 'Automatic updates are unavailable while the Brio GitHub repository is private. Download the latest release manually after the repository is public.';
+  }
+  return message;
+}
+
 function initializeAutoUpdater() {
   if (!app.isPackaged || process.platform !== 'win32') return;
 
@@ -179,7 +187,7 @@ function initializeAutoUpdater() {
   });
   autoUpdater.on('error', (error) => {
     console.error('Electron auto-update failed:', error);
-    sendUpdateStatus('error', { message: error.message || 'Update check failed.' });
+    sendUpdateStatus('error', { message: getUpdaterErrorMessage(error) });
   });
 
   setTimeout(() => {
@@ -198,7 +206,7 @@ ipcMain.handle('brio:check-updates', async (event) => {
     await autoUpdater.checkForUpdates();
     return { status: 'checking' };
   } catch (error) {
-    sendUpdateStatus('error', { message: error.message || 'Update check failed.' });
+    sendUpdateStatus('error', { message: getUpdaterErrorMessage(error) });
     throw error;
   }
 });
