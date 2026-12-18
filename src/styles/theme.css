@@ -95,6 +95,20 @@ body {
   overflow-x: clip;
 }
 
+select {
+  color-scheme: dark;
+}
+
+select option {
+  background-color: #101013;
+  color: var(--text);
+}
+
+select option:checked {
+  background-color: var(--accent);
+  color: #070709;
+}
+
 .font-display {
   font-family: "Syne", system-ui, sans-serif;
 }
