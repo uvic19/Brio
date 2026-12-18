@@ -51,3 +51,7 @@ git diff --check   passed
 ```
 
 The Vite build retains the existing large application-chunk warning. It is a performance follow-up, not a release-blocking build failure.
+
+## Next release memory
+
+The next version is the final pre-public-release polish pass. Rebuild `README.md` as professional open-source documentation, add truthful badges/screenshots, document installation, development, Firebase setup, architecture, testing, troubleshooting, contribution guidance, license/legal boundaries, and update behavior. Prepare polished screenshots and an accurate LinkedIn launch narrative. Update the in-app Guide and all release docs before tagging.
