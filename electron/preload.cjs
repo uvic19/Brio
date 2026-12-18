@@ -4,6 +4,8 @@ contextBridge.exposeInMainWorld('brioDesktop', {
   syncPlaylist: (playlistId) => ipcRenderer.invoke('brio:sync-playlist', playlistId),
   searchTracks: (query) => ipcRenderer.invoke('brio:search-tracks', query),
   resolveStreamUrl: (videoId) => ipcRenderer.invoke('brio:resolve-stream', videoId),
+  checkForUpdates: () => ipcRenderer.invoke('brio:check-updates'),
+  installUpdate: () => ipcRenderer.invoke('brio:install-update'),
   signInViaBrowser: () => ipcRenderer.invoke('brio:oauth-browser'),
   windowAction: (action) => ipcRenderer.send('brio:window-action', action),
   updateTrayTitle: (title) => ipcRenderer.send('brio:update-tray-title', title),
@@ -12,5 +14,10 @@ contextBridge.exposeInMainWorld('brioDesktop', {
     const handler = (_event, action) => callback?.(action);
     ipcRenderer.on('brio:tray-action', handler);
     return () => ipcRenderer.removeListener('brio:tray-action', handler);
+  },
+  onUpdateStatus: (callback) => {
+    const handler = (_event, status) => callback?.(status);
+    ipcRenderer.on('brio:update-status', handler);
+    return () => ipcRenderer.removeListener('brio:update-status', handler);
   },
 });

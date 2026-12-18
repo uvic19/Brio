@@ -2,6 +2,13 @@
   "appId": "dev.kridleapps.brio",
   "appName": "Brio",
   "webDir": "dist",
+  "plugins": {
+    "LiveUpdate": {
+      "autoBlockRolledBackBundles": true,
+      "autoDeleteBundles": true,
+      "readyTimeout": 10000
+    }
+  },
   "server": {
     "androidScheme": "https"
   }

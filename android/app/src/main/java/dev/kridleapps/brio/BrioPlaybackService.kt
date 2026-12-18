@@ -2,7 +2,9 @@ package dev.kridleapps.brio
 
 import android.app.PendingIntent
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.ForwardingPlayer
@@ -35,6 +37,10 @@ class BrioPlaybackService : MediaSessionService() {
 
         @Volatile
         var onRemoteAction: ((String) -> Unit)? = null
+        @Volatile
+        var activePlayer: ExoPlayer? = null
+        @Volatile
+        var audioSessionId: Int = 0
     }
 
     override fun onCreate() {
@@ -62,6 +68,9 @@ class BrioPlaybackService : MediaSessionService() {
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
+        audioSessionId = (getSystemService(Context.AUDIO_SERVICE) as AudioManager).generateAudioSessionId()
+        if (audioSessionId > 0) exoPlayer.setAudioSessionId(audioSessionId)
+        activePlayer = exoPlayer
 
         val forwardingPlayer = object : ForwardingPlayer(exoPlayer) {
             override fun getAvailableCommands(): Player.Commands {
@@ -150,6 +159,7 @@ class BrioPlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         onRemoteAction = null
+        activePlayer = null
         notificationControllerFuture?.let { MediaController.releaseFuture(it) }
         notificationController = null
         notificationControllerFuture = null

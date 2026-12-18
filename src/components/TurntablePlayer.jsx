@@ -30,6 +30,7 @@ export function TurntablePlayer({
   onAddTrack,
   onSeek,
   onScrubStart,
+  onScrubMove,
   onScrubEnd,
   onBack,
   onTogglePlay,
@@ -54,13 +55,14 @@ export function TurntablePlayer({
   const centerRef = useRef({ x: 0, y: 0 });
   const positionRef = useRef(positionSec);
   const scrubDegRef = useRef(0);
-  const callbacksRef = useRef({ onSeek, onScrubStart, onScrubEnd, durationSec: track.durationSec });
+  const lastScrubAtRef = useRef(0);
+  const callbacksRef = useRef({ onSeek, onScrubStart, onScrubMove, onScrubEnd, durationSec: track.durationSec });
   const [isScrubbing, setIsScrubbing] = useState(false);
   const [scrubPreviewSec, setScrubPreviewSec] = useState(positionSec);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const canToggleVideo = getRuntimePlatform() !== 'capacitor';
 
-  callbacksRef.current = { onSeek, onScrubStart, onScrubEnd, durationSec: track.durationSec };
+  callbacksRef.current = { onSeek, onScrubStart, onScrubMove, onScrubEnd, durationSec: track.durationSec };
   if (dragAngleRef.current === null) {
     positionRef.current = positionSec;
   }
@@ -92,6 +94,7 @@ export function TurntablePlayer({
       const rect = disc.getBoundingClientRect();
       centerRef.current = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
       dragAngleRef.current = getAngle(clientX, clientY);
+      lastScrubAtRef.current = performance.now();
       setScrubPreviewSec(positionRef.current);
       setIsScrubbing(true);
       callbacksRef.current.onScrubStart?.();
@@ -115,6 +118,9 @@ export function TurntablePlayer({
       const actualDeltaDeg = (actualDeltaSec / secondsPerRotation) * 360;
       scrubDegRef.current += actualDeltaDeg;
       positionRef.current = nextSec;
+      const now = performance.now();
+      callbacksRef.current.onScrubMove?.(actualDeltaSec, Math.max(16, now - lastScrubAtRef.current));
+      lastScrubAtRef.current = now;
       applyVisuals(nextSec, scrubDegRef.current);
     };
 

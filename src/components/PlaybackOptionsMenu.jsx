@@ -1,6 +1,10 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { AudioLines, Bluetooth, Check, ChevronRight, Volume2, VolumeX } from 'lucide-react';
-import { PLAYBACK_FEATURES } from '../config/playbackFeatures';
+import {
+  PLAYBACK_FEATURES,
+  isPlaybackFeatureSupported,
+  playbackFeatureSupportHint,
+} from '../config/playbackFeatures';
 import { getRuntimePlatform } from '../services/nativeBridge';
 
 const FEATURE_ICONS = {
@@ -10,6 +14,7 @@ const FEATURE_ICONS = {
   gaplessEnabled: ChevronRight,
   equalizerEnabled: AudioLines,
   bluetoothAutoSwitch: Bluetooth,
+  pitchScrub: AudioLines,
 };
 
 export function PlaybackOptionsMenu({
@@ -20,7 +25,7 @@ export function PlaybackOptionsMenu({
   onOpenEditFeatures,
 }) {
   const actions = PLAYBACK_FEATURES.filter((feature) => pinnedFeatures.includes(feature.id));
-  const isElectron = getRuntimePlatform() === 'electron';
+  const platform = getRuntimePlatform();
 
   return (
     <AnimatePresence>
@@ -36,7 +41,8 @@ export function PlaybackOptionsMenu({
             <div className="divide-y divide-white/[0.07]">
               {actions.map((feature) => {
                 const Icon = FEATURE_ICONS[feature.id] || Check;
-                const isUnavailable = !isElectron && feature.id === 'crossfadeEnabled';
+                const isUnavailable = !isPlaybackFeatureSupported(feature.id, platform);
+                const unavailableHint = playbackFeatureSupportHint(feature.id, platform);
                 return (
                   <button
                     key={feature.id}
@@ -45,7 +51,7 @@ export function PlaybackOptionsMenu({
                     aria-disabled={isUnavailable}
                     disabled={isUnavailable}
                     onClick={() => onToggleFeature(feature.id)}
-                    title={isUnavailable ? 'Available only with the Electron audio player' : undefined}
+                    title={unavailableHint || undefined}
                     className={`w-full flex items-center justify-between text-xs px-4 py-3 ${
                       isUnavailable ? 'opacity-55 cursor-not-allowed' : 'hover:bg-white/[0.06] cursor-pointer'
                     }`}
@@ -55,7 +61,7 @@ export function PlaybackOptionsMenu({
                       {feature.menuLabel}
                     </span>
                     <span className="font-mono-num text-[11px] font-semibold text-[var(--accent)]">
-                      {isUnavailable ? 'ELECTRON ONLY' : featureSettings[feature.id] ? 'ON' : 'OFF'}
+                      {isUnavailable ? 'UNAVAILABLE' : featureSettings[feature.id] ? 'ON' : 'OFF'}
                     </span>
                   </button>
                 );

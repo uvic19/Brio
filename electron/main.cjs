@@ -3,6 +3,7 @@ const http = require('node:http');
 const path = require('node:path');
 const { Readable } = require('node:stream');
 const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, shell } = require('electron');
+const { autoUpdater } = require('electron-updater');
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -23,6 +24,7 @@ let streamProxyServer = null;
 let streamProxyPort = 0;
 let innertubeClient = null;
 let playlistServerModule = null;
+let updateDownloaded = false;
 const streamCache = new Map();
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
 
@@ -154,6 +156,59 @@ function createTray() {
     mainWindow?.focus();
   });
 }
+
+function sendUpdateStatus(status, detail = {}) {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  mainWindow.webContents.send('brio:update-status', { status, ...detail });
+}
+
+function initializeAutoUpdater() {
+  if (!app.isPackaged || process.platform !== 'win32') return;
+
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.on('checking-for-update', () => sendUpdateStatus('checking'));
+  autoUpdater.on('update-available', (info) => sendUpdateStatus('available', { version: info.version }));
+  autoUpdater.on('update-not-available', (info) => sendUpdateStatus('not-available', { version: info.version }));
+  autoUpdater.on('download-progress', (progress) =>
+    sendUpdateStatus('downloading', { percent: Math.round(progress.percent) })
+  );
+  autoUpdater.on('update-downloaded', (info) => {
+    updateDownloaded = true;
+    sendUpdateStatus('downloaded', { version: info.version });
+  });
+  autoUpdater.on('error', (error) => {
+    console.error('Electron auto-update failed:', error);
+    sendUpdateStatus('error', { message: error.message || 'Update check failed.' });
+  });
+
+  setTimeout(() => {
+    autoUpdater.checkForUpdates().catch((error) => {
+      console.error('Electron auto-update check failed:', error);
+      sendUpdateStatus('error', { message: error.message || 'Update check failed.' });
+    });
+  }, 10_000);
+}
+
+ipcMain.handle('brio:check-updates', async (event) => {
+  if (event.sender !== mainWindow?.webContents) throw new Error('Untrusted update request.');
+  if (!app.isPackaged || process.platform !== 'win32') return { status: 'unsupported' };
+  sendUpdateStatus('checking');
+  try {
+    await autoUpdater.checkForUpdates();
+    return { status: 'checking' };
+  } catch (error) {
+    sendUpdateStatus('error', { message: error.message || 'Update check failed.' });
+    throw error;
+  }
+});
+
+ipcMain.handle('brio:install-update', (event) => {
+  if (event.sender !== mainWindow?.webContents) throw new Error('Untrusted update request.');
+  if (!updateDownloaded) throw new Error('No downloaded update is ready to install.');
+  autoUpdater.quitAndInstall(false, true);
+  return { status: 'installing' };
+});
 
 ipcMain.handle('brio:sync-playlist', async (_event, playlistId) => {
   const { fetchYouTubePlaylistTracks } = await getPlaylistServer();
@@ -291,9 +346,20 @@ function startStreamProxyServer() {
           res.end();
           return;
         }
+        const corsHeaders = {
+          'Access-Control-Allow-Origin': '*',
+          'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
+          'Access-Control-Allow-Headers': 'Range',
+          'Access-Control-Expose-Headers': 'Accept-Ranges, Content-Length, Content-Range',
+        };
+        if (req.method === 'OPTIONS') {
+          res.writeHead(204, corsHeaders);
+          res.end();
+          return;
+        }
         const videoId = reqUrl.searchParams.get('v');
         if (!videoId) {
-          res.writeHead(400);
+          res.writeHead(400, corsHeaders);
           res.end('Missing videoId');
           return;
         }
@@ -304,7 +370,7 @@ function startStreamProxyServer() {
         const upstream = await fetch(entry.url, { headers });
         if (!upstream.ok && upstream.status !== 206) {
           streamCache.delete(videoId);
-          res.writeHead(upstream.status);
+          res.writeHead(upstream.status, corsHeaders);
           res.end();
           return;
         }
@@ -318,17 +384,21 @@ function startStreamProxyServer() {
         const contentRange = upstream.headers.get('content-range');
         if (contentRange) outHeaders['Content-Range'] = contentRange;
 
-        res.writeHead(upstream.status, outHeaders);
+        res.writeHead(upstream.status, { ...outHeaders, ...corsHeaders });
         if (upstream.body) {
           const nodeStream = Readable.fromWeb(upstream.body);
-          req.on('close', () => nodeStream.destroy());
+          res.on('close', () => {
+            if (!res.writableEnded) nodeStream.destroy();
+          });
           nodeStream.pipe(res);
         } else {
           res.end();
         }
       } catch (err) {
         console.error('Stream proxy error:', err);
-        if (!res.headersSent) res.writeHead(502);
+        if (!res.headersSent) {
+          res.writeHead(502, { 'Access-Control-Allow-Origin': '*' });
+        }
         res.end();
       }
     });
@@ -374,6 +444,7 @@ app.whenReady().then(async () => {
   if (!hasSingleInstanceLock) return;
   await createWindow();
   createTray();
+  initializeAutoUpdater();
 });
 
 app.on('before-quit', () => {

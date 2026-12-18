@@ -1,4 +1,10 @@
 import { resolveTrackStream } from './nativeBridge';
+import {
+  EQUALIZER_FREQUENCIES_HZ,
+  calculateRms,
+  getSilenceSkipAction,
+  normalizeEqualizerBands,
+} from './audioProcessing';
 import { YouTubeWebPlayer } from './ytWebPlayer';
 
 const CROSSFADE_MS = 3000;
@@ -8,12 +14,22 @@ const CROSSFADE_MS = 3000;
  * and automatic YouTubeWebPlayer iframe fallback when raw streams are unavailable.
  */
 export class NativeAudioPlayer {
-  constructor({ elementId = 'brio-yt-player', onEnded, onError, onStateChange, crossfadeEnabled = true }) {
+  constructor({
+    elementId = 'brio-yt-player',
+    onEnded,
+    onError,
+    onStateChange,
+    crossfadeEnabled = true,
+    playbackFeatures = {},
+    eqBands = Array(10).fill(0),
+  }) {
     this.elementId = elementId;
     this.onEnded = onEnded;
     this.onError = onError;
     this.onStateChange = onStateChange;
     this.crossfadeEnabled = crossfadeEnabled;
+    this.playbackFeatures = { ...playbackFeatures };
+    this.eqBands = normalizeEqualizerBands(eqBands);
     this.volume = 80;
     this.activeDeckIdx = 0;
     this.fadeTimerId = 0;
@@ -23,6 +39,13 @@ export class NativeAudioPlayer {
     this.shouldBePlaying = false;
     this.usingFallback = false;
     this.fallbackPlayer = null;
+    this.audioContext = null;
+    this.audioGraphs = new Map();
+    this.silenceTimerId = 0;
+    this.silenceSince = 0;
+    this.lastIntroSkipAt = 0;
+    this.outroHandled = false;
+    this.preloadedTrack = null;
     this.decks = [this.createDeck(0), this.createDeck(1)];
   }
 
@@ -30,6 +53,7 @@ export class NativeAudioPlayer {
     const audio = new Audio();
     audio.preload = 'auto';
     audio.autoplay = false;
+    audio.crossOrigin = 'anonymous';
     audio.addEventListener('ended', () => {
       if (!this.usingFallback && this.activeDeckIdx === idx) this.onEnded?.();
     });
@@ -71,6 +95,8 @@ export class NativeAudioPlayer {
   activateFallback(videoId, startSeconds = 0) {
     if (!videoId || videoId.startsWith('ytm-')) return;
     this.cancelFade();
+    this.clearSilenceMonitor();
+    this.preloadedTrack = null;
     this.decks.forEach((d) => {
       d.pause();
       d.removeAttribute('src');
@@ -87,6 +113,166 @@ export class NativeAudioPlayer {
 
   setCrossfade(enabled) {
     this.crossfadeEnabled = Boolean(enabled);
+  }
+
+  setPlaybackSettings(features, eqBands = this.eqBands) {
+    const wasSilenceSkipEnabled = Boolean(this.playbackFeatures.silenceSkip);
+    this.playbackFeatures = { ...this.playbackFeatures, ...features };
+    this.eqBands = Array.isArray(eqBands) ? normalizeEqualizerBands(eqBands) : this.eqBands;
+    this.applyAudioSettings();
+    if (wasSilenceSkipEnabled !== Boolean(this.playbackFeatures.silenceSkip)) {
+      if (this.playbackFeatures.silenceSkip && !this.activeDeck.paused) {
+        this.startSilenceMonitor(this.activeDeck);
+      } else {
+        this.clearSilenceMonitor();
+      }
+    }
+    if (!this.playbackFeatures.gaplessEnabled && this.preloadedTrack) {
+      const preparedDeck = this.decks[this.preloadedTrack.deckIdx];
+      preparedDeck.pause();
+      preparedDeck.removeAttribute('src');
+      this.preloadedTrack = null;
+    }
+  }
+
+  ensureAudioGraph() {
+    const AudioContextConstructor = globalThis.AudioContext || globalThis.webkitAudioContext;
+    if (!AudioContextConstructor) return;
+
+    try {
+      if (!this.audioContext) this.audioContext = new AudioContextConstructor();
+    } catch (error) {
+      console.error('Unable to create the Electron audio processing context:', error);
+      return;
+    }
+
+    this.decks.forEach((audio) => {
+      if (this.audioGraphs.has(audio)) return;
+      let source = null;
+      try {
+        source = this.audioContext.createMediaElementSource(audio);
+        const filters = EQUALIZER_FREQUENCIES_HZ.map((frequency) => {
+          const filter = this.audioContext.createBiquadFilter();
+          filter.type = 'peaking';
+          filter.frequency.value = frequency;
+          filter.Q.value = 1;
+          return filter;
+        });
+        const compressor = this.audioContext.createDynamicsCompressor();
+        const analyser = this.audioContext.createAnalyser();
+        analyser.fftSize = 2048;
+        source.connect(filters[0]);
+        filters.slice(1).forEach((filter, index) => filters[index].connect(filter));
+        filters[filters.length - 1].connect(compressor);
+        compressor.connect(analyser);
+        analyser.connect(this.audioContext.destination);
+        this.audioGraphs.set(audio, {
+          filters,
+          compressor,
+          analyser,
+          samples: new Float32Array(analyser.fftSize),
+        });
+      } catch (error) {
+        console.error('Unable to connect an Electron audio deck to its processing graph:', error);
+        if (source) {
+          source.disconnect();
+          source.connect(this.audioContext.destination);
+        }
+      }
+    });
+
+    this.applyAudioSettings();
+    this.audioContext.resume().catch((error) => {
+      console.error('Unable to resume the Electron audio processing context:', error);
+    });
+  }
+
+  applyAudioSettings() {
+    if (!this.audioContext) return;
+    this.audioGraphs.forEach(({ filters, compressor }) => {
+      filters.forEach((filter, index) => {
+        const gain = this.playbackFeatures.equalizerEnabled ? Number(this.eqBands[index] || 0) : 0;
+        filter.gain.setTargetAtTime(gain, this.audioContext.currentTime, 0.02);
+      });
+      const levelingEnabled = Boolean(this.playbackFeatures.volumeLeveling);
+      compressor.threshold.setTargetAtTime(levelingEnabled ? -18 : 0, this.audioContext.currentTime, 0.02);
+      compressor.knee.setTargetAtTime(levelingEnabled ? 10 : 0, this.audioContext.currentTime, 0.02);
+      compressor.ratio.setTargetAtTime(levelingEnabled ? 3 : 1, this.audioContext.currentTime, 0.02);
+    });
+  }
+
+  async preloadTrack(videoId) {
+    if (
+      !this.playbackFeatures.gaplessEnabled ||
+      !videoId ||
+      videoId.startsWith('ytm-') ||
+      videoId === this.currentVideoId ||
+      this.usingFallback ||
+      this.preloadedTrack?.videoId === videoId
+    ) {
+      return;
+    }
+
+    this.ensureAudioGraph();
+    const deckIdx = this.activeDeckIdx === 0 ? 1 : 0;
+    const deck = this.decks[deckIdx];
+    const requestToken = this.loadToken;
+    try {
+      const url = await this.resolveUrl(videoId);
+      if (requestToken !== this.loadToken || this.usingFallback || videoId === this.currentVideoId) return;
+      deck.pause();
+      deck.src = url;
+      deck.load();
+      this.preloadedTrack = { videoId, url, deckIdx };
+    } catch (error) {
+      console.warn('Electron gapless preload failed:', error?.message);
+    }
+  }
+
+  clearSilenceMonitor() {
+    if (this.silenceTimerId) {
+      clearInterval(this.silenceTimerId);
+      this.silenceTimerId = 0;
+    }
+    this.silenceSince = 0;
+  }
+
+  startSilenceMonitor(audio) {
+    this.clearSilenceMonitor();
+    this.lastIntroSkipAt = 0;
+    this.outroHandled = false;
+    if (!this.playbackFeatures.silenceSkip) return;
+    const graph = this.audioGraphs.get(audio);
+    if (!graph) return;
+
+    this.silenceTimerId = window.setInterval(() => {
+      if (this.usingFallback || audio.paused || audio.ended) return;
+      graph.analyser.getFloatTimeDomainData(graph.samples);
+      const now = performance.now();
+      const rms = calculateRms(graph.samples);
+      if (rms >= 0.006) {
+        this.silenceSince = 0;
+        return;
+      }
+      if (!this.silenceSince) this.silenceSince = now;
+      const action = getSilenceSkipAction({
+        enabled: this.playbackFeatures.silenceSkip,
+        rms,
+        currentTimeSec: audio.currentTime,
+        durationSec: audio.duration,
+        silenceMs: now - this.silenceSince,
+      });
+      if (action?.type === 'seek' && now - this.lastIntroSkipAt >= 300) {
+        audio.currentTime = action.targetSec;
+        this.lastIntroSkipAt = now;
+        this.silenceSince = now;
+      } else if (action?.type === 'ended' && !this.outroHandled) {
+        this.outroHandled = true;
+        this.clearSilenceMonitor();
+        audio.pause();
+        this.onEnded?.();
+      }
+    }, 100);
   }
 
   cancelFade() {
@@ -113,15 +299,22 @@ export class NativeAudioPlayer {
     const token = ++this.loadToken;
     this.currentVideoId = videoId;
     this.shouldBePlaying = true;
+    this.clearSilenceMonitor();
+    this.ensureAudioGraph();
 
     let url;
-    try {
-      url = await this.resolveUrl(videoId);
-    } catch (err) {
-      if (token !== this.loadToken) return;
-      console.warn('Electron raw stream unavailable, falling back to YouTube player:', err?.message);
-      this.activateFallback(videoId, startSeconds);
-      return;
+    const prepared = this.preloadedTrack?.videoId === videoId ? this.preloadedTrack : null;
+    if (prepared) {
+      url = prepared.url;
+    } else {
+      try {
+        url = await this.resolveUrl(videoId);
+      } catch (err) {
+        if (token !== this.loadToken) return;
+        console.warn('Electron raw stream unavailable, falling back to YouTube player:', err?.message);
+        this.activateFallback(videoId, startSeconds);
+        return;
+      }
     }
     if (token !== this.loadToken) return;
 
@@ -132,16 +325,18 @@ export class NativeAudioPlayer {
 
     const outgoing = this.activeDeck;
     const shouldCrossfade = this.crossfadeEnabled && !outgoing.paused && outgoing.currentTime > 0;
-    const nextIdx = shouldCrossfade ? (this.activeDeckIdx === 0 ? 1 : 0) : this.activeDeckIdx;
+    const nextIdx = prepared?.deckIdx ?? (shouldCrossfade ? (this.activeDeckIdx === 0 ? 1 : 0) : this.activeDeckIdx);
     const incoming = this.decks[nextIdx];
 
     this.activeDeckIdx = nextIdx;
-    incoming.src = url;
-    incoming.currentTime = Math.max(0, startSeconds || 0);
+    if (!prepared) incoming.src = url;
+    if (startSeconds > 0) incoming.currentTime = Math.max(0, startSeconds);
     const targetVol = this.volume / 100;
     incoming.volume = shouldCrossfade ? 0 : targetVol;
+    this.preloadedTrack = null;
 
     try {
+      await this.audioContext?.resume?.();
       await incoming.play();
     } catch (err) {
       if (token !== this.loadToken || err?.name === 'AbortError') return;
@@ -154,6 +349,7 @@ export class NativeAudioPlayer {
       incoming.pause();
       return;
     }
+    this.startSilenceMonitor(incoming);
 
     if (shouldCrossfade && outgoing !== incoming) {
       this.fadingOutDeck = outgoing;
@@ -175,16 +371,21 @@ export class NativeAudioPlayer {
     const token = ++this.loadToken;
     this.currentVideoId = videoId;
     this.shouldBePlaying = false;
+    this.clearSilenceMonitor();
+    const prepared = this.preloadedTrack?.videoId === videoId ? this.preloadedTrack : null;
     try {
-      const url = await this.resolveUrl(videoId);
+      const url = prepared?.url || await this.resolveUrl(videoId);
       if (token !== this.loadToken) return;
       this.usingFallback = false;
-      const deck = this.activeDeck;
+      const deckIdx = prepared?.deckIdx ?? this.activeDeckIdx;
+      this.activeDeckIdx = deckIdx;
+      const deck = this.decks[deckIdx];
       deck.autoplay = false;
-      deck.src = url;
+      if (!prepared) deck.src = url;
       deck.currentTime = Math.max(0, startSeconds || 0);
       deck.volume = this.volume / 100;
       deck.pause();
+      this.preloadedTrack = null;
     } catch {
       if (token !== this.loadToken) return;
       this.usingFallback = true;
@@ -210,6 +411,7 @@ export class NativeAudioPlayer {
     this.loadToken += 1;
     this.cancelFade();
     this.decks.forEach((d) => d.pause());
+    this.clearSilenceMonitor();
     this.fallbackPlayer?.pause();
   }
 
@@ -227,6 +429,19 @@ export class NativeAudioPlayer {
     this.volume = clamped;
     this.activeDeck.volume = clamped / 100;
     this.fallbackPlayer?.setVolume(clamped);
+  }
+
+  setScrubRate(speed) {
+    if (this.usingFallback || !Number.isFinite(speed)) return false;
+    const rate = Math.max(0.5, Math.min(2, speed));
+    try {
+      this.activeDeck.preservesPitch = rate === 1;
+      this.activeDeck.playbackRate = rate;
+      return true;
+    } catch (error) {
+      console.error('Unable to apply Electron pitch-scrub rate:', error);
+      return false;
+    }
   }
 
   getCurrentTime() {
@@ -254,5 +469,9 @@ export class NativeAudioPlayer {
     });
     this.fallbackPlayer?.destroy();
     this.fallbackPlayer = null;
+    this.audioContext?.close().catch((error) => {
+      console.error('Unable to close the Electron audio processing context:', error);
+    });
+    this.audioContext = null;
   }
 }

@@ -8,7 +8,17 @@ const BrioMedia = registerPlugin('BrioMedia');
  * Automatically falls back to YouTubeWebPlayer if native Innertube resolution fails.
  */
 export class CapacitorAudioPlayer {
-  constructor({ elementId = 'brio-yt-player', onEnded, onError, onStateChange, onNext, onPrev, onAutoAdvance, onAuthRequired }) {
+  constructor({
+    elementId = 'brio-yt-player',
+    onEnded,
+    onError,
+    onStateChange,
+    onNext,
+    onPrev,
+    onAutoAdvance,
+    onAuthRequired,
+    onOutputDeviceChanged,
+  }) {
     this.elementId = elementId;
     this.onEnded = onEnded;
     this.onError = onError;
@@ -17,6 +27,7 @@ export class CapacitorAudioPlayer {
     this.onPrev = onPrev;
     this.onAutoAdvance = onAutoAdvance;
     this.onAuthRequired = onAuthRequired;
+    this.onOutputDeviceChanged = onOutputDeviceChanged;
     this.volume = 80;
     this.currentState = 2;
     this.currentPositionSec = 0;
@@ -67,7 +78,10 @@ export class CapacitorAudioPlayer {
       const autoHandle = await BrioMedia.addListener('trackAutoAdvanced', (event) => {
         if (event?.videoId) this.onAutoAdvance?.(event.videoId);
       });
-      this.listeners.push(stateHandle, errHandle, cmdHandle, autoHandle);
+      const outputHandle = await BrioMedia.addListener('outputDeviceChanged', (event) => {
+        if (!this.usingFallback) this.onOutputDeviceChanged?.(event);
+      });
+      this.listeners.push(stateHandle, errHandle, cmdHandle, autoHandle, outputHandle);
     } catch (err) {
       console.error('Failed to attach BrioMedia listeners:', err);
     }
@@ -99,6 +113,25 @@ export class CapacitorAudioPlayer {
     await BrioMedia.preloadTrack({ videoId }).catch((err) =>
       console.warn('Native stream preloading failed:', err?.message)
     );
+  }
+
+  async getOutputDeviceProfile() {
+    return BrioMedia.getOutputDeviceProfile();
+  }
+
+  setPlaybackSettings(features, eqBands) {
+    BrioMedia.setPlaybackSettings({ features, eqBands }).catch((error) => {
+      console.error('Android playback settings update failed:', error);
+    });
+  }
+
+  setScrubRate(speed) {
+    if (this.usingFallback || !Number.isFinite(speed)) return false;
+    const rate = Math.max(0.5, Math.min(2, speed));
+    BrioMedia.setPlaybackRate({ speed: rate, pitch: rate }).catch((error) => {
+      console.error('Android pitch-scrub rate update failed:', error);
+    });
+    return true;
   }
 
   advanceNativeQueue() {

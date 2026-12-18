@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ArrowLeft, Disc3, LayoutGrid, Pencil, RefreshCw, RotateCcw, Search, Smartphone } from 'lucide-react';
 import { ENABLE_YOUTUBE_SESSION_CONTROLS } from '../config/featureFlags';
+import { isPlaybackFeatureSupported, playbackFeatureSupportHint } from '../config/playbackFeatures';
 import { THEME_PRESETS } from '../config/themes';
 import { getRuntimePlatform } from '../services/nativeBridge';
 import { EditFeaturesModal } from './EditFeaturesModal';
@@ -34,12 +35,37 @@ export function SettingsPage({
   onCloseEditFeatures,
   onResetRotation,
   onOpenSync,
+  updateStatus,
+  onCheckForUpdates,
+  onInstallUpdate,
 }) {
   const [query, setQuery] = useState('');
   const [isConfirmingReset, setIsConfirmingReset] = useState(false);
   const [didReset, setDidReset] = useState(false);
   const platform = getRuntimePlatform();
   const isWeb = platform === 'web';
+  const updateState = updateStatus?.status || 'idle';
+  const updateBusy = ['checking', 'available', 'downloading', 'installing', 'unsupported'].includes(updateState);
+  const updateButtonLabel = updateState === 'downloaded'
+    ? 'Restart to update'
+    : updateState === 'checking'
+      ? 'Checking...'
+      : updateState === 'available' || updateState === 'downloading'
+        ? `Downloading${Number.isFinite(updateStatus?.percent) ? ` ${updateStatus.percent}%` : '...'}`
+        : updateState === 'installing'
+          ? 'Restarting...'
+          : 'Check for updates';
+  const updateDescription = updateState === 'not-available'
+    ? `You're up to date${updateStatus?.version ? ` (${updateStatus.version})` : ''}.`
+    : updateState === 'downloaded'
+      ? `Update ${updateStatus?.version || ''} is ready to apply.`
+    : updateState === 'error'
+      ? updateStatus.message || 'Update check failed. Try again.'
+      : updateState === 'unsupported'
+        ? 'Updates are available in installed Windows builds.'
+        : platform === 'electron'
+          ? 'Windows updates download automatically when available.'
+          : 'Checks for a compatible Android live update.';
   const normalizedQuery = query.trim().toLowerCase();
   const matchesQuery = (text) => !normalizedQuery || text.toLowerCase().includes(normalizedQuery);
 
@@ -148,6 +174,8 @@ export function SettingsPage({
             description="Keep perceived loudness consistent between tracks."
             enabled={Boolean(playbackFeatures.volumeLeveling)}
             onToggle={() => onToggleFeature('volumeLeveling')}
+            disabled={!isPlaybackFeatureSupported('volumeLeveling', platform)}
+            hint={playbackFeatureSupportHint('volumeLeveling', platform)}
           />
         )}
 
@@ -157,6 +185,8 @@ export function SettingsPage({
             description="Skip quiet sections at the start and end of tracks."
             enabled={Boolean(playbackFeatures.silenceSkip)}
             onToggle={() => onToggleFeature('silenceSkip')}
+            disabled={!isPlaybackFeatureSupported('silenceSkip', platform)}
+            hint={playbackFeatureSupportHint('silenceSkip', platform)}
           />
         )}
 
@@ -166,6 +196,19 @@ export function SettingsPage({
             description="Reduce the pause between consecutive tracks."
             enabled={Boolean(playbackFeatures.gaplessEnabled)}
             onToggle={() => onToggleFeature('gaplessEnabled')}
+            disabled={!isPlaybackFeatureSupported('gaplessEnabled', platform)}
+            hint={playbackFeatureSupportHint('gaplessEnabled', platform)}
+          />
+        )}
+
+        {matchesQuery('pitch scrub turntable playback speed') && (
+          <FeatureToggleRow
+            title="Pitch Scrub"
+            description="Hear playback speed and pitch change while dragging the turntable."
+            enabled={Boolean(playbackFeatures.pitchScrub)}
+            onToggle={() => onToggleFeature('pitchScrub')}
+            disabled={!isPlaybackFeatureSupported('pitchScrub', platform)}
+            hint={playbackFeatureSupportHint('pitchScrub', platform)}
           />
         )}
 
@@ -176,9 +219,14 @@ export function SettingsPage({
               description="Enable custom frequency shaping and saved sound profiles."
               enabled={Boolean(playbackFeatures.equalizerEnabled)}
               onToggle={() => onToggleFeature('equalizerEnabled')}
+              disabled={!isPlaybackFeatureSupported('equalizerEnabled', platform)}
+              hint={playbackFeatureSupportHint('equalizerEnabled', platform)}
             />
             <EqualizerPanel
-              enabled={Boolean(playbackFeatures.equalizerEnabled)}
+              enabled={
+                Boolean(playbackFeatures.equalizerEnabled) &&
+                isPlaybackFeatureSupported('equalizerEnabled', platform)
+              }
               bands={eqBands}
               profile={eqProfile}
               onChangeProfile={onChangeEqProfile}
@@ -194,7 +242,12 @@ export function SettingsPage({
               description="Select a sound profile when your output device changes."
               enabled={Boolean(playbackFeatures.bluetoothAutoSwitch)}
               onToggle={() => onToggleFeature('bluetoothAutoSwitch')}
-              hint={platform === 'capacitor' ? 'Device switching is managed by Android.' : 'Device detection support depends on this platform.'}
+              disabled={!isPlaybackFeatureSupported('bluetoothAutoSwitch', platform)}
+              hint={
+                platform === 'capacitor'
+                  ? 'Device switching is managed by Android.'
+                  : playbackFeatureSupportHint('bluetoothAutoSwitch', platform)
+              }
             />
             <div className="py-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
               {['earbuds', 'car'].map((device) => (
@@ -203,6 +256,10 @@ export function SettingsPage({
                   <select
                     value={bluetoothProfiles[device]}
                     onChange={(event) => onChangeBluetoothProfile(device, event.target.value)}
+                    disabled={
+                      !playbackFeatures.bluetoothAutoSwitch ||
+                      !isPlaybackFeatureSupported('bluetoothAutoSwitch', platform)
+                    }
                     aria-label={`${device} Bluetooth profile`}
                     className="skin-pill h-9 px-3 bg-white/[0.06] border border-white/10 text-xs text-[var(--text)]"
                   >
@@ -237,17 +294,25 @@ export function SettingsPage({
           <div className="py-5 flex items-center justify-between gap-4">
             <div>
               <p className="text-sm font-medium">App Updates</p>
-              <p className="text-xs text-[var(--text-dim)]">
-                {platform === 'electron' ? 'Automatic Windows update status' : 'Android app update status'}
+              <p
+                role={updateState === 'error' ? 'alert' : 'status'}
+                className="text-xs mt-1 text-[var(--text-dim)]"
+              >
+                {updateDescription}
               </p>
             </div>
             <button
               type="button"
-              disabled
-              className="skin-pill inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs border border-white/10 bg-white/5 text-[var(--text-faint)] cursor-not-allowed"
+              onClick={updateState === 'downloaded' ? onInstallUpdate : onCheckForUpdates}
+              disabled={platform === 'web' || updateBusy}
+              className={`skin-pill inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs border border-white/10 bg-white/5 ${
+                platform === 'web' || updateBusy
+                  ? 'text-[var(--text-faint)] cursor-not-allowed'
+                  : 'text-[var(--text)] hover:bg-white/10 cursor-pointer'
+              }`}
             >
               {platform === 'electron' ? <RefreshCw className="w-3.5 h-3.5" /> : <Smartphone className="w-3.5 h-3.5" />}
-              Check for updates
+              {platform === 'electron' ? updateButtonLabel : 'Check for updates'}
             </button>
           </div>
         )}

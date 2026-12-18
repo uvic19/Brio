@@ -19,6 +19,13 @@
   "build": {
     "appId": "dev.kridleapps.brio",
     "productName": "Brio",
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "uvic19",
+        "repo": "Brio"
+      }
+    ],
     "directories": {
       "output": "electron-dist"
     },
@@ -47,6 +54,8 @@
     "@capacitor/android": "^7.6.11",
     "@capacitor/app": "^7.1.2",
     "@capacitor/core": "^7.6.11",
+    "@capawesome/capacitor-live-update": "^7.5.2",
+    "electron-updater": "^6.8.11",
     "firebase": "^13.5.1",
     "framer-motion": "^15.0.3",
     "lucide-react": "^0.511.0",
@@ -68,5 +77,10 @@
     "globals": "^16.0.0",
     "tailwindcss": "^4.1.6",
     "vitest": "^4.1.12"
+  },
+  "overrides": {
+    "electron-updater": {
+      "semver": "^7.8.6"
+    }
   }
 }

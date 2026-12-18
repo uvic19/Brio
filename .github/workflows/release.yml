@@ -36,7 +36,10 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: windows-installer
-          path: electron-dist/Brio-Setup-*.exe
+          path: |
+            electron-dist/Brio-Setup-*.exe
+            electron-dist/Brio-Setup-*.exe.blockmap
+            electron-dist/latest.yml
 
   build-android:
     runs-on: ubuntu-latest
@@ -66,6 +69,14 @@ jobs:
           VITE_FIREBASE_MEASUREMENT_ID: ${{ secrets.VITE_FIREBASE_MEASUREMENT_ID }}
         run: npm run android:sync
 
+      - name: Create checksum-verified live-update bundle
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          cd dist
+          zip -qr ../Brio-live-update.zip .
+          cd ..
+          node scripts/create-live-update-manifest.mjs
+
       - name: Build Android APK
         working-directory: android
         run: |
@@ -79,6 +90,14 @@ jobs:
         with:
           name: android-apk
           path: Brio-*.apk
+
+      - uses: actions/upload-artifact@v4
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          name: android-live-update
+          path: |
+            Brio-live-update.zip
+            Brio-live-update.json
 
   publish-release:
     needs: [build-windows, build-android]

@@ -2,7 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { App as CapacitorApp } from '@capacitor/app';
 import { MotionConfig } from 'framer-motion';
 import { ENABLE_YOUTUBE_SESSION_CONTROLS } from './config/featureFlags';
-import { DEFAULT_PINNED_MENU_ACTIONS, DEFAULT_PLAYBACK_FEATURES } from './config/playbackFeatures';
+import {
+  DEFAULT_PINNED_MENU_ACTIONS,
+  DEFAULT_PLAYBACK_FEATURES,
+  isPlaybackFeatureSupported,
+} from './config/playbackFeatures';
 import { DEFAULT_SKIN_ID, DEFAULT_THEME_ID } from './config/themes';
 import { fetchTrackLyrics, findActiveLyricIndex } from './services/lyrics';
 import { shouldHoldPendingSeek } from './services/playbackTimeline';
@@ -16,6 +20,7 @@ import {
   subscribeToAuthChanges,
 } from './services/firebase';
 import { CapacitorAudioPlayer } from './services/capacitorAudioPlayer';
+import { normalizeEqualizerBands } from './services/audioProcessing';
 import { getRuntimePlatform, updateDesktopTray } from './services/nativeBridge';
 import { NativeAudioPlayer } from './services/nativeAudioPlayer';
 import { RingBuffer } from './services/ringBuffer';
@@ -45,6 +50,25 @@ const PREFS_KEY = 'brio_prefs_v1';
 const SESSION_KEY = 'brio_has_session';
 const TRACKS_CACHE_KEY = 'brio_tracks_cache_v1';
 const VALID_PAGES = new Set(['library', 'player', 'lyrics', 'settings', 'sync']);
+const EQ_PROFILE_KEYS = ['default', 'earbuds', 'car', 'laptop'];
+const DEFAULT_EQ_PROFILE_BANDS = {
+  default: Array(10).fill(0),
+  earbuds: [2, 1, 0, 0, -1, 0, 1, 2, 2, 1],
+  car: [1, 1, 0, -1, -1, 0, 1, 1, 0, -1],
+  laptop: [2, 1, 0, -1, 0, 1, 1, 0, 0, 0],
+};
+
+function createEqProfiles(savedProfiles, activeProfile, legacyBands) {
+  const profiles = savedProfiles && typeof savedProfiles === 'object' && !Array.isArray(savedProfiles)
+    ? savedProfiles
+    : {};
+  return Object.fromEntries(EQ_PROFILE_KEYS.map((profile) => [
+    profile,
+    normalizeEqualizerBands(
+      profiles[profile] ?? (profile === activeProfile ? legacyBands : DEFAULT_EQ_PROFILE_BANDS[profile])
+    ),
+  ]));
+}
 
 function loadCachedTracks() {
   try {
@@ -63,6 +87,9 @@ function getPageFromHash() {
 function loadPrefs() {
   try {
     const parsed = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}');
+    const eqProfile = EQ_PROFILE_KEYS.includes(parsed.eqProfile) ? parsed.eqProfile : 'default';
+    const eqProfiles = createEqProfiles(parsed.eqProfiles, eqProfile, parsed.eqBands);
+    const savedBluetoothProfiles = parsed.bluetoothProfiles || {};
     return {
       skinId: parsed.skinId || DEFAULT_SKIN_ID,
       themeId: parsed.themeId || DEFAULT_THEME_ID,
@@ -72,11 +99,13 @@ function loadPrefs() {
       pinnedMenuActions: Array.isArray(parsed.pinnedMenuActions)
         ? parsed.pinnedMenuActions
         : DEFAULT_PINNED_MENU_ACTIONS,
-      eqProfile: parsed.eqProfile || 'default',
-      eqBands: Array.isArray(parsed.eqBands) && parsed.eqBands.length === 10
-        ? parsed.eqBands
-        : Array(10).fill(0),
-      bluetoothProfiles: { earbuds: 'earbuds', car: 'car', ...parsed.bluetoothProfiles },
+      eqProfile,
+      eqProfiles,
+      eqBands: eqProfiles[eqProfile],
+      bluetoothProfiles: {
+        earbuds: EQ_PROFILE_KEYS.includes(savedBluetoothProfiles.earbuds) ? savedBluetoothProfiles.earbuds : 'earbuds',
+        car: EQ_PROFILE_KEYS.includes(savedBluetoothProfiles.car) ? savedBluetoothProfiles.car : 'car',
+      },
       isSmartRotationActive: parsed.isSmartRotationActive ?? true,
       volume: typeof parsed.volume === 'number' ? parsed.volume : 80,
       sortBy: parsed.sortBy || 'default',
@@ -94,6 +123,7 @@ function loadPrefs() {
       pinnedMenuActions: DEFAULT_PINNED_MENU_ACTIONS,
       eqProfile: 'default',
       eqBands: Array(10).fill(0),
+      eqProfiles: createEqProfiles(null, 'default', []),
       bluetoothProfiles: { earbuds: 'earbuds', car: 'car' },
       isSmartRotationActive: true,
       volume: 80,
@@ -120,6 +150,7 @@ export default function App() {
   const [playbackFeatures, setPlaybackFeatures] = useState(initialPrefs.playbackFeatures);
   const [pinnedMenuActions, setPinnedMenuActions] = useState(initialPrefs.pinnedMenuActions);
   const [eqProfile, setEqProfile] = useState(initialPrefs.eqProfile);
+  const [eqProfiles, setEqProfiles] = useState(initialPrefs.eqProfiles);
   const [eqBands, setEqBands] = useState(initialPrefs.eqBands);
   const [bluetoothProfiles, setBluetoothProfiles] = useState(initialPrefs.bluetoothProfiles);
   const [isEditFeaturesOpen, setIsEditFeaturesOpen] = useState(false);
@@ -145,6 +176,7 @@ export default function App() {
   const [lyricsKind, setLyricsKind] = useState('empty');
   const [lyricsLines, setLyricsLines] = useState([]);
   const [lyricsRetryCount, setLyricsRetryCount] = useState(0);
+  const [updateStatus, setUpdateStatus] = useState({ status: 'idle' });
 
   const historyRef = useRef(new RingBuffer(50));
   const activePageRef = useRef(activePage);
@@ -159,12 +191,19 @@ export default function App() {
   const shortcutsRef = useRef({});
   const isScrubbingRef = useRef(false);
   const wasPlayingBeforeScrubRef = useRef(false);
+  const pitchScrubWasActiveRef = useRef(false);
   const consecutiveErrorCountRef = useRef(0);
   const lyricsCacheRef = useRef(new Map());
   const pendingSeekRef = useRef(null);
   const isVideoModeRef = useRef(isVideoMode);
   const videoPlayerRef = useRef(null);
+  const playbackFeaturesRef = useRef(playbackFeatures);
+  const bluetoothProfilesRef = useRef(bluetoothProfiles);
+  const eqProfilesRef = useRef(eqProfiles);
   isVideoModeRef.current = isVideoMode;
+  playbackFeaturesRef.current = playbackFeatures;
+  bluetoothProfilesRef.current = bluetoothProfiles;
+  eqProfilesRef.current = eqProfiles;
 
   const navigateTo = useCallback((page) => {
     const nextPage = VALID_PAGES.has(page) ? page : 'library';
@@ -264,6 +303,7 @@ export default function App() {
           playbackFeatures,
           pinnedMenuActions,
           eqProfile,
+          eqProfiles,
           eqBands,
           bluetoothProfiles,
           isSmartRotationActive,
@@ -285,6 +325,7 @@ export default function App() {
     playbackFeatures,
     pinnedMenuActions,
     eqProfile,
+    eqProfiles,
     eqBands,
     bluetoothProfiles,
     isSmartRotationActive,
@@ -316,6 +357,31 @@ export default function App() {
     () => lyricsKind === 'synced' ? findActiveLyricIndex(lyricsLines, positionSec * 1000) : -1,
     [lyricsKind, lyricsLines, positionSec]
   );
+  const applyOutputDeviceProfile = useCallback((event) => {
+    if (!playbackFeaturesRef.current.bluetoothAutoSwitch) return;
+    const device = event?.profile;
+    if (!['default', 'earbuds', 'car'].includes(device)) return;
+    const profile = bluetoothProfilesRef.current[device] || device;
+    const bands = eqProfilesRef.current[profile] || Array(10).fill(0);
+    setEqProfile(profile);
+    setEqBands(bands);
+    setPlaybackFeatures((features) => ({ ...features, equalizerEnabled: true }));
+  }, []);
+
+  const handleChangeEqProfile = (profile) => {
+    if (!EQ_PROFILE_KEYS.includes(profile)) return;
+    setEqProfile(profile);
+    setEqBands(eqProfiles[profile] || Array(10).fill(0));
+  };
+
+  const handleChangeEqBand = (index, value) => {
+    if (!Number.isInteger(index) || index < 0 || index >= 10) return;
+    const nextBands = normalizeEqualizerBands(eqBands.map((band, bandIndex) => (
+      bandIndex === index ? value : band
+    )));
+    setEqBands(nextBands);
+    setEqProfiles((current) => ({ ...current, [eqProfile]: nextBands }));
+  };
 
   useEffect(() => {
     if (activePage !== 'lyrics' || !activeTrack) {
@@ -368,6 +434,9 @@ export default function App() {
     const playerOptions = {
       elementId: 'brio-yt-player',
       crossfadeEnabled,
+      playbackFeatures,
+      eqBands,
+      onOutputDeviceChanged: applyOutputDeviceProfile,
       onEnded: () => {
         if (getRuntimePlatform() !== 'capacitor' && !isVideoModeRef.current) handleNextRef.current?.();
       },
@@ -453,6 +522,23 @@ export default function App() {
   }, [crossfadeEnabled]);
 
   useEffect(() => {
+    ytPlayerRef.current?.setPlaybackSettings?.(playbackFeatures, eqBands);
+  }, [playbackFeatures, eqBands]);
+
+  useEffect(() => {
+    if (getRuntimePlatform() !== 'capacitor' || !playbackFeatures.bluetoothAutoSwitch) return undefined;
+    let isCancelled = false;
+    ytPlayerRef.current?.getOutputDeviceProfile?.()
+      .then((event) => {
+        if (!isCancelled) applyOutputDeviceProfile(event);
+      })
+      .catch((error) => console.error('Unable to read the current audio output profile:', error));
+    return () => {
+      isCancelled = true;
+    };
+  }, [playbackFeatures.bluetoothAutoSwitch, applyOutputDeviceProfile]);
+
+  useEffect(() => {
     if (!ENABLE_YOUTUBE_SESSION_CONTROLS || !user || getRuntimePlatform() !== 'capacitor') return undefined;
     let isCancelled = false;
     ytPlayerRef.current?.getYouTubeSessionStatus?.().then((status) => {
@@ -479,6 +565,46 @@ export default function App() {
       else if (action === 'next') shortcutsRef.current.next?.();
       else if (action === 'prev') shortcutsRef.current.prev?.();
     });
+  }, []);
+
+  useEffect(() => {
+    if (getRuntimePlatform() === 'capacitor') {
+      let isCancelled = false;
+      let progressListener = null;
+      const startLiveUpdates = async () => {
+        try {
+          const liveUpdates = await import('./services/liveUpdates');
+          if (isCancelled) return;
+          const listener = await liveUpdates.listenForLiveUpdateProgress((percent) => {
+            setUpdateStatus({ status: 'downloading', percent });
+          });
+          if (isCancelled) {
+            listener.remove();
+            return;
+          }
+          progressListener = listener;
+          const readyResult = await liveUpdates.initializeLiveUpdates();
+          if (isCancelled) return;
+          if (readyResult.rollback) {
+            setUpdateStatus({
+              status: 'error',
+              message: 'A previous live update failed to start and was safely rolled back.',
+            });
+          }
+        } catch (error) {
+          console.error('Unable to initialize Android live updates:', error);
+          setUpdateStatus({ status: 'error', message: 'Android live updates could not initialize.' });
+        }
+      };
+      startLiveUpdates();
+      return () => {
+        isCancelled = true;
+        progressListener?.remove?.();
+      };
+    }
+
+    if (!window.brioDesktop?.onUpdateStatus) return undefined;
+    return window.brioDesktop.onUpdateStatus(setUpdateStatus);
   }, []);
 
   useEffect(() => {
@@ -583,6 +709,40 @@ export default function App() {
     ytPlayerRef.current.setUpcomingQueue(upcoming);
   }, [activeTrackId, playNextQueue, filteredTracks, isSmartRotationActive]);
 
+  useEffect(() => {
+    if (
+      getRuntimePlatform() !== 'electron' ||
+      !playbackFeatures.gaplessEnabled ||
+      isVideoMode ||
+      !activeTrackId
+    ) {
+      return;
+    }
+
+    const queuedTrack = playNextQueue.find((track) => track?.videoId);
+    let nextTrack = queuedTrack;
+    if (!nextTrack && isSmartRotationActive) {
+      nextTrack = rotationHeap.peek();
+      if (nextTrack?.videoId === activeTrackId) {
+        nextTrack = filteredTracks.find((track) => track.videoId !== activeTrackId);
+      }
+    } else if (!nextTrack) {
+      const candidates = filteredTracks.filter((track) => track.videoId !== activeTrackId);
+      nextTrack = candidates[Math.floor(Math.random() * candidates.length)];
+    }
+    if (nextTrack?.videoId) {
+      ytPlayerRef.current?.preloadTrack?.(nextTrack.videoId);
+    }
+  }, [
+    activeTrackId,
+    filteredTracks,
+    isSmartRotationActive,
+    isVideoMode,
+    playNextQueue,
+    playbackFeatures.gaplessEnabled,
+    rotationHeap,
+  ]);
+
   const handleVolumeChange = (nextVolume) => {
     setVolume(nextVolume);
     ytPlayerRef.current?.setVolume(nextVolume);
@@ -598,7 +758,54 @@ export default function App() {
     setPositionSec(currentTime);
   };
 
+  const handleCheckForUpdates = async () => {
+    if (getRuntimePlatform() === 'capacitor') {
+      setUpdateStatus({ status: 'checking' });
+      try {
+        const { checkAndroidLiveUpdate } = await import('./services/liveUpdates');
+        setUpdateStatus(await checkAndroidLiveUpdate());
+      } catch (error) {
+        console.error('Unable to check for Android live updates:', error);
+        setUpdateStatus({ status: 'error', message: error.message || 'Live-update check failed.' });
+      }
+      return;
+    }
+    if (!window.brioDesktop?.checkForUpdates) {
+      setUpdateStatus({ status: 'unsupported' });
+      return;
+    }
+    setUpdateStatus({ status: 'checking' });
+    try {
+      const result = await window.brioDesktop.checkForUpdates();
+      if (result?.status === 'unsupported') setUpdateStatus({ status: 'unsupported' });
+    } catch (error) {
+      console.error('Unable to check for app updates:', error);
+      setUpdateStatus({ status: 'error', message: error.message || 'Update check failed.' });
+    }
+  };
+
+  const handleInstallUpdate = async () => {
+    if (getRuntimePlatform() === 'capacitor') {
+      try {
+        setUpdateStatus({ status: 'installing' });
+        const { applyAndroidLiveUpdate } = await import('./services/liveUpdates');
+        await applyAndroidLiveUpdate();
+      } catch (error) {
+        console.error('Unable to apply Android live update:', error);
+        setUpdateStatus({ status: 'error', message: error.message || 'Live update could not be applied.' });
+      }
+      return;
+    }
+    try {
+      await window.brioDesktop?.installUpdate?.();
+    } catch (error) {
+      console.error('Unable to install app update:', error);
+      setUpdateStatus({ status: 'error', message: error.message || 'Update installation failed.' });
+    }
+  };
+
   const handleToggleFeature = (featureId) => {
+    if (!isPlaybackFeatureSupported(featureId, getRuntimePlatform())) return;
     setPlaybackFeatures((prev) => ({ ...prev, [featureId]: !prev[featureId] }));
   };
 
@@ -731,9 +938,20 @@ export default function App() {
   const handleScrubStart = () => {
     isScrubbingRef.current = true;
     wasPlayingBeforeScrubRef.current = isPlaying;
-    if (isPlaying && activeTrack && !activeTrack.videoId.startsWith('ytm-')) {
+    pitchScrubWasActiveRef.current = Boolean(
+      isPlaying &&
+      playbackFeaturesRef.current.pitchScrub &&
+      ytPlayerRef.current?.setScrubRate?.(1)
+    );
+    if (isPlaying && !pitchScrubWasActiveRef.current && activeTrack && !activeTrack.videoId.startsWith('ytm-')) {
       ytPlayerRef.current?.pause();
     }
+  };
+
+  const handleScrubMove = (deltaSec, elapsedMs) => {
+    if (!pitchScrubWasActiveRef.current || !Number.isFinite(deltaSec) || !Number.isFinite(elapsedMs)) return;
+    const speed = Math.max(0.5, Math.min(2, 1 + (deltaSec / (elapsedMs / 1000)) * 0.15));
+    ytPlayerRef.current?.setScrubRate?.(speed);
   };
 
   const handleScrubEnd = (finalSec) => {
@@ -743,11 +961,13 @@ export default function App() {
     pendingSeekRef.current = { targetSec, startedAt: performance.now() };
     setPositionSec(targetSec);
     if (activeTrack && !activeTrack.videoId.startsWith('ytm-')) {
+      if (pitchScrubWasActiveRef.current) ytPlayerRef.current?.setScrubRate?.(1);
       ytPlayerRef.current?.seekTo(targetSec);
-      if (wasPlayingBeforeScrubRef.current) {
+      if (wasPlayingBeforeScrubRef.current && !pitchScrubWasActiveRef.current) {
         ytPlayerRef.current?.play();
       }
     }
+    pitchScrubWasActiveRef.current = false;
     wasPlayingBeforeScrubRef.current = false;
   };
 
@@ -1121,6 +1341,7 @@ export default function App() {
                 onAddTrack={handleAddTrack}
                 onSeek={handleSeek}
                 onScrubStart={handleScrubStart}
+                onScrubMove={handleScrubMove}
                 onScrubEnd={handleScrubEnd}
                 onBack={() => navigateTo('library')}
                 onTogglePlay={handleTogglePlay}
@@ -1159,23 +1380,25 @@ export default function App() {
                     eqBands={eqBands}
                     bluetoothProfiles={bluetoothProfiles}
                     isEditFeaturesOpen={isEditFeaturesOpen}
+                    updateStatus={updateStatus}
                     onBack={() => navigateTo('library')}
                     onChangeTheme={setThemeId}
                     onChangePlayerView={setPlayerView}
                     onToggleCrossfade={() => setCrossfadeEnabled((c) => !c)}
                     onToggleFeature={handleToggleFeature}
                     onTogglePinnedFeature={handleTogglePinnedFeature}
-                    onChangeEqProfile={setEqProfile}
-                    onChangeEqBand={(index, value) =>
-                      setEqBands((prev) => prev.map((band, bandIndex) => (bandIndex === index ? value : band)))
-                    }
-                    onChangeBluetoothProfile={(device, profile) =>
-                      setBluetoothProfiles((prev) => ({ ...prev, [device]: profile }))
-                    }
+                    onChangeEqProfile={handleChangeEqProfile}
+                    onChangeEqBand={handleChangeEqBand}
+                    onChangeBluetoothProfile={(device, profile) => {
+                      if (!['earbuds', 'car'].includes(device) || !EQ_PROFILE_KEYS.includes(profile)) return;
+                      setBluetoothProfiles((current) => ({ ...current, [device]: profile }));
+                    }}
                     onOpenEditFeatures={() => setIsEditFeaturesOpen(true)}
                     onCloseEditFeatures={() => setIsEditFeaturesOpen(false)}
                     onResetRotation={handleResetRotation}
                     onOpenSync={() => navigateTo('sync')}
+                    onCheckForUpdates={handleCheckForUpdates}
+                    onInstallUpdate={handleInstallUpdate}
                   />
                 )}
 
