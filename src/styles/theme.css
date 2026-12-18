@@ -208,9 +208,34 @@ select option:checked {
 .brio-range {
   -webkit-appearance: none;
   appearance: none;
+  background: transparent;
   height: 4px;
   border-radius: 999px;
   outline: none;
+}
+
+.brio-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--accent) 0%,
+    var(--accent) var(--range-progress, 0%),
+    rgba(255, 255, 255, 0.2) var(--range-progress, 0%),
+    rgba(255, 255, 255, 0.2) 100%
+  );
+}
+
+.brio-range::-moz-range-track {
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.brio-range::-moz-range-progress {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--accent);
 }
 
 .brio-range::-webkit-slider-thumb {
@@ -218,6 +243,7 @@ select option:checked {
   appearance: none;
   width: 14px;
   height: 14px;
+  margin-top: -5px;
   border-radius: 50%;
   background: var(--text);
   border: 2px solid var(--accent);

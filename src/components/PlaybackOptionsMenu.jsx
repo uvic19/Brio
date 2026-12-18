@@ -20,7 +20,7 @@ export function PlaybackOptionsMenu({
   onOpenEditFeatures,
 }) {
   const actions = PLAYBACK_FEATURES.filter((feature) => pinnedFeatures.includes(feature.id));
-  const isWeb = getRuntimePlatform() === 'web';
+  const isElectron = getRuntimePlatform() === 'electron';
 
   return (
     <AnimatePresence>
@@ -36,7 +36,7 @@ export function PlaybackOptionsMenu({
             <div className="divide-y divide-white/[0.07]">
               {actions.map((feature) => {
                 const Icon = FEATURE_ICONS[feature.id] || Check;
-                const isUnavailable = isWeb && feature.id === 'crossfadeEnabled';
+                const isUnavailable = !isElectron && feature.id === 'crossfadeEnabled';
                 return (
                   <button
                     key={feature.id}
@@ -45,7 +45,7 @@ export function PlaybackOptionsMenu({
                     aria-disabled={isUnavailable}
                     disabled={isUnavailable}
                     onClick={() => onToggleFeature(feature.id)}
-                    title={isUnavailable ? 'Not available with the browser YouTube player' : undefined}
+                    title={isUnavailable ? 'Available only with the Electron audio player' : undefined}
                     className={`w-full flex items-center justify-between text-xs px-4 py-3 ${
                       isUnavailable ? 'opacity-55 cursor-not-allowed' : 'hover:bg-white/[0.06] cursor-pointer'
                     }`}
@@ -55,7 +55,7 @@ export function PlaybackOptionsMenu({
                       {feature.menuLabel}
                     </span>
                     <span className="font-mono-num text-[11px] font-semibold text-[var(--accent)]">
-                      {isUnavailable ? 'APP ONLY' : featureSettings[feature.id] ? 'ON' : 'OFF'}
+                      {isUnavailable ? 'ELECTRON ONLY' : featureSettings[feature.id] ? 'ON' : 'OFF'}
                     </span>
                   </button>
                 );

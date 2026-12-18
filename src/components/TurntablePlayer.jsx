@@ -42,6 +42,10 @@ export function TurntablePlayer({
   onOpenLyrics,
   onOpenEditFeatures,
   onToggleVideoMode,
+  videoPlayerRef,
+  onPositionChange,
+  onPlayingChange,
+  onVideoEnded,
 }) {
   const discRef = useRef(null);
   const scrubRotateRef = useRef(null);
@@ -245,6 +249,10 @@ export function TurntablePlayer({
             onPrev={onPrev}
             onNext={onNext}
             onChangeVolume={onChangeVolume}
+            videoPlayerRef={videoPlayerRef}
+            onPositionChange={onPositionChange}
+            onPlayingChange={onPlayingChange}
+            onEnded={onVideoEnded}
           />
         ) : (
           <>

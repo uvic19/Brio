@@ -14,7 +14,7 @@ export function VolumeControl({ volume, onChangeVolume, className = '' }) {
   };
 
   return (
-    <div className={`flex items-center gap-2.5 ${className}`}>
+    <div className={`flex flex-row-reverse items-center gap-2.5 ${className}`}>
       <button
         type="button"
         onClick={handleToggleMute}
@@ -30,9 +30,7 @@ export function VolumeControl({ volume, onChangeVolume, className = '' }) {
         value={volume}
         onChange={(e) => onChangeVolume(Number(e.target.value))}
         aria-label="Volume"
-        style={{
-          background: `linear-gradient(to right, var(--accent) 0%, var(--accent) ${volume}%, rgba(255,255,255,0.16) ${volume}%, rgba(255,255,255,0.16) 100%)`,
-        }}
+        style={{ '--range-progress': `${volume}%` }}
         className="brio-range flex-1 min-w-[110px] sm:w-28 sm:flex-none cursor-pointer"
       />
     </div>

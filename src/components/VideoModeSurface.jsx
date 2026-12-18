@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Maximize, Minimize, Pause, Play, SkipBack, SkipForward, Video, Volume2 } from 'lucide-react';
 import { formatTime } from '../utils/formatTime';
 import { TrackArtwork } from './TrackArtwork';
+import { YouTubeVideoFrame } from './YouTubeVideoFrame';
 
 export function VideoModeSurface({
   track,
@@ -13,11 +14,17 @@ export function VideoModeSurface({
   onPrev,
   onNext,
   onChangeVolume,
+  videoPlayerRef,
+  onPositionChange,
+  onPlayingChange,
+  onEnded,
 }) {
   const frameRef = useRef(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [fullscreenError, setFullscreenError] = useState('');
   const durationSec = track?.durationSec || 0;
+  const progressPercent = durationSec > 0 ? Math.min(100, (positionSec / durationSec) * 100) : 0;
+  const safePositionSec = Math.min(positionSec, durationSec);
 
   useEffect(() => {
     const handleFullscreenChange = () => {
@@ -60,6 +67,16 @@ export function VideoModeSurface({
           className="absolute inset-0 w-full h-full object-cover opacity-65"
         />
       )}
+      <YouTubeVideoFrame
+        videoId={track?.videoId}
+        positionSec={positionSec}
+        isPlaying={isPlaying}
+        volume={volume}
+        controllerRef={videoPlayerRef}
+        onPositionChange={onPositionChange}
+        onPlayingChange={onPlayingChange}
+        onEnded={onEnded}
+      />
       <div className="absolute inset-0 bg-gradient-to-b from-black/20 via-black/25 to-black/85" />
       <button
         type="button"
@@ -85,9 +102,10 @@ export function VideoModeSurface({
             min={0}
             max={durationSec}
             step="any"
-            value={Math.min(positionSec, durationSec)}
+            value={safePositionSec}
             onChange={(event) => onSeek(Number(event.target.value))}
             aria-label="Seek video"
+            style={{ '--range-progress': `${progressPercent}%` }}
             className="brio-range flex-1 min-w-0 cursor-pointer"
           />
           <span className="shrink-0 font-mono-num text-[10px] text-white/80">
@@ -106,7 +124,7 @@ export function VideoModeSurface({
               <SkipForward className="w-4 h-4" />
             </button>
           </div>
-          <div className="flex items-center gap-2 min-w-0">
+          <div className="flex flex-row-reverse items-center gap-2 min-w-0">
             <Volume2 className="w-4 h-4 shrink-0 text-white/80" />
             <input
               type="range"
@@ -115,6 +133,7 @@ export function VideoModeSurface({
               value={volume}
               onChange={(event) => onChangeVolume(Number(event.target.value))}
               aria-label="Video volume"
+              style={{ '--range-progress': `${volume}%` }}
               className="brio-range w-20 sm:w-28 cursor-pointer"
             />
           </div>

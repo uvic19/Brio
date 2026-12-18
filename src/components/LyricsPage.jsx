@@ -48,17 +48,23 @@ export function LyricsPage({ track, status = 'empty', lyrics = [], activeLineInd
         ) : lyrics.length > 0 ? (
           <div className="w-full space-y-5 py-4">
             {lyrics.map((line, index) => (
-              <button
-                key={`${line.timeMs}-${index}`}
-                type="button"
-                onClick={() => onSeek?.(line.timeMs / 1000)}
-                aria-current={index === activeLineIndex ? 'true' : undefined}
-                className={`block w-full text-center font-display text-xl sm:text-2xl font-bold leading-relaxed transition-colors cursor-pointer ${
-                  index === activeLineIndex ? 'text-[var(--text)]' : 'text-[var(--text-faint)] hover:text-[var(--text-dim)]'
-                }`}
-              >
-                {line.text}
-              </button>
+              line.timeMs === null ? (
+                <p key={`plain-${index}`} className="font-display text-lg sm:text-xl font-semibold leading-relaxed text-[var(--text-dim)]">
+                  {line.text}
+                </p>
+              ) : (
+                <button
+                  key={`${line.timeMs}-${index}`}
+                  type="button"
+                  onClick={() => onSeek?.(line.timeMs / 1000)}
+                  aria-current={index === activeLineIndex ? 'true' : undefined}
+                  className={`block w-full text-center font-display text-xl sm:text-2xl font-bold leading-relaxed transition-colors cursor-pointer ${
+                    index === activeLineIndex ? 'text-[var(--text)]' : 'text-[var(--text-faint)] hover:text-[var(--text-dim)]'
+                  }`}
+                >
+                  {line.text}
+                </button>
+              )
             ))}
           </div>
         ) : (

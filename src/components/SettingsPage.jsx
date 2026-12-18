@@ -137,8 +137,8 @@ export function SettingsPage({
             description="Smoothly blend between tracks."
             enabled={crossfadeEnabled}
             onToggle={onToggleCrossfade}
-            disabled={isWeb}
-            hint={isWeb ? 'Not available with the browser YouTube player.' : ''}
+            disabled={platform !== 'electron'}
+            hint={platform !== 'electron' ? 'Available only with the Electron audio player.' : ''}
           />
         )}
 

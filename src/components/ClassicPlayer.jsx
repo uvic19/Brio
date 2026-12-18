@@ -36,6 +36,10 @@ export function ClassicPlayer({
   onOpenLyrics,
   onOpenEditFeatures,
   onToggleVideoMode,
+  videoPlayerRef,
+  onPositionChange,
+  onPlayingChange,
+  onVideoEnded,
 }) {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const canToggleVideo = getRuntimePlatform() !== 'capacitor';
@@ -117,6 +121,10 @@ export function ClassicPlayer({
             onPrev={onPrev}
             onNext={onNext}
             onChangeVolume={onChangeVolume}
+            videoPlayerRef={videoPlayerRef}
+            onPositionChange={onPositionChange}
+            onPlayingChange={onPlayingChange}
+            onEnded={onVideoEnded}
           />
         ) : (
           <TrackArtwork

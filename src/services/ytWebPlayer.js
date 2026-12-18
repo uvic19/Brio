@@ -1,20 +1,44 @@
 let apiLoadPromise = null;
 
-function loadYouTubeIframeApi() {
+export function loadYouTubeIframeApi() {
   if (typeof window === 'undefined') return Promise.reject(new Error('No window'));
   if (window.YT?.Player) return Promise.resolve(window.YT);
   if (apiLoadPromise) return apiLoadPromise;
 
-  apiLoadPromise = new Promise((resolve) => {
+  apiLoadPromise = new Promise((resolve, reject) => {
     const prevReady = window.onYouTubeIframeAPIReady;
+    const script = document.createElement('script');
+    let settled = false;
+    const timeoutId = window.setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      apiLoadPromise = null;
+      reject(new Error('Timed out loading the YouTube player API.'));
+    }, 15_000);
+
     window.onYouTubeIframeAPIReady = () => {
-      if (typeof prevReady === 'function') prevReady();
+      if (typeof prevReady === 'function') {
+        try {
+          prevReady();
+        } catch (error) {
+          console.error('Existing YouTube API callback failed:', error);
+        }
+      }
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timeoutId);
       resolve(window.YT);
     };
 
-    const script = document.createElement('script');
     script.src = 'https://www.youtube.com/iframe_api';
     script.async = true;
+    script.onerror = () => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timeoutId);
+      apiLoadPromise = null;
+      reject(new Error('Could not load the YouTube player API.'));
+    };
     document.head.appendChild(script);
   });
 

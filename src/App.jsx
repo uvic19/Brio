@@ -4,6 +4,8 @@ import { MotionConfig } from 'framer-motion';
 import { ENABLE_YOUTUBE_SESSION_CONTROLS } from './config/featureFlags';
 import { DEFAULT_PINNED_MENU_ACTIONS, DEFAULT_PLAYBACK_FEATURES } from './config/playbackFeatures';
 import { DEFAULT_SKIN_ID, DEFAULT_THEME_ID } from './config/themes';
+import { fetchTrackLyrics, findActiveLyricIndex } from './services/lyrics';
+import { shouldHoldPendingSeek } from './services/playbackTimeline';
 import {
   fetchPlaybackState,
   fetchUserTracks,
@@ -139,6 +141,10 @@ export default function App() {
   const [requiresYouTubeSession, setRequiresYouTubeSession] = useState(false);
   const [youtubeSessionConnected, setYouTubeSessionConnected] = useState(false);
   const [showYouTubeSessionPrompt, setShowYouTubeSessionPrompt] = useState(false);
+  const [lyricsStatus, setLyricsStatus] = useState('empty');
+  const [lyricsKind, setLyricsKind] = useState('empty');
+  const [lyricsLines, setLyricsLines] = useState([]);
+  const [lyricsRetryCount, setLyricsRetryCount] = useState(0);
 
   const historyRef = useRef(new RingBuffer(50));
   const activePageRef = useRef(activePage);
@@ -154,6 +160,11 @@ export default function App() {
   const isScrubbingRef = useRef(false);
   const wasPlayingBeforeScrubRef = useRef(false);
   const consecutiveErrorCountRef = useRef(0);
+  const lyricsCacheRef = useRef(new Map());
+  const pendingSeekRef = useRef(null);
+  const isVideoModeRef = useRef(isVideoMode);
+  const videoPlayerRef = useRef(null);
+  isVideoModeRef.current = isVideoMode;
 
   const navigateTo = useCallback((page) => {
     const nextPage = VALID_PAGES.has(page) ? page : 'library';
@@ -301,6 +312,46 @@ export default function App() {
     tracks[0] ||
     null;
   const isSpotlit = Boolean(activeTrack?.spotlightUntil && activeTrack.spotlightUntil > Date.now());
+  const activeLyricIndex = useMemo(
+    () => lyricsKind === 'synced' ? findActiveLyricIndex(lyricsLines, positionSec * 1000) : -1,
+    [lyricsKind, lyricsLines, positionSec]
+  );
+
+  useEffect(() => {
+    if (activePage !== 'lyrics' || !activeTrack) {
+      setLyricsStatus('empty');
+      setLyricsKind('empty');
+      setLyricsLines([]);
+      return undefined;
+    }
+
+    const cacheKey = `${activeTrack.artist}\u0000${activeTrack.title}\u0000${activeTrack.durationSec || 0}`;
+    const cached = lyricsCacheRef.current.get(cacheKey);
+    if (cached) {
+      setLyricsKind(cached.kind);
+      setLyricsLines(cached.lines);
+      setLyricsStatus(cached.kind === 'empty' ? 'empty' : 'ready');
+      return undefined;
+    }
+
+    const controller = new AbortController();
+    setLyricsStatus('loading');
+    fetchTrackLyrics(activeTrack, { signal: controller.signal })
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        lyricsCacheRef.current.set(cacheKey, result);
+        setLyricsKind(result.kind);
+        setLyricsLines(result.lines);
+        setLyricsStatus(result.kind === 'empty' ? 'empty' : 'ready');
+      })
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        console.error('Lyrics lookup failed:', error);
+        setLyricsStatus('error');
+      });
+
+    return () => controller.abort();
+  }, [activePage, activeTrack, lyricsRetryCount]);
 
   useEffect(() => {
     let isCancelled = false;
@@ -318,7 +369,7 @@ export default function App() {
       elementId: 'brio-yt-player',
       crossfadeEnabled,
       onEnded: () => {
-        if (getRuntimePlatform() !== 'capacitor') handleNextRef.current?.();
+        if (getRuntimePlatform() !== 'capacitor' && !isVideoModeRef.current) handleNextRef.current?.();
       },
       onNext: () => handleNextRef.current?.(),
       onPrev: () => handlePrevRef.current?.(),
@@ -343,6 +394,7 @@ export default function App() {
         if (nextTrack) ytPlayerRef.current?.setTrackMeta?.(nextTrack);
       },
       onStateChange: (state) => {
+        if (isVideoModeRef.current) return;
         if (state === 1) {
           consecutiveErrorCountRef.current = 0;
           setIsPlaying(true);
@@ -444,7 +496,13 @@ export default function App() {
           const ytState = ytPlayerRef.current?.getPlayerState?.();
           const ytTime = ytPlayerRef.current?.getCurrentTime();
           if (ytState === 1 && typeof ytTime === 'number' && ytTime >= 0) {
-            setPositionSec(ytTime);
+            const pendingSeek = pendingSeekRef.current;
+            if (shouldHoldPendingSeek(pendingSeek, ytTime, now)) {
+              setPositionSec(pendingSeek.targetSec);
+            } else {
+              pendingSeekRef.current = null;
+              setPositionSec(ytTime);
+            }
           }
         } else {
           setPositionSec((prev) => {
@@ -530,6 +588,16 @@ export default function App() {
     ytPlayerRef.current?.setVolume(nextVolume);
   };
 
+  const handleVideoPositionChange = (currentTime) => {
+    const pendingSeek = pendingSeekRef.current;
+    if (shouldHoldPendingSeek(pendingSeek, currentTime, performance.now())) {
+      setPositionSec(pendingSeek.targetSec);
+      return;
+    }
+    pendingSeekRef.current = null;
+    setPositionSec(currentTime);
+  };
+
   const handleToggleFeature = (featureId) => {
     setPlaybackFeatures((prev) => ({ ...prev, [featureId]: !prev[featureId] }));
   };
@@ -546,8 +614,34 @@ export default function App() {
   };
 
   const handleToggleVideoMode = () => {
-    if (getRuntimePlatform() === 'capacitor') return;
-    setIsVideoMode((prev) => !prev);
+    if (getRuntimePlatform() === 'capacitor' || !activeTrack) return;
+
+    if (!isVideoModeRef.current) {
+      const currentTime = ytPlayerRef.current?.getCurrentTime?.();
+      if (Number.isFinite(currentTime)) setPositionSec(currentTime);
+      pendingSeekRef.current = null;
+      isVideoModeRef.current = true;
+      ytPlayerRef.current?.pause();
+      setIsVideoMode(true);
+      return;
+    }
+
+    const currentTime = videoPlayerRef.current?.getCurrentTime?.();
+    const resumeAt = Number.isFinite(currentTime) ? currentTime : positionSec;
+    const videoState = videoPlayerRef.current?.getPlayerState?.();
+    const shouldResume = videoState === 1 || (videoState !== 2 && isPlaying);
+    isVideoModeRef.current = false;
+    pendingSeekRef.current = { targetSec: resumeAt, startedAt: performance.now() };
+    setPositionSec(resumeAt);
+    setIsVideoMode(false);
+    ytPlayerRef.current?.setTrackMeta?.(activeTrack);
+    if (shouldResume && activeTrack.videoId && !activeTrack.videoId.startsWith('ytm-')) {
+      setIsPlaying(true);
+      ytPlayerRef.current?.loadAndPlay(activeTrack.videoId, resumeAt);
+    } else {
+      setIsPlaying(false);
+      ytPlayerRef.current?.cue(activeTrack.videoId, resumeAt);
+    }
   };
 
   const handleAddTrack = (track) => {
@@ -561,6 +655,7 @@ export default function App() {
 
   const playTrack = (track, recordHistory = true, updateRotationStats = isSmartRotationActive) => {
     if (!track) return;
+    pendingSeekRef.current = null;
     if (recordHistory && activeTrack && activeTrack.videoId !== track.videoId) {
       historyRef.current.push(activeTrack);
     }
@@ -588,13 +683,24 @@ export default function App() {
     }
     if (!track.videoId.startsWith('ytm-')) {
       ytPlayerRef.current?.setTrackMeta?.(track);
-      ytPlayerRef.current?.loadAndPlay(track.videoId, 0);
+      if (isVideoModeRef.current) {
+        ytPlayerRef.current?.pause();
+      } else {
+        ytPlayerRef.current?.loadAndPlay(track.videoId, 0);
+      }
     } else {
       ytPlayerRef.current?.pause();
     }
   };
 
   const handleTogglePlay = () => {
+    if (isVideoModeRef.current) {
+      const next = !isPlaying;
+      if (next) videoPlayerRef.current?.play();
+      else videoPlayerRef.current?.pause();
+      setIsPlaying(next);
+      return;
+    }
     setIsPlaying((prev) => {
       const next = !prev;
       if (activeTrack && !activeTrack.videoId.startsWith('ytm-')) {
@@ -611,9 +717,14 @@ export default function App() {
   };
 
   const handleSeek = (nextSec, shouldCommit = true) => {
-    setPositionSec(nextSec);
+    if (!Number.isFinite(nextSec)) return;
+    const durationSec = activeTrack?.durationSec || nextSec;
+    const targetSec = Math.max(0, Math.min(durationSec, nextSec));
+    setPositionSec(targetSec);
     if (shouldCommit && activeTrack && !activeTrack.videoId.startsWith('ytm-')) {
-      ytPlayerRef.current?.seekTo(nextSec);
+      pendingSeekRef.current = { targetSec, startedAt: performance.now() };
+      if (isVideoModeRef.current) videoPlayerRef.current?.seekTo(targetSec);
+      else ytPlayerRef.current?.seekTo(targetSec);
     }
   };
 
@@ -627,9 +738,12 @@ export default function App() {
 
   const handleScrubEnd = (finalSec) => {
     isScrubbingRef.current = false;
-    setPositionSec(finalSec);
+    const durationSec = activeTrack?.durationSec || finalSec;
+    const targetSec = Math.max(0, Math.min(durationSec, finalSec));
+    pendingSeekRef.current = { targetSec, startedAt: performance.now() };
+    setPositionSec(targetSec);
     if (activeTrack && !activeTrack.videoId.startsWith('ytm-')) {
-      ytPlayerRef.current?.seekTo(finalSec);
+      ytPlayerRef.current?.seekTo(targetSec);
       if (wasPlayingBeforeScrubRef.current) {
         ytPlayerRef.current?.play();
       }
@@ -980,7 +1094,11 @@ export default function App() {
           {activePage === 'lyrics' ? (
             <LyricsPage
               track={activeTrack}
+              status={lyricsStatus}
+              lyrics={lyricsLines}
+              activeLineIndex={activeLyricIndex}
               onBack={() => navigateTo('player')}
+              onRetry={() => setLyricsRetryCount((count) => count + 1)}
               onSeek={handleSeek}
             />
           ) : activePage === 'player' && activeTrack ? (
@@ -1015,6 +1133,13 @@ export default function App() {
                 onOpenLyrics={() => navigateTo('lyrics')}
                 onOpenEditFeatures={handleOpenEditFeatures}
                 onToggleVideoMode={handleToggleVideoMode}
+                videoPlayerRef={videoPlayerRef}
+                onPositionChange={handleVideoPositionChange}
+                onPlayingChange={setIsPlaying}
+                onVideoEnded={() => {
+                  setIsPlaying(false);
+                  handleNextRef.current?.();
+                }}
               />
             </div>
           ) : (
