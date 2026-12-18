@@ -620,8 +620,8 @@ export default function App() {
     if (upcoming.length < 5) {
       const pool = filteredTracks.filter((t) => !seen.has(t.videoId));
       if (isSmartRotationActive) {
-        const sorted = [...pool].sort((a, b) => (a.lastPlayedAt || 0) - (b.lastPlayedAt || 0));
-        upcoming.push(...sorted.slice(0, 5 - upcoming.length));
+        const queueHeap = new SmartRotationHeap(pool, { pill: activePill });
+        while (upcoming.length < 5 && queueHeap.size() > 0) upcoming.push(queueHeap.popNext());
       } else {
         for (let i = pool.length - 1; i > 0; i -= 1) {
           const j = Math.floor(Math.random() * (i + 1));
@@ -631,7 +631,7 @@ export default function App() {
       }
     }
     ytPlayerRef.current.setUpcomingQueue(upcoming);
-  }, [activeTrackId, playNextQueue, filteredTracks, isSmartRotationActive]);
+  }, [activePill, activeTrackId, playNextQueue, filteredTracks, isSmartRotationActive]);
 
   const handleVolumeChange = (nextVolume) => {
     setVolume(nextVolume);

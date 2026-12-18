@@ -349,7 +349,7 @@ export function TurntablePlayer({
               </div>
             </div>
 
-            <div className="flex items-center justify-center gap-1 sm:contents">
+            <div className="flex items-center justify-center gap-3 sm:contents">
               <PlayerIconButton
                 label="Open Live Lyrics"
                 title={lyricsDisabled ? lyricsDisabledHint : 'Live Lyrics'}
@@ -357,10 +357,11 @@ export function TurntablePlayer({
                 disabled={lyricsDisabled}
                 disabledHint={lyricsDisabledHint}
                 onDisabledClick={onRetryLyrics}
+                className="w-12 h-12 sm:w-11 sm:h-11"
               >
                 <MicVocal className="w-5 h-5" />
               </PlayerIconButton>
-              <PlayerIconButton label="Previous track" onClick={onPrev}>
+              <PlayerIconButton label="Previous track" onClick={onPrev} className="w-12 h-12 sm:w-11 sm:h-11">
                 <SkipBack className="w-6 h-6" />
               </PlayerIconButton>
 
@@ -374,7 +375,7 @@ export function TurntablePlayer({
                 {isPlaying ? <Pause className="w-7 h-7" /> : <Play className="w-7 h-7 ml-0.5" />}
               </motion.button>
 
-              <PlayerIconButton label="Next track" onClick={onNext}>
+              <PlayerIconButton label="Next track" onClick={onNext} className="w-12 h-12 sm:w-11 sm:h-11">
                 <SkipForward className="w-6 h-6" />
               </PlayerIconButton>
               <div className="sm:hidden">
@@ -383,6 +384,7 @@ export function TurntablePlayer({
                   title="Spotlight (14d)"
                   pressed={isSpotlit}
                   onClick={onToggleSpotlight}
+                  className="w-12 h-12 sm:w-11 sm:h-11"
                 >
                   <Sparkles className="w-4 h-4" />
                 </PlayerIconButton>

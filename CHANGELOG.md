@@ -2,6 +2,14 @@
 
 All notable changes to **Brio** are documented here.
 
+## [1.1.1] — 2026-12-18
+### Fixed
+- Lyrics font-size controls now open and close by tapping `Aa`, making them usable on phones; the icon is intentionally subdued until needed.
+- Increased phone Turntable control button size and spacing to reduce mis-taps.
+- Android Smart Rotation upcoming tracks now use the Smart Rotation heap instead of library `lastPlayedAt` ordering.
+- Android and web API routes now include Capacitor CORS headers, including the no-update response.
+- Electron update errors now explain the private-repository limitation instead of exposing the raw GitHub feed error.
+
 ## [1.1.0] — 2026-12-18
 ### Added
 - Added the cross-platform Brio Guide with active feature explanations, platform availability, update behavior, and release history.

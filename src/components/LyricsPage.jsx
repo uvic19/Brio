@@ -7,6 +7,7 @@ export function LyricsPage({ track, status = 'empty', lyrics = [], activeLineInd
   const scrollUpdateTimeoutRef = useRef(null);
   const [manualActiveLineIndex, setManualActiveLineIndex] = useState(null);
   const [fontSize, setFontSize] = useState(24);
+  const [isFontControlsOpen, setIsFontControlsOpen] = useState(false);
   const displayedActiveLineIndex = manualActiveLineIndex ?? Math.max(activeLineIndex, 0);
 
   useEffect(() => {
@@ -101,10 +102,19 @@ export function LyricsPage({ track, status = 'empty', lyrics = [], activeLineInd
       <div
         role="group"
         aria-label="Lyrics font size"
-        className="group absolute top-5 right-5 z-10 inline-flex h-11 items-center gap-0 rounded-full border border-[var(--glass-border)] bg-[var(--glass-bg)] px-2.5 text-[var(--text)] shadow-lg backdrop-blur-xl transition-[gap] duration-200 hover:gap-2 focus-within:gap-2"
+        className={`absolute top-5 right-5 z-10 inline-flex h-11 items-center rounded-full border border-[var(--glass-border)] bg-[var(--glass-bg)] px-2.5 text-[var(--text)] shadow-lg backdrop-blur-xl transition-[gap] duration-200 ${isFontControlsOpen ? 'gap-2' : 'gap-0'}`}
       >
-        <span className="font-display text-sm font-bold text-[var(--text-dim)]" aria-hidden="true">Aa</span>
-        <div className="flex max-w-0 items-center gap-2 overflow-hidden opacity-0 pointer-events-none transition-[max-width,opacity] duration-200 group-hover:max-w-32 group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:max-w-32 group-focus-within:opacity-100 group-focus-within:pointer-events-auto">
+        <button
+          type="button"
+          onClick={() => setIsFontControlsOpen((open) => !open)}
+          aria-label={isFontControlsOpen ? 'Collapse lyrics font size controls' : 'Open lyrics font size controls'}
+          aria-expanded={isFontControlsOpen}
+          className="font-display text-sm font-bold text-[var(--text-faint)] opacity-70 hover:opacity-100 cursor-pointer"
+        >
+          Aa
+        </button>
+        {isFontControlsOpen && (
+          <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => setFontSize((size) => Math.max(0, size - 2))}
@@ -123,7 +133,8 @@ export function LyricsPage({ track, status = 'empty', lyrics = [], activeLineInd
           >
             <Plus className="h-3.5 w-3.5" />
           </button>
-        </div>
+          </div>
+        )}
       </div>
 
       <div className="relative max-w-6xl h-full mx-auto text-center">

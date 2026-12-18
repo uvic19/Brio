@@ -52,6 +52,7 @@ const releaseHistory = [
   ['v1.0.1', 'Cross-platform stability', 'NewPipe Android stream extraction, Media3 background playback, lock-screen controls, Electron OAuth, native playback progress, queue prefetch, and playback lifecycle fixes.'],
   ['v1.0.2', 'Android playback stabilization', 'Queue identity and history fixes, foreground-service startup correction, native playback race protection, hidden unsupported YouTube-session controls, phone layout refinements, and release-CI corrections.'],
   ['v1.1.0', 'Current release', 'Live Lyrics, Web/Electron Audio and Video Mode, trusted official-video matching, themes and custom accents, Electron updater, Android live-update plumbing, the Brio Guide, and related tests.'],
+  ['v1.1.1', 'Playback polish', 'Touch-friendly lyrics font controls, larger phone Turntable controls, and Smart Rotation queue ordering aligned with the rotation heap on Android.'],
 ];
 
 function FeatureSection({ title, items }) {

@@ -9,6 +9,7 @@ export function PlayerIconButton({
   disabled = false,
   disabledHint,
   onDisabledClick,
+  className = '',
 }) {
   const [isHintVisible, setIsHintVisible] = useState(false);
 
@@ -35,7 +36,7 @@ export function PlayerIconButton({
         aria-label={label}
         aria-pressed={pressed}
         disabled={disabled}
-        className={`w-11 h-11 rounded-full grid place-items-center transition-colors hover:bg-white/10 ${
+        className={`${className || 'w-11 h-11'} rounded-full grid place-items-center transition-colors hover:bg-white/10 ${
           disabled
             ? 'opacity-40 cursor-not-allowed pointer-events-none'
             : `cursor-pointer ${pressed ? 'text-[var(--accent)]' : 'text-[var(--text-dim)] hover:text-[var(--text)]'}`
