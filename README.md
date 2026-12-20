@@ -1,61 +1,185 @@
-# Brio
+<div align="center">
+  <img src="public/brio-icon-dark.png" alt="Brio Logo" width="88" height="88" />
+  <h1>Brio</h1>
+  <p><strong>A minimal, dark-themed, cross-platform personal music player powered by Smart Rotation and your YouTube Music playlists.</strong></p>
 
-A minimal, dark-themed personal music player built for **Android (`Capacitor` + `Media3`)**, **Windows Desktop (`Electron`)**, **Mac & iOS (PWA)**, and **Web (`brio.kridleapps.dev`)**, powered by **React + Vite** and **Firebase Firestore**.
+  <p>
+    <a href="https://github.com/uvic19/Brio/releases"><img src="https://img.shields.io/badge/version-v1.2.0-6EE7B7?style=flat-square" alt="Version v1.2.0" /></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue?style=flat-square" alt="License GPLv3" /></a>
+    <img src="https://img.shields.io/badge/platforms-Android%20%7C%20Windows%20%7C%20Web%20%7C%20PWA-18181b?style=flat-square" alt="Platforms" />
+    <img src="https://img.shields.io/badge/stack-React%20%C2%B7%20Vite%20%C2%B7%20Capacitor%20%C2%B7%20Electron%20%C2%B7%20Firebase-18181b?style=flat-square" alt="Stack" />
+  </p>
 
-## Features (`v1.2.0`)
-- **Home, Explore & Dedicated Search:** Dedicated `Home` overview, full-width `Explore` (*Trending by Year* 2026–90s, *Spotlight by Artist*, *Playlists & Mixes*, *Not in Library* filter), and a dedicated `Search` page with `Not in Library` & `Playlists` filters.
-- **YouTube Music Playlist Viewer:** Open any discovered playlist to browse its tracks, **Play All**, or **Import Playlist** into your library in one tap.
-- **Smart Rotation:** Binary Max-Heap balanced freshness shuffle (`lastPlayedAt` decay, `playCount`, 24h cooldown) so every track in a 1,000+ song library gets heard.
-- **Editable Custom Libraries & Cross-Device Sync:** Create, rename, or remove personal library pills in Settings, with real-time Firestore sync for custom libraries, accent themes, and preferences across devices.
-- **Brio Wrapped & Backup Export:** Listening insights (*Top 5 Tracks*, *Top 5 Artists*, *60+ Days Neglected Gems*) and portable **JSON / CSV** library backup export.
-- **Turntable View & Classic View:** Spinning CD player with outer SVG progress ring, 2-turn rotational CD scrubbing, and poster-tinted ambience.
-- **Multi-Playlist Delta-Sync:** Import one or multiple YouTube Music playlists via $O(M+N)$ `Set` diffing, interactive side-by-side duplicate resolver, and dead-link flagger/restorer.
-- **Live Lyrics:** Synced lyric highlighting, click-to-seek, scrolling, retry states, and expandable font-size control.
-- **Video Mode:** Web and Electron can resolve a trusted official music-video match and hand off from audio while preserving the playback timestamp.
-- **Web/Electron Context Menu & Mobile Bottom Nav:** Right-click track menu with `Add to Custom Library` submenu on desktop/web, and a touch-friendly bottom navigation bar on mobile.
-- **Android Home-Screen Widget:** Dark frosted-glass widget with live track title/artist and Play/Pause + Next controls.
+  <p>
+    <a href="https://brio.kridleapps.dev">Website</a> •
+    <a href="#-features-v120">Features</a> •
+    <a href="#-platform-support-matrix">Platforms</a> •
+    <a href="#-installation--downloads">Downloads</a> •
+    <a href="#-local-development-bring-your-own-firebase">Local Setup</a> •
+    <a href="#-roadmap--help-wanted">Contributing</a>
+  </p>
+</div>
 
-### Platform Matrix
-| Platform | Audio Playback | Background & Lock-Screen | Video Mode | Install / Access |
+---
+
+## Why Brio?
+
+Standard shuffle algorithms on 1,000+ song playlists tend to replay the same 30 tracks while burying hundreds of favorites. **Brio** solves that with a deterministic **Binary Max-Heap Smart Rotation** engine paired with a distraction-free, dark-first UI (`Obsidian Precision`) that runs natively on **Android (`Media3`)**, **Windows Desktop (`Electron`)**, **Mac & iOS (PWA)**, and the **Web**.
+
+Your library, play counts, custom collections, and accent preferences stay synchronized across devices using your own **Firebase** project.
+
+---
+
+## Table of Contents
+
+- [Features (`v1.2.0`)](#-features-v120)
+- [Platform Support Matrix](#-platform-support-matrix)
+- [Installation & Downloads](#-installation--downloads)
+- [Migrating from Spotify or Apple Music](#-migrating-from-spotify-or-apple-music)
+- [Architecture & Algorithms](#-architecture--algorithms)
+- [Local Development (Bring Your Own Firebase)](#-local-development-bring-your-own-firebase)
+- [Troubleshooting & Known Boundaries](#-troubleshooting--known-boundaries)
+- [Roadmap & Help Wanted](#-roadmap--help-wanted)
+- [Disclaimer & Legal Notice](#-disclaimer--legal-notice)
+- [License](#-license)
+
+---
+
+## ✨ Features (`v1.2.0`)
+
+### Discovery, Search & Playlists
+- **Home Overview:** Clean landing view with quick **Explore** shelves, **Play Fresh Rotation** CTA, and **Your Library** shortcut cards.
+- **Full-Width Explore:** Browse **Quick Picks**, **Trending by Year** (`2026`–`90s`), **Spotlight by Artist** (seeded from your top library artists + fresh picks), **Playlists & Mixes**, and a **Not in Library** filter pill.
+- **Dedicated Search Page:** Search both your synced library (`< 1ms` Inverted Token Index) and public YouTube Music tracks & playlists, with **All**, **Not in Library**, **In Library**, and **Playlists** filters.
+- **Playlist Viewer:** Click any discovered playlist to inspect its full tracklist, **Play All**, queue tracks, or **Import Playlist** into your library in one tap.
+
+### Smart Playback & Players
+- **Smart Rotation:** Max-Heap freshness ranking combining `lastPlayedAt` decay, `playCount`, 24-hour cooldowns, and **Spotlight (14d)** frequency boosts — with an explicit `ON`/`OFF` toggle for normal shuffle.
+- **Editable Custom Libraries:** Create, rename, or remove personal library pills (e.g., *Gym*, *Drive*, *Focus*) in Settings and tag tracks via the Library or right-click menu.
+- **Turntable View & Classic View:** Spinning CD player with outer SVG progress ring, smooth `requestAnimationFrame` interpolation, and 2-turn rotational CD scrubbing — or switch to Classic artwork + seekbar.
+- **Live Lyrics:** Time-synced `.lrc` lyrics via LRCLIB with $O(\log L)$ Binary Search tracking, click-any-line to seek, and expandable `Aa` font controls.
+- **Video Mode (Web & Electron):** Switch seamlessly from audio to a matched official music video at the synchronized playback timestamp.
+
+### Insights, Sync & Native Polish
+- **Brio Wrapped & Backup Export:** `#1 Soundscape` hero card, **Top 5 Tracks** and **Top 5 Artists** leaderboards, **60+ Days Neglected Gems**, and portable **JSON / CSV** library exports.
+- **Multi-Playlist Delta-Sync:** Import public or unlisted YouTube / YouTube Music playlists via $O(M+N)$ `Set` diffing, interactive side-by-side duplicate resolver, and dead-link flagger.
+- **Real-Time Preference Sync:** Custom libraries, accent theme colors (`Coral`, `Mint`, `Lilac`, or live custom hex picker), player view, and sort order sync across devices via Firestore.
+- **Web/Electron Right-Click Menu & Mobile Bottom Nav:** Desktop context menu with `Add to Custom Library` submenu, and a full-height touch-friendly bottom navigation bar on phones.
+- **Android Home-Screen Widget:** Dark frosted-glass widget (`BrioWidgetProvider`) with live track title/artist and Play/Pause + Next controls.
+
+---
+
+## 📱 Platform Support Matrix
+
+| Platform | Audio Engine | Background & System Controls | Video Mode | Status |
 | :--- | :--- | :--- | :--- | :--- |
-| **Web / Mac & iOS PWA** | YouTube IFrame | Foreground tab / PWA | Yes | `brio.kridleapps.dev/app` (Safari *Add to Dock* / *Add to Home Screen*) |
-| **Windows (`Electron`)** | Native `<audio>` + IFrame fallback | System Tray CD + Media Keys | Yes | Windows NSIS `.exe` installer |
-| **Android (`Capacitor` + `Media3`)** | NewPipeExtractor + ExoPlayer | Foreground `MediaSessionService` + Widget | No | Android `.apk` |
+| **Android** (`Capacitor`) | `NewPipeExtractor` + `Media3` (`ExoPlayer`) | Foreground `MediaSessionService`, lock-screen controls, earbuds AVRCP, home-screen widget | No | Shipped (`v1.2.0`) |
+| **Windows** (`Electron`) | Local `127.0.0.1` HTTP `Range` stream proxy + YouTube IFrame fallback | System Tray CD icon, tray controls, media keys, auto-updater | Yes | Shipped (`v1.2.0`) |
+| **Web** (`brio.kridleapps.dev/app`) | YouTube IFrame Player API | Foreground browser tab | Yes | Shipped (`v1.2.0`) |
+| **Mac & iPhone / iPad** (PWA) | YouTube IFrame Player API | Standalone Dock / Home Screen web app | Yes | Install via Safari / Chrome PWA |
+| **macOS `.dmg` / iOS `.ipa` / Linux** | Native Desktop / `AVPlayer` | Native OS integration | — | **Help Wanted (`v1.3.0`)** |
 
-### Android playback architecture
-Android resolves public YouTube audio with `NewPipeExtractor` and plays the returned stream through Media3 `MediaSessionService`. A YouTube Music sign-in is not required for ordinary public tracks; Brio's Firebase sign-in is separate and is used for your library and cross-device sync.
+---
 
-Playback may still fail for unavailable, age-restricted, region-restricted, or account-gated videos, or when YouTube changes extraction requirements. Do not replace `NewPipeExtractor` with hand-written Innertube requests or hard-code a YouTube client User-Agent.
+## 📦 Installation & Downloads
 
-## Migrating Playlists from Spotify or Apple Music
-1. Transfer your playlist to **YouTube Music** using a playlist migration tool such as TuneMyMusic or Soundiiz.
-2. Set the YouTube Music playlist visibility to **Unlisted** or **Public** and copy its URL (or sign in with your Google account directly inside Brio).
-3. Open **Sync & Clean** in Brio to import only new tracks via delta-sync.
+- **Web App:** Open [brio.kridleapps.dev/app](https://brio.kridleapps.dev/app) in any modern browser.
+- **Windows & Android Binaries:** Download `Brio-Setup-1.2.0.exe` (Windows) or `app-debug.apk` / release APK (Android) from [GitHub Releases](https://github.com/uvic19/Brio/releases).
+- **Mac (Safari 17+):** Open `brio.kridleapps.dev/app` → **File → Add to Dock…** (or click **Install App** in Chrome/Edge/Arc).
+- **iPhone / iPad (Safari):** Open `brio.kridleapps.dev/app` → **Share → Add to Home Screen**.
 
-## Local Setup (Bring Your Own Firebase)
-1. Copy `.env.example` to `.env` and fill in your own Firebase project credentials (enable Google Auth & Firestore).
-2. Install dependencies:
+---
+
+## 🔁 Migrating from Spotify or Apple Music
+
+1. Export or transfer your playlists to **YouTube Music** using a tool like TuneMyMusic or Soundiiz.
+2. Set the YouTube Music playlist to **Unlisted** or **Public** and copy its URL (or connect your Google account inside Brio).
+3. Open **Sync & Clean** in Brio to delta-sync only new tracks without duplicating your existing history.
+
+---
+
+## 🧱 Architecture & Algorithms
+
+See [architecture.md](architecture.md) for the full system diagram, Firestore schema, and native shell details.
+
+| Module | Data Structure / Algorithm | Complexity | Purpose |
+| :--- | :--- | :--- | :--- |
+| **Smart Rotation** | Binary **Max-Heap** + `HashMap` | Build $O(N)$, Update $O(\log N)$ | Balances freshness decay, play counts, and Spotlight boosts |
+| **Live Lyrics** | **Binary Search** on sorted `.lrc` lines | $O(\log L)$ per tick | Frame-accurate lyric tracking during scrubbing |
+| **Library Search** | **Inverted Token / Prefix Index** | $< 1\text{ms}$ query | Instant local search across 1,000+ tracks |
+| **Delta-Sync** | **Hash Set Diffing** | $O(M + N)$ | Writes only added/removed track diffs to Firestore |
+| **Previous History** | **Fixed-Capacity Ring Buffer** | $O(1)$ | Bounded backward navigation without array shifts |
+
+---
+
+## 🛠 Local Development (Bring Your Own Firebase)
+
+### Prerequisites
+- **Node.js** `22+` (CI uses Node 24) and **npm**
+- A **Firebase** project with **Authentication (Google Sign-In)** and **Cloud Firestore** enabled
+- *(Optional for Android)* Android Studio + JDK 21 + Android SDK
+
+### Setup
+1. Clone the repository and install dependencies:
    ```bash
+   git clone https://github.com/uvic19/Brio.git
+   cd Brio
    npm install
    ```
-3. Run locally:
+2. Create your `.env` from `.env.example` and fill in your Firebase web config:
+   ```bash
+   cp .env.example .env
+   ```
+3. Deploy or configure [firestore.rules](firestore.rules) in your Firebase project so authenticated users can read/write `users/{uid}/**`.
+4. Start the local dev server:
    ```bash
    npm run dev
    ```
+   Open `http://localhost:5173/app` in your browser.
 
-## Scripts
-- `npm run dev` — Start Vite development server
-- `npm run build` — Production web build (`dist/`)
-- `npm run lint` — Run ESLint
-- `npm test` — Run Vitest unit tests
-- `npm run electron:start` — Build and launch Windows Electron app
-- `npm run electron:dist` — Build Windows NSIS `.exe` installer (`electron-dist/`)
-- `npm run android:sync` — Build web bundle and sync Capacitor Android project (`android/`)
+### Available Scripts
+| Command | Description |
+| :--- | :--- |
+| `npm run dev` | Start Vite development server with `/api/yt-*` local routes |
+| `npm run build` | Build production web assets into `dist/` |
+| `npm test` | Run Vitest unit test suite |
+| `npm run lint` | Run ESLint across `src/` |
+| `npm run electron:start` | Build `dist/` and launch the Windows Electron app |
+| `npm run electron:dist` | Build Windows NSIS installer into `electron-dist/` |
+| `npm run android:sync` | Build `dist/` and sync assets/plugins into `android/` |
 
-For the complete user-facing guide (including Mac/iOS PWA setup and troubleshooting), open **Settings → Brio Guide & Release Notes** inside the app.
+---
 
-## Disclaimer & Legal Notice
+## 🩺 Troubleshooting & Known Boundaries
+
+- **Web playback restrictions:** Brio's Web app plays via the official YouTube IFrame API. Videos with owner embed restrictions or region locks cannot play in a browser iframe — use the **Windows Electron** or **Android** app for native stream playback.
+- **Android background playback:** Ensure Notifications are allowed for Brio and set Battery usage to **Unrestricted** in Android App Info so One UI / vendor battery savers do not sleep `BrioPlaybackService`.
+- **Android YouTube Session:** Ordinary public tracks use `NewPipeExtractor` and do **not** require signing in to YouTube. Only connect a YouTube session in Settings if Android hits account-verification / age-restricted errors.
+- **APK signing notice:** Release APKs in `v1.x` are debug-signed unless a production keystore is configured in CI.
+
+---
+
+## 🤝 Roadmap & Help Wanted
+
+We welcome open-source contributions! After `v1.2.0` goes public, **`v1.3.0`** and future milestones are open for community PRs:
+
+### Priority Areas for Contributors (`v1.3.0+`)
+- 🍎 **macOS Desktop (`.dmg`):** Universal / Apple-Silicon Electron packaging & macOS Media Key / Touch Bar integration via GitHub Actions `macos-latest`.
+- 📱 **Native iOS (`@capacitor/ios` + Swift `AVPlayer`):** Background audio, AirPods media events, `MPNowPlayingInfoCenter` lock-screen controls, and `.ipa` workflow for AltStore / SideStore sideloading.
+- 🐧 **Linux Desktop (`AppImage` / `.deb`):** Electron packaging, MPRIS D-Bus media controls, and system tray testing across GNOME/KDE.
+- 🎛️ **Deferred Audio & Sync Backlog:** **Blend Mode** (multi-slice interval playback), **Spatial / 8D / Concert DSP** (reliable cross-platform audio pipeline), and **Device Handoff** (sub-second live state takeover).
+- 🔐 **Android Release Signing & Automated UI Tests:** Play/release keystore CI wiring and end-to-end Playwright / Espresso coverage.
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md) before opening a PR!
+
+---
+
+## ⚖️ Disclaimer & Legal Notice
+
 Brio is an independent open-source project and is **not** a Google or YouTube product, nor is it endorsed by or affiliated with Google LLC, YouTube, or YouTube Music. Brio hosts no music library of its own; tracks stream directly from their original sources on-device.
 
-## License
+---
+
+## 📄 License
+
 Brio is free, open-source software licensed under the **GNU General Public License v3.0 (GPLv3)**. See [LICENSE](LICENSE) for the full text.
