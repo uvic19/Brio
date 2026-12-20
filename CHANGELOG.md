@@ -2,6 +2,11 @@
 
 All notable changes to **Brio** are documented here.
 
+## [1.2.1] — 2026-12-20
+### Added
+- **Android Release Signing Pipeline:** Configured `signingConfigs.release` in `android/app/build.gradle` (supporting GitHub Actions environment variables and local `android/key.properties`) and updated `.github/workflows/release.yml` to build signed `app-release.apk` artifacts from repository keystore secrets for seamless in-place APK upgrades.
+- Ignored `*.jks`, `*.keystore`, `android/key.properties`, `doc/`, and `electron-validation-dist/` in `.gitignore`.
+
 ## [1.2.0] — 2026-12-20
 ### Added
 - **Home, Full-Width Explore & Dedicated Search Page:** Added a dedicated `Home` overview (`Explore` + `Your Library`), full-width `Explore` (`Trending by Year` 2026–90s, `Spotlight by Artist`, `Playlists & Mixes`, and `Not in Library` filter), and a dedicated `Search` page with `Not in Library` and `Playlists` filters.

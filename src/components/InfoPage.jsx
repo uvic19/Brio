@@ -51,7 +51,8 @@ const releaseHistory = [
   ['v1.0.2', 'Android playback stabilization', 'Queue identity/history fixes, foreground-service startup correction, native playback race protection, and phone layout refinements.'],
   ['v1.1.0', 'Lyrics & Video', 'Live Lyrics, Web/Electron Audio and Video Mode, trusted official-video matching, themes and custom accents, Electron updater, and Android live-update plumbing.'],
   ['v1.1.1', 'Playback polish', 'Touch-friendly lyrics font controls, larger phone Turntable controls, and Smart Rotation queue ordering aligned with the rotation heap on Android.'],
-  ['v1.2.0', 'Current release', 'Home overview, full-width Explore (Trending by Year & Artist, Playlists & Not in Library), dedicated Search page, Custom Libraries, Web/Electron right-click menu, Brio Wrapped + JSON/CSV export, Android widget, and Mac/iOS PWA guide.'],
+  ['v1.2.0', 'Public launch', 'Home overview, full-width Explore (Trending by Year & Artist, Playlists & Not in Library), dedicated Search page, Custom Libraries, Web/Electron right-click menu, Brio Wrapped + JSON/CSV export, Android widget, and Mac/iOS PWA guide.'],
+  ['v1.2.1', 'Current release', 'Android release keystore signing pipeline for seamless in-place APK upgrades via GitHub Releases, plus repository ignore hygiene.'],
 ];
 
 function FeatureSection({ title, items }) {

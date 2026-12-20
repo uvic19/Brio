@@ -79,12 +79,29 @@ jobs:
 
       - name: Build Android APK
         working-directory: android
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > app/release.jks
+            export ANDROID_KEYSTORE_PATH="$(pwd)/app/release.jks"
+            ./gradlew assembleRelease --no-daemon
+          else
+            echo "::warning::Android release keystore secrets are missing; building debug-signed APK instead."
+            ./gradlew assembleDebug --no-daemon
+          fi
 
       - name: Rename APK for Release
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk "Brio-${GITHUB_REF_NAME:-debug}.apk"
+        run: |
+          if [ -f android/app/build/outputs/apk/release/app-release.apk ]; then
+            cp android/app/build/outputs/apk/release/app-release.apk "Brio-${GITHUB_REF_NAME:-release}.apk"
+          else
+            cp android/app/build/outputs/apk/debug/app-debug.apk "Brio-${GITHUB_REF_NAME:-debug}.apk"
+          fi
 
       - uses: actions/upload-artifact@v4
         with:

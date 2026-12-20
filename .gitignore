@@ -7,6 +7,9 @@ doc/
 .env
 .env.*
 !.env.example
+*.jks
+*.keystore
+android/key.properties
 
 # Dependencies & build outputs
 node_modules/
