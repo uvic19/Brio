@@ -12,14 +12,17 @@ import { fetchTrackLyrics, findActiveLyricIndex } from './services/lyrics';
 import { shouldHoldPendingSeek } from './services/playbackTimeline';
 import {
   fetchPlaybackState,
+  fetchUserPreferences,
   fetchUserTracks,
   publishDeviceHandoff,
   savePlaybackState,
   saveUserLibrarySnapshot,
+  saveUserPreferences,
   signInWithGoogle,
   signOutUser,
   subscribeDeviceHandoff,
   subscribeToAuthChanges,
+  subscribeUserPreferences,
 } from './services/firebase';
 import { AudioDspController, VALID_DSP_MODES } from './services/audioDsp';
 import { downloadTextFile, serializeLibraryCsv, serializeLibraryJson } from './services/wrappedExport';
@@ -198,6 +201,8 @@ export default function App() {
   const exitVideoModeRef = useRef(null);
   const dspControllerRef = useRef(null);
   const deviceIdRef = useRef(null);
+  const hasHydratedRemotePrefsRef = useRef(false);
+  const isApplyingRemotePrefsRef = useRef(false);
   if (!deviceIdRef.current && typeof window !== 'undefined') {
     let stored = localStorage.getItem('brio_device_id');
     if (!stored) {
@@ -373,6 +378,72 @@ export default function App() {
     dspControllerRef.current?.destroy();
     dspControllerRef.current = null;
   }, []);
+
+  useEffect(() => {
+    if (!user?.uid) {
+      hasHydratedRemotePrefsRef.current = false;
+      return undefined;
+    }
+    const applyRemotePrefs = (remote) => {
+      if (!remote || typeof remote !== 'object') return;
+      isApplyingRemotePrefsRef.current = true;
+      if (VALID_THEME_IDS.has(remote.themeId)) setThemeId(remote.themeId);
+      if (remote.customThemeColor) setCustomThemeColor(normalizeHexColor(remote.customThemeColor));
+      if (remote.playerView === 'turntable' || remote.playerView === 'classic') {
+        setPlayerView(remote.playerView);
+      }
+      if (VALID_DSP_MODES.has(remote.dspMode)) setDspMode(remote.dspMode);
+      if (Array.isArray(remote.customLibraries)) setCustomLibraries(remote.customLibraries);
+      if (typeof remote.sortBy === 'string') setSortBy(remote.sortBy);
+      if (typeof remote.isSmartRotationActive === 'boolean') {
+        setIsSmartRotationActive(remote.isSmartRotationActive);
+      }
+      setTimeout(() => {
+        isApplyingRemotePrefsRef.current = false;
+      }, 0);
+    };
+
+    fetchUserPreferences(user.uid)
+      .then((remote) => {
+        if (remote) applyRemotePrefs(remote);
+        hasHydratedRemotePrefsRef.current = true;
+      })
+      .catch(() => {
+        hasHydratedRemotePrefsRef.current = true;
+      });
+
+    return subscribeUserPreferences(user.uid, (remote) => {
+      applyRemotePrefs(remote);
+      hasHydratedRemotePrefsRef.current = true;
+    });
+  }, [user?.uid]);
+
+  useEffect(() => {
+    if (!user?.uid || !hasHydratedRemotePrefsRef.current || isApplyingRemotePrefsRef.current) {
+      return undefined;
+    }
+    const timer = setTimeout(() => {
+      saveUserPreferences(user.uid, {
+        themeId,
+        customThemeColor,
+        playerView,
+        dspMode,
+        customLibraries,
+        sortBy,
+        isSmartRotationActive,
+      }).catch(() => {});
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [
+    user?.uid,
+    themeId,
+    customThemeColor,
+    playerView,
+    dspMode,
+    customLibraries,
+    sortBy,
+    isSmartRotationActive,
+  ]);
 
   useEffect(() => {
     if (!user?.uid) return undefined;

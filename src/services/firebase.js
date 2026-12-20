@@ -261,6 +261,35 @@ export async function publishDeviceHandoff(userId, payload) {
   await setDoc(ref, { ...payload, updatedAt: Date.now() }, { merge: true });
 }
 
+export async function fetchUserPreferences(userId) {
+  const services = getFirebaseServices();
+  if (!services || !userId) return null;
+  const snap = await getDoc(doc(services.db, 'users', userId, 'playback', 'preferences'));
+  return snap.exists() ? snap.data() : null;
+}
+
+export async function saveUserPreferences(userId, prefs) {
+  const services = getFirebaseServices();
+  if (!services || !userId || !prefs) return;
+  const ref = doc(services.db, 'users', userId, 'playback', 'preferences');
+  await setDoc(ref, { ...prefs, updatedAt: Date.now() }, { merge: true });
+}
+
+export function subscribeUserPreferences(userId, onChange) {
+  const services = getFirebaseServices();
+  if (!services || !userId) return () => {};
+  const ref = doc(services.db, 'users', userId, 'playback', 'preferences');
+  return onSnapshot(
+    ref,
+    (snap) => {
+      if (snap.exists()) onChange?.(snap.data());
+    },
+    () => {
+      // Ignore transient snapshot listener errors
+    },
+  );
+}
+
 export function subscribeDeviceHandoff(userId, onChange) {
   const services = getFirebaseServices();
   if (!services || !userId) return () => {};
