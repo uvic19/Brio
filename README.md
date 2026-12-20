@@ -3,7 +3,7 @@
   <p><strong>A minimal, dark-themed, cross-platform personal music player powered by Smart Rotation and your YouTube Music playlists.</strong></p>
 
   <p>
-    <a href="https://github.com/uvic19/Brio/releases"><img src="https://img.shields.io/badge/version-v1.2.0-6EE7B7?style=flat-square" alt="Version v1.2.0" /></a>
+    <a href="https://github.com/uvic19/Brio/releases"><img src="https://img.shields.io/badge/version-v1.2.1-6EE7B7?style=flat-square" alt="Version v1.2.1" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue?style=flat-square" alt="License GPLv3" /></a>
     <img src="https://img.shields.io/badge/platforms-Android%20%7C%20Windows%20%7C%20Web%20%7C%20PWA-18181b?style=flat-square" alt="Platforms" />
     <img src="https://img.shields.io/badge/stack-React%20%C2%B7%20Vite%20%C2%B7%20Capacitor%20%C2%B7%20Electron%20%C2%B7%20Firebase-18181b?style=flat-square" alt="Stack" />
@@ -11,7 +11,7 @@
 
   <p>
     <a href="https://brio.kridleapps.dev">Website</a> •
-    <a href="#features-v120">Features</a> •
+    <a href="#features-v121">Features</a> •
     <a href="#platform-support-matrix">Platforms</a> •
     <a href="#installation--downloads">Downloads</a> •
     <a href="#local-development-bring-your-own-firebase">Local Setup</a> •
@@ -31,7 +31,7 @@ Your library, play counts, custom collections, and accent preferences stay synch
 
 ## Table of Contents
 
-- [Features (`v1.2.0`)](#features-v120)
+- [Features (`v1.2.1`)](#features-v121)
 - [Platform Support Matrix](#platform-support-matrix)
 - [Installation & Downloads](#installation--downloads)
 - [Migrating from Spotify or Apple Music](#migrating-from-spotify-or-apple-music)
@@ -44,7 +44,7 @@ Your library, play counts, custom collections, and accent preferences stay synch
 
 ---
 
-## Features (`v1.2.0`)
+## Features (`v1.2.1`)
 
 ### Discovery, Search & Playlists
 - **Home Overview:** Clean landing view with quick **Explore** shelves, **Play Fresh Rotation** CTA, and **Your Library** shortcut cards.
@@ -72,9 +72,9 @@ Your library, play counts, custom collections, and accent preferences stay synch
 
 | Platform | Audio Engine | Background & System Controls | Video Mode | Status |
 | :--- | :--- | :--- | :--- | :--- |
-| **Android** (`Capacitor`) | `NewPipeExtractor` + `Media3` (`ExoPlayer`) | Foreground `MediaSessionService`, lock-screen controls, earbuds AVRCP, home-screen widget | No | Shipped (`v1.2.0`) |
-| **Windows** (`Electron`) | Local `127.0.0.1` HTTP `Range` stream proxy + YouTube IFrame fallback | System Tray CD icon, tray controls, media keys, auto-updater | Yes | Shipped (`v1.2.0`) |
-| **Web** (`brio.kridleapps.dev/app`) | YouTube IFrame Player API | Foreground browser tab | Yes | Shipped (`v1.2.0`) |
+| **Android** (`Capacitor`) | `NewPipeExtractor` + `Media3` (`ExoPlayer`) | Foreground `MediaSessionService`, lock-screen controls, earbuds AVRCP, home-screen widget | No | Shipped (`v1.2.1`) |
+| **Windows** (`Electron`) | Local `127.0.0.1` HTTP `Range` stream proxy + YouTube IFrame fallback | System Tray CD icon, tray controls, media keys, auto-updater | Yes | Shipped (`v1.2.1`) |
+| **Web** (`brio.kridleapps.dev/app`) | YouTube IFrame Player API | Foreground browser tab | Yes | Shipped (`v1.2.1`) |
 | **Mac & iPhone / iPad** (PWA) | YouTube IFrame Player API | Standalone Dock / Home Screen web app | Yes | Install via Safari / Chrome PWA |
 | **macOS `.dmg` / iOS `.ipa` / Linux** | Native Desktop / `AVPlayer` | Native OS integration | — | **Help Wanted (`v1.3.0`)** |
 
@@ -83,7 +83,7 @@ Your library, play counts, custom collections, and accent preferences stay synch
 ## Installation & Downloads
 
 - **Web App:** Open [brio.kridleapps.dev/app](https://brio.kridleapps.dev/app) in any modern browser.
-- **Windows & Android Binaries:** Download `Brio-Setup-1.2.0.exe` (Windows) or `app-debug.apk` / release APK (Android) from [GitHub Releases](https://github.com/uvic19/Brio/releases).
+- **Windows & Android Binaries:** Download `Brio-Setup-1.2.1.exe` (Windows) or the signed release APK `Brio-v1.2.1.apk` (Android) from [GitHub Releases](https://github.com/uvic19/Brio/releases).
 - **Mac (Safari 17+):** Open `brio.kridleapps.dev/app` → **File → Add to Dock…** (or click **Install App** in Chrome/Edge/Arc).
 - **iPhone / iPad (Safari):** Open `brio.kridleapps.dev/app` → **Share → Add to Home Screen**.
 
@@ -154,20 +154,20 @@ See [architecture.md](architecture.md) for the full system diagram, Firestore sc
 - **Web playback restrictions:** Brio's Web app plays via the official YouTube IFrame API. Videos with owner embed restrictions or region locks cannot play in a browser iframe — use the **Windows Electron** or **Android** app for native stream playback.
 - **Android background playback:** Ensure Notifications are allowed for Brio and set Battery usage to **Unrestricted** in Android App Info so One UI / vendor battery savers do not sleep `BrioPlaybackService`.
 - **Android YouTube Session:** Ordinary public tracks use `NewPipeExtractor` and do **not** require signing in to YouTube. Only connect a YouTube session in Settings if Android hits account-verification / age-restricted errors.
-- **APK signing notice:** Release APKs in `v1.x` are debug-signed unless a production keystore is configured in CI.
+- **APK signing & upgrades:** Release APKs starting with `v1.2.1` are signed with the project's permanent release keystore for seamless in-place upgrades. If you are updating from an older debug-signed `v1.2.0` or earlier build, uninstall once before installing `Brio-v1.2.1.apk`.
 
 ---
 
 ## Roadmap & Help Wanted
 
-We welcome open-source contributions! After `v1.2.0` goes public, **`v1.3.0`** and future milestones are open for community PRs:
+We welcome open-source contributions! Now that `v1.2.1` is live, **`v1.3.0`** and future milestones are open for community PRs:
 
 ### Priority Areas for Contributors (`v1.3.0+`)
 - **macOS Desktop (`.dmg`):** Universal / Apple-Silicon Electron packaging & macOS Media Key / Touch Bar integration via GitHub Actions `macos-latest`.
 - **Native iOS (`@capacitor/ios` + Swift `AVPlayer`):** Background audio, AirPods media events, `MPNowPlayingInfoCenter` lock-screen controls, and `.ipa` workflow for AltStore / SideStore sideloading.
 - **Linux Desktop (`AppImage` / `.deb`):** Electron packaging, MPRIS D-Bus media controls, and system tray testing across GNOME/KDE.
 - **Deferred Audio & Sync Backlog:** **Blend Mode** (multi-slice interval playback), **Spatial / 8D / Concert DSP** (reliable cross-platform audio pipeline), and **Device Handoff** (sub-second live state takeover).
-- **Android Release Signing & Automated UI Tests:** Play/release keystore CI wiring and end-to-end Playwright / Espresso coverage.
+- **Automated UI & E2E Tests:** End-to-end Playwright / Espresso coverage across Web, Electron, and Android.
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md) before opening a PR!
 
