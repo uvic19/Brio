@@ -1,14 +1,12 @@
 import { useState } from 'react';
 import {
   ArrowLeft,
-  AudioLines,
   BarChart3,
   BookOpen,
   ChevronRight,
   Disc3,
   FolderPlus,
   Info,
-  Laptop,
   LayoutGrid,
   Palette,
   RefreshCw,
@@ -20,7 +18,6 @@ import {
 } from 'lucide-react';
 import { ENABLE_YOUTUBE_SESSION_CONTROLS } from '../config/featureFlags';
 import { THEME_PRESETS } from '../config/themes';
-import { DSP_MODES } from '../services/audioDsp';
 import { getRuntimePlatform } from '../services/nativeBridge';
 
 function SettingsSection({ title, children }) {
@@ -81,16 +78,10 @@ export function SettingsPage({
   themeId,
   playerView,
   customThemeColor,
-  dspMode = 'off',
-  isDspBypassed = false,
-  handoffDevice = null,
-  isCurrentDeviceActive = true,
   onBack,
   onChangeTheme,
   onChangeCustomThemeColor,
   onChangePlayerView,
-  onChangeDspMode,
-  onTakeoverHandoff,
   customLibraries = [],
   onAddCustomLibrary,
   onRenameCustomLibrary,
@@ -139,7 +130,7 @@ export function SettingsPage({
       : 'Check for updates';
 
   const showAppearance = matchesQuery('accent color theme preset custom player view turntable classic cd');
-  const showPlayback = matchesQuery('youtube session android login playback device handoff active spatial 8d concert dsp');
+  const showPlayback = ENABLE_YOUTUBE_SESSION_CONTROLS && !isWeb && matchesQuery('youtube session android login playback');
   const showLibrary = matchesQuery('wrapped analytics neglected export sync clean duplicate reset rotation custom libraries collections pills gym');
   const showApp = matchesQuery('updates guide info version changelog');
 
@@ -269,102 +260,36 @@ export function SettingsPage({
       )}
 
       {showPlayback && (
-        <SettingsSection title="Playback & Devices">
-          {matchesQuery('spatial 8d concert dsp audio mode') && onChangeDspMode && (
-            <SettingsRow
-              icon={AudioLines}
-              title="Audio DSP Mode"
-              description={
-                isWeb
-                  ? 'Requires Windows Desktop (Electron) — Web uses YouTube iframe audio'
-                  : isDspBypassed
-                  ? 'Bypassed on current track (playing via YouTube iframe fallback)'
-                  : 'Optional Spatial widening, 8D orbital pan, or Live Concert hall'
-              }
-              right={
-                <div className="flex flex-wrap gap-1.5">
-                  {DSP_MODES.map((mode) => (
-                    <button
-                      key={mode.id}
-                      type="button"
-                      disabled={isWeb && mode.id !== 'off'}
-                      onClick={() => onChangeDspMode(mode.id)}
-                      title={isWeb && mode.id !== 'off' ? 'Available on Windows Desktop (Electron)' : mode.description}
-                      className={`skin-pill px-3 py-1 text-xs border transition-colors ${
-                        dspMode === mode.id
-                          ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)] cursor-pointer'
-                          : isWeb && mode.id !== 'off'
-                          ? 'border-white/8 bg-white/[0.02] text-[var(--text-faint)] cursor-not-allowed opacity-50'
-                          : 'border-white/10 bg-white/[0.04] text-[var(--text-dim)] hover:text-[var(--text)] cursor-pointer'
-                      }`}
-                    >
-                      {mode.label}
-                    </button>
-                  ))}
-                </div>
-              }
-            />
-          )}
-
-          {matchesQuery('device handoff active sync phone laptop') && (
-            <SettingsRow
-              icon={platform === 'capacitor' ? Smartphone : Laptop}
-              title="Device Handoff"
-              description={
-                handoffDevice && !isCurrentDeviceActive
-                  ? `Active on ${handoffDevice.deviceName || 'another device'} • Tap to resume here`
-                  : 'Instant remote playback switching across Phone & Laptop'
-              }
-              right={
-                handoffDevice && !isCurrentDeviceActive && onTakeoverHandoff ? (
+        <SettingsSection title="Playback">
+          <SettingsRow
+            icon={Youtube}
+            title="YouTube Session"
+            description={
+              youtubeSessionConnected
+                ? 'Connected locally on this device'
+                : 'Connect for authenticated Android playback'
+            }
+            right={
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={onConnectYouTubeSession}
+                  className="skin-pill px-3.5 py-1.5 text-xs font-semibold border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)] cursor-pointer"
+                >
+                  {youtubeSessionConnected ? 'Reconnect' : 'Connect'}
+                </button>
+                {youtubeSessionConnected && (
                   <button
                     type="button"
-                    onClick={onTakeoverHandoff}
-                    className="skin-pill px-3.5 py-1.5 text-xs font-semibold bg-[var(--accent)] text-[#070709] cursor-pointer hover:opacity-90"
+                    onClick={onClearYouTubeSession}
+                    className="skin-pill px-3.5 py-1.5 text-xs border border-white/12 bg-white/5 text-[var(--text-dim)] hover:text-[var(--text)] cursor-pointer"
                   >
-                    Switch Here
+                    Clear
                   </button>
-                ) : (
-                  <span className="skin-pill inline-flex items-center gap-1.5 px-3 py-1 text-[11px] font-medium border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)]" />
-                    This device
-                  </span>
-                )
-              }
-            />
-          )}
-
-          {ENABLE_YOUTUBE_SESSION_CONTROLS && !isWeb && matchesQuery('youtube session android login playback') && (
-            <SettingsRow
-              icon={Youtube}
-              title="YouTube Session"
-              description={
-                youtubeSessionConnected
-                  ? 'Connected locally on this device'
-                  : 'Connect for authenticated Android playback'
-              }
-              right={
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={onConnectYouTubeSession}
-                    className="skin-pill px-3.5 py-1.5 text-xs font-semibold border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)] cursor-pointer"
-                  >
-                    {youtubeSessionConnected ? 'Reconnect' : 'Connect'}
-                  </button>
-                  {youtubeSessionConnected && (
-                    <button
-                      type="button"
-                      onClick={onClearYouTubeSession}
-                      className="skin-pill px-3.5 py-1.5 text-xs border border-white/12 bg-white/5 text-[var(--text-dim)] hover:text-[var(--text)] cursor-pointer"
-                    >
-                      Clear
-                    </button>
-                  )}
-                </div>
-              }
-            />
-          )}
+                )}
+              </div>
+            }
+          />
         </SettingsSection>
       )}
 

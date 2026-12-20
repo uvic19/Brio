@@ -18,8 +18,7 @@ const featureGroups = [
       ['Turntable & Classic Players', 'Spinning CD artwork with outer progress ring and drag-to-seek, or compact Classic timeline mode.'],
       ['Background playback', 'Electron and Android support native/background playback and platform media controls.'],
       ['Audio / Video Mode', 'Web and Electron can switch from audio to a matched official music video at the synchronized position.'],
-      ['Audio DSP (Electron)', 'Optional Spatial, 8D, and Live Concert modes on Windows Desktop (Electron); Web uses YouTube iframe audio.'],
-      ['Device Handoff & Brio Wrapped', 'Switch active playback between devices and inspect Top Tracks, Top Artists, Neglected Gems, and JSON/CSV backups.'],
+      ['Brio Wrapped', 'Inspect Top Tracks, Top Artists, Neglected Gems, and export JSON/CSV library backups.'],
     ],
   },
   {
@@ -42,7 +41,7 @@ const featureGroups = [
 
 const platformRows = [
   ['Web / Mac & iOS PWA', true, true, 'Browser playback, library, Explore, Search, lyrics, themes, Video Mode, and Safari/Chrome PWA install.'],
-  ['Electron / Windows', true, true, 'Everything in Web plus native desktop playback, Audio DSP modes, tray controls, and automatic app updates.'],
+  ['Electron / Windows', true, true, 'Everything in Web plus native desktop playback, tray controls, and automatic app updates.'],
   ['Android', true, false, 'Native Media3 background audio, lock-screen controls, home-screen widget, library, lyrics, and live updates.'],
 ];
 
@@ -52,7 +51,7 @@ const releaseHistory = [
   ['v1.0.2', 'Android playback stabilization', 'Queue identity/history fixes, foreground-service startup correction, native playback race protection, and phone layout refinements.'],
   ['v1.1.0', 'Lyrics & Video', 'Live Lyrics, Web/Electron Audio and Video Mode, trusted official-video matching, themes and custom accents, Electron updater, and Android live-update plumbing.'],
   ['v1.1.1', 'Playback polish', 'Touch-friendly lyrics font controls, larger phone Turntable controls, and Smart Rotation queue ordering aligned with the rotation heap on Android.'],
-  ['v1.2.0', 'Current release', 'Home overview, full-width Explore (Trending by Year & Artist + Not in Library), dedicated Search page, Web/Electron right-click menu, Brio Wrapped + JSON/CSV export, Device Handoff, Electron Audio DSP, Android widget, and Mac/iOS PWA guide.'],
+  ['v1.2.0', 'Current release', 'Home overview, full-width Explore (Trending by Year & Artist, Playlists & Not in Library), dedicated Search page, Custom Libraries, Web/Electron right-click menu, Brio Wrapped + JSON/CSV export, Android widget, and Mac/iOS PWA guide.'],
 ];
 
 function FeatureSection({ title, items }) {

@@ -11,7 +11,7 @@ export function BottomNav({ activePage, onNavigate }) {
   return (
     <nav
       aria-label="Mobile navigation"
-      className="sm:hidden shrink-0 border-t border-white/10 bg-[var(--bg)]/95 backdrop-blur-xl px-2 pt-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))] grid grid-cols-4 gap-1"
+      className="sm:hidden shrink-0 border-t border-white/10 bg-[var(--bg)]/95 backdrop-blur-xl px-3 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] grid grid-cols-4 gap-1.5"
     >
       {NAV_ITEMS.map((item) => {
         const NavIcon = item.icon;
@@ -22,14 +22,14 @@ export function BottomNav({ activePage, onNavigate }) {
             type="button"
             onClick={() => onNavigate?.(item.id)}
             aria-current={isActive ? 'page' : undefined}
-            className={`flex flex-col items-center justify-center gap-0.5 py-1 rounded-xl transition-colors cursor-pointer ${
+            className={`flex flex-col items-center justify-center gap-1 py-2 rounded-2xl transition-colors cursor-pointer ${
               isActive
                 ? 'text-[var(--accent)] bg-[var(--accent-soft)]'
                 : 'text-[var(--text-dim)] hover:text-[var(--text)]'
             }`}
           >
-            {NavIcon && <NavIcon className="w-4 h-4" />}
-            <span className="text-[10px] font-medium leading-none">{item.label}</span>
+            {NavIcon && <NavIcon className="w-5 h-5" />}
+            <span className="text-[11px] font-medium leading-none">{item.label}</span>
           </button>
         );
       })}
