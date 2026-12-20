@@ -143,7 +143,6 @@ export default function App() {
   const [showExitHint, setShowExitHint] = useState(false);
   const [requiresYouTubeSession, setRequiresYouTubeSession] = useState(false);
   const [youtubeSessionConnected, setYouTubeSessionConnected] = useState(false);
-  const [showYouTubeSessionPrompt, setShowYouTubeSessionPrompt] = useState(false);
   const [lyricsStatus, setLyricsStatus] = useState('empty');
   const [lyricsKind, setLyricsKind] = useState('empty');
   const [lyricsLines, setLyricsLines] = useState([]);
@@ -474,7 +473,6 @@ export default function App() {
       if (isCancelled) return;
       const isConnected = Boolean(status?.connected);
       setYouTubeSessionConnected(isConnected);
-      setShowYouTubeSessionPrompt(!isConnected);
     });
     return () => {
       isCancelled = true;
@@ -1057,7 +1055,6 @@ export default function App() {
       await ytPlayerRef.current?.connectYouTubeSession?.();
       setYouTubeSessionConnected(true);
       setRequiresYouTubeSession(false);
-      setShowYouTubeSessionPrompt(false);
       setAuthError('');
     } catch (err) {
       setAuthError(err?.message || 'Could not connect your YouTube session.');
@@ -1067,7 +1064,6 @@ export default function App() {
   const handleClearYouTubeSession = async () => {
     await ytPlayerRef.current?.clearYouTubeSession?.();
     setYouTubeSessionConnected(false);
-    setShowYouTubeSessionPrompt(true);
   };
 
   const PlayerComponent = playerView === 'turntable' ? TurntablePlayer : ClassicPlayer;

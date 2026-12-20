@@ -137,7 +137,11 @@ export class YouTubeWebPlayer {
   }
 
   play() {
-    if (!this.isReady) return;
+    if (!this.isReady) {
+      if (this.pendingVideoId) this.pendingVideoId.autoPlay = true;
+      else this.init();
+      return;
+    }
     if (this.volume > 0) {
       this.player?.unMute?.();
       this.player?.setVolume?.(this.volume);
