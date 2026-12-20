@@ -71,8 +71,8 @@ export class AudioDspController {
 
       this.panner.connect(this.ctx.destination);
       this.setMode(this.mode);
-    } catch {
-      // Ignore if media element cannot be captured due to CORS or double attach
+    } catch (err) {
+      console.warn('[Brio DSP] Failed to attach Web Audio DSP:', err);
     }
   }
 

@@ -82,6 +82,7 @@ export function SettingsPage({
   playerView,
   customThemeColor,
   dspMode = 'off',
+  isDspBypassed = false,
   handoffDevice = null,
   isCurrentDeviceActive = true,
   onBack,
@@ -276,6 +277,8 @@ export function SettingsPage({
               description={
                 isWeb
                   ? 'Requires Windows Desktop (Electron) — Web uses YouTube iframe audio'
+                  : isDspBypassed
+                  ? 'Bypassed on current track (playing via YouTube iframe fallback)'
                   : 'Optional Spatial widening, 8D orbital pan, or Live Concert hall'
               }
               right={

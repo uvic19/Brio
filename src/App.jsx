@@ -154,6 +154,7 @@ export default function App() {
   const [customThemeColor, setCustomThemeColor] = useState(initialPrefs.customThemeColor);
   const [playerView, setPlayerView] = useState(initialPrefs.playerView);
   const [dspMode, setDspMode] = useState(initialPrefs.dspMode);
+  const [electronEngine, setElectronEngine] = useState('native');
   const [customLibraries, setCustomLibraries] = useState(initialPrefs.customLibraries);
   const [handoffDevice, setHandoffDevice] = useState(null);
   const [contextMenu, setContextMenu] = useState(null);
@@ -575,6 +576,9 @@ export default function App() {
         } else if (state === 2) {
           setIsPlaying(false);
         }
+      },
+      onEngineChange: (engine) => {
+        setElectronEngine(engine);
       },
       onAuthRequired: () => {
         setRequiresYouTubeSession(ENABLE_YOUTUBE_SESSION_CONTROLS);
@@ -1481,6 +1485,7 @@ export default function App() {
                     customThemeColor={customThemeColor}
                     playerView={playerView}
                     dspMode={dspMode}
+                    isDspBypassed={electronEngine === 'iframe'}
                     handoffDevice={handoffDevice}
                     isCurrentDeviceActive={!handoffDevice?.deviceId || handoffDevice.deviceId === deviceIdRef.current}
                     updateStatus={updateStatus}
