@@ -54,6 +54,7 @@ export class YouTubeWebPlayer {
     this.player = null;
     this.hostContainer = null;
     this.isReady = false;
+    this.shouldAutoPlay = false;
     this.pendingVideoId = null;
     this.volume = 80;
   }
@@ -101,6 +102,9 @@ export class YouTubeWebPlayer {
             resolve();
           },
           onStateChange: (event) => {
+            if (event.data === YT.PlayerState.CUED && this.shouldAutoPlay) {
+              this.player?.playVideo?.();
+            }
             if (event.data === YT.PlayerState.ENDED) this.onEnded?.();
             this.onStateChange?.(event.data);
           },
@@ -114,6 +118,7 @@ export class YouTubeWebPlayer {
 
   async loadAndPlay(videoId, startSeconds = 0) {
     if (!videoId || videoId.startsWith('ytm-')) return;
+    this.shouldAutoPlay = true;
     if (!this.isReady) {
       this.pendingVideoId = { videoId, startSeconds, autoPlay: true };
       await this.init();
@@ -128,6 +133,7 @@ export class YouTubeWebPlayer {
 
   async cue(videoId, startSeconds = 0) {
     if (!videoId || videoId.startsWith('ytm-')) return;
+    this.shouldAutoPlay = false;
     if (!this.isReady) {
       this.pendingVideoId = { videoId, startSeconds, autoPlay: false };
       await this.init();
@@ -137,6 +143,7 @@ export class YouTubeWebPlayer {
   }
 
   play() {
+    this.shouldAutoPlay = true;
     if (!this.isReady) {
       if (this.pendingVideoId) this.pendingVideoId.autoPlay = true;
       else this.init();
@@ -150,11 +157,25 @@ export class YouTubeWebPlayer {
   }
 
   pause() {
+    this.shouldAutoPlay = false;
     if (this.isReady) this.player?.pauseVideo();
   }
 
   seekTo(seconds) {
-    if (this.isReady) this.player?.seekTo(seconds, true);
+    const clamped = Math.max(0, Number(seconds) || 0);
+    if (!this.isReady) {
+      if (this.pendingVideoId) this.pendingVideoId.startSeconds = clamped;
+      return;
+    }
+    this.player?.seekTo(clamped, true);
+    if (this.shouldAutoPlay) {
+      this.player?.playVideo();
+      window.setTimeout(() => {
+        if (this.shouldAutoPlay && this.isReady && this.player?.getPlayerState?.() === 2) {
+          this.player.playVideo();
+        }
+      }, 250);
+    }
   }
 
   setVolume(volume) {
