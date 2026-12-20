@@ -1,6 +1,5 @@
 <div align="center">
-  <img src="public/brio-icon-dark.png" alt="Brio Logo" width="88" height="88" />
-  <h1>Brio</h1>
+  <img src="public/brio-banner.jpg" alt="Brio" width="680" />
   <p><strong>A minimal, dark-themed, cross-platform personal music player powered by Smart Rotation and your YouTube Music playlists.</strong></p>
 
   <p>
