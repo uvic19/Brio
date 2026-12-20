@@ -74,6 +74,8 @@ export class CapacitorAudioPlayer {
         else if (event?.action === 'prev') this.onPrev?.();
       });
       const autoHandle = await BrioMedia.addListener('trackAutoAdvanced', (event) => {
+        this.usingFallback = false;
+        this.fallbackPlayer?.pause();
         if (event?.videoId) this.onAutoAdvance?.(event.videoId);
       });
       this.listeners.push(stateHandle, errHandle, cmdHandle, autoHandle);
@@ -104,6 +106,8 @@ export class CapacitorAudioPlayer {
   }
 
   advanceNativeQueue() {
+    this.usingFallback = false;
+    this.fallbackPlayer?.pause();
     return BrioMedia.advanceNativeQueue();
   }
 

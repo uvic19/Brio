@@ -1,2 +1,2 @@
-// Keep YouTube WebView session prompt hidden so users only sign in once with Google.
-export const ENABLE_YOUTUBE_SESSION_CONTROLS = false;
+// Show YouTube WebView session controls in Settings and on LOGIN_REQUIRED errors (never nag on Home).
+export const ENABLE_YOUTUBE_SESSION_CONTROLS = true;

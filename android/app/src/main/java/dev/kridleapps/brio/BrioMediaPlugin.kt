@@ -393,7 +393,6 @@ class BrioMediaPlugin : Plugin() {
         throw IllegalStateException("All Innertube clients failed for $videoId")
     }
 
-    @Synchronized
     private fun resolveNewPipeAudioUrl(videoId: String, forceRefresh: Boolean = false): String {
         val now = System.currentTimeMillis()
         if (!forceRefresh) {

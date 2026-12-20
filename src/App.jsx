@@ -1350,23 +1350,6 @@ export default function App() {
                         )}
                       </>
                     )}
-                    {ENABLE_YOUTUBE_SESSION_CONTROLS && showYouTubeSessionPrompt && getRuntimePlatform() === 'capacitor' && !youtubeSessionConnected && (
-                      <div className="skin-tile p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div>
-                          <p className="text-sm font-medium">Connect YouTube for Android playback</p>
-                          <p className="text-xs text-[var(--text-dim)]">
-                            Brio will reuse your Google/YouTube Music session on this phone. Your cookies stay on-device.
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={handleConnectYouTubeSession}
-                          className="skin-pill shrink-0 px-4 py-2 text-xs font-semibold bg-[var(--accent)] text-[#070709] cursor-pointer"
-                        >
-                          Connect YouTube Session
-                        </button>
-                      </div>
-                    )}
                     {uxState === 'loading' && <LibrarySkeleton />}
                     {uxState === 'error' && (
                       <ErrorBanner
