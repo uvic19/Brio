@@ -3,11 +3,14 @@ import {
   ArrowLeft,
   BarChart3,
   Clock,
+  Disc3,
   Download,
   Flame,
   Music2,
   Play,
   Sparkles,
+  Trophy,
+  UserRound,
 } from 'lucide-react';
 import { ErrorBanner } from './StatusViews';
 import { TrackArtwork } from './TrackArtwork';
@@ -16,7 +19,7 @@ const SIXTY_DAYS_MS = 60 * 24 * 60 * 60 * 1000;
 
 function StatCard({ icon: Icon, label, value, sub }) {
   return (
-    <div className="skin-tile p-4 space-y-2">
+    <div className="skin-tile p-4 space-y-1.5">
       <div className="flex items-center justify-between gap-2">
         <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--text-faint)]">
           {label}
@@ -53,31 +56,47 @@ export function WrappedPage({
     const totalHours = (totalSeconds / 3600).toFixed(1);
 
     const artistCounts = new Map();
-    let topTrack = null;
     for (const track of tracks) {
       const plays = track.play_count || 0;
-      if (!topTrack || plays > (topTrack.play_count || 0)) {
-        topTrack = track;
-      }
       const primaryArtist = (track.artist || 'Unknown Artist').split(',')[0].trim();
-      artistCounts.set(primaryArtist, (artistCounts.get(primaryArtist) || 0) + plays);
+      if (primaryArtist && primaryArtist.toLowerCase() !== 'unknown artist') {
+        artistCounts.set(primaryArtist, (artistCounts.get(primaryArtist) || 0) + plays);
+      }
     }
 
-    let topArtist = '—';
-    let topArtistPlays = -1;
-    for (const [artist, plays] of artistCounts.entries()) {
-      if (plays > topArtistPlays) {
-        topArtist = artist;
-        topArtistPlays = plays;
-      }
-    }
+    const topArtists = [...artistCounts.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5)
+      .map(([name, plays]) => ({ name, plays }));
+
+    const topArtist = topArtists[0]?.name || '—';
+    const topArtistPlays = topArtists[0]?.plays || 0;
+
+    const topTracks = [...tracks]
+      .sort((a, b) => (b.play_count || 0) - (a.play_count || 0))
+      .slice(0, 5);
+    const topTrack = topTracks[0] || null;
 
     const cutoff = Date.now() - SIXTY_DAYS_MS;
     const neglected = tracks
       .filter((track) => !track.last_played_at || track.last_played_at < cutoff)
       .slice(0, 10);
 
-    return { totalPlays, totalHours, topArtist, topArtistPlays, topTrack, neglected };
+    const activeTracks = tracks.filter((track) => (track.play_count || 0) > 0).length;
+    const exploredPct = tracks.length > 0 ? Math.round((activeTracks / tracks.length) * 100) : 0;
+
+    return {
+      totalPlays,
+      totalHours,
+      topArtist,
+      topArtistPlays,
+      topArtists,
+      topTrack,
+      topTracks,
+      neglected,
+      exploredPct,
+      activeTracks,
+    };
   }, [tracks]);
 
   const handleExport = (format) => {
@@ -89,11 +108,14 @@ export function WrappedPage({
       onExportCsv();
       return;
     }
-    setExportNotice(`${format.toUpperCase()} export wiring activates in Step 3.`);
+    setExportNotice(`${format.toUpperCase()} export is ready.`);
   };
 
+  const maxTrackPlays = Math.max(1, stats.topTracks[0]?.play_count || 1);
+  const maxArtistPlays = Math.max(1, stats.topArtists[0]?.plays || 1);
+
   return (
-    <section className="max-w-4xl mx-auto px-4 sm:px-6 pt-5 pb-20 space-y-6">
+    <section className="w-full max-w-5xl mx-auto space-y-7 pb-12">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <button
@@ -105,11 +127,11 @@ export function WrappedPage({
             <ArrowLeft className="w-4 h-4" />
           </button>
           <div className="min-w-0">
-            <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight">
+            <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight">
               Brio Wrapped
             </h1>
-            <p className="text-xs text-[var(--text-dim)]">
-              Listening insights, neglected gems &amp; portable library backup
+            <p className="text-xs sm:text-sm text-[var(--text-dim)]">
+              Your listening story, top obsessions &amp; portable library backup
             </p>
           </div>
         </div>
@@ -166,17 +188,75 @@ export function WrappedPage({
             onClick={onBack}
             className="skin-pill px-4 py-2 text-xs font-semibold bg-[var(--accent)] text-[#070709] cursor-pointer hover:opacity-90"
           >
-            Back to Library
+            Back to Settings
           </button>
         </div>
       ) : (
         <>
+          <div className="relative overflow-hidden rounded-3xl border border-[var(--accent-border)] bg-gradient-to-br from-[var(--accent-soft)] via-[var(--surface)] to-[#070709] p-5 sm:p-7">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+              <div className="space-y-2.5 max-w-xl">
+                <span className="skin-pill inline-flex items-center gap-1.5 px-3 py-1 text-[11px] font-semibold bg-[var(--accent)] text-[#070709]">
+                  <Trophy className="w-3 h-3" />
+                  Your #1 Soundscape
+                </span>
+                <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight">
+                  {stats.topArtist !== '—'
+                    ? `${stats.topArtist} led your rotation`
+                    : 'Your rotation is warming up'}
+                </h2>
+                <p className="text-xs sm:text-sm text-[var(--text-dim)] leading-relaxed">
+                  You&apos;ve logged{' '}
+                  <span className="font-mono-num text-[var(--text)] font-semibold">
+                    {stats.totalPlays} plays
+                  </span>{' '}
+                  ({stats.totalHours}h) across{' '}
+                  <span className="font-mono-num text-[var(--text)] font-semibold">
+                    {stats.exploredPct}%
+                  </span>{' '}
+                  of your {tracks.length}-track library.
+                </p>
+              </div>
+
+              {stats.topTrack && (
+                <button
+                  type="button"
+                  onClick={() => onPlayTrack?.(stats.topTrack)}
+                  onContextMenu={(e) => onTrackContextMenu?.(e, stats.topTrack)}
+                  className="skin-tile p-3 flex items-center gap-3.5 hover:bg-white/[0.08] transition-colors cursor-pointer text-left shrink-0 sm:max-w-xs"
+                >
+                  <div className="w-14 h-14 rounded-xl overflow-hidden bg-white/10 shrink-0">
+                    <TrackArtwork
+                      videoId={stats.topTrack.videoId}
+                      src={stats.topTrack.artworkUrl || stats.topTrack.cover_url}
+                      alt={stats.topTrack.title}
+                      width={56}
+                      height={56}
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--accent)]">
+                      Top Track
+                    </p>
+                    <p className="text-sm font-semibold text-[var(--text)] truncate">
+                      {stats.topTrack.title}
+                    </p>
+                    <p className="text-xs text-[var(--text-dim)] truncate">
+                      {stats.topTrack.artist}
+                    </p>
+                  </div>
+                </button>
+              )}
+            </div>
+          </div>
+
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <StatCard
               icon={Flame}
               label="Total Plays"
               value={stats.totalPlays}
-              sub={`${tracks.length} library tracks`}
+              sub={`${stats.activeTracks} tracks spun`}
             />
             <StatCard
               icon={Clock}
@@ -191,16 +271,118 @@ export function WrappedPage({
               sub={stats.topArtistPlays > 0 ? `${stats.topArtistPlays} plays` : 'Start spinning'}
             />
             <StatCard
-              icon={Music2}
-              label="Top Track"
-              value={stats.topTrack?.title || '—'}
-              sub={stats.topTrack?.artist || 'No plays recorded'}
+              icon={Disc3}
+              label="Library Explored"
+              value={`${stats.exploredPct}%`}
+              sub={`${tracks.length} total tracks`}
             />
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="space-y-2.5">
+              <div className="flex items-center gap-2 px-1">
+                <Music2 className="w-4 h-4 text-[var(--accent)]" />
+                <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--text-dim)]">
+                  Top 5 Tracks
+                </h2>
+              </div>
+              <div className="skin-tile divide-y divide-white/[0.06] overflow-hidden">
+                {stats.topTracks.map((track, idx) => {
+                  const key = track.videoId || track.youtube_id || track.id;
+                  const plays = track.play_count || 0;
+                  const pct = Math.max(8, Math.round((plays / maxTrackPlays) * 100));
+                  return (
+                    <div
+                      key={key}
+                      onContextMenu={(e) => onTrackContextMenu?.(e, track)}
+                      className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-white/[0.03] transition-colors"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onPlayTrack?.(track)}
+                        className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer group"
+                      >
+                        <span className="font-mono-num text-xs font-bold text-[var(--accent)] w-5 shrink-0">
+                          #{idx + 1}
+                        </span>
+                        <div className="w-10 h-10 rounded-lg overflow-hidden bg-white/6 shrink-0">
+                          <TrackArtwork
+                            videoId={track.videoId}
+                            src={track.artworkUrl || track.cover_url}
+                            alt={track.title}
+                            width={40}
+                            height={40}
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <p className="text-sm font-medium text-[var(--text)] truncate group-hover:text-[var(--accent)]">
+                            {track.title}
+                          </p>
+                          <div className="h-1.5 w-full rounded-full bg-white/[0.06] overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-[var(--accent)]"
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        </div>
+                      </button>
+                      <span className="font-mono-num text-xs text-[var(--text-dim)] shrink-0">
+                        {plays} plays
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-2.5">
+              <div className="flex items-center gap-2 px-1">
+                <UserRound className="w-4 h-4 text-[var(--accent)]" />
+                <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--text-dim)]">
+                  Top 5 Artists
+                </h2>
+              </div>
+              <div className="skin-tile divide-y divide-white/[0.06] overflow-hidden">
+                {stats.topArtists.length === 0 ? (
+                  <div className="p-5 text-xs text-[var(--text-dim)]">
+                    Play a few tracks to build your artist leaderboard.
+                  </div>
+                ) : (
+                  stats.topArtists.map((artist, idx) => {
+                    const pct = Math.max(10, Math.round((artist.plays / maxArtistPlays) * 100));
+                    return (
+                      <div key={artist.name} className="px-4 py-3.5 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span className="font-mono-num text-xs font-bold text-[var(--accent)] w-5 shrink-0">
+                              #{idx + 1}
+                            </span>
+                            <p className="text-sm font-medium text-[var(--text)] truncate">
+                              {artist.name}
+                            </p>
+                          </div>
+                          <span className="font-mono-num text-xs text-[var(--text-dim)] shrink-0">
+                            {artist.plays} plays
+                          </span>
+                        </div>
+                        <div className="h-1.5 w-full rounded-full bg-white/[0.06] overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-[var(--accent)]"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
           </div>
 
           <div className="space-y-2.5">
             <div className="flex items-center justify-between px-1">
-              <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--text-faint)]">
+              <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--text-dim)]">
                 60+ Days Neglected Gems
               </h2>
               <span className="text-xs font-mono-num text-[var(--text-dim)]">
@@ -215,7 +397,7 @@ export function WrappedPage({
             ) : (
               <div className="skin-tile divide-y divide-white/[0.06] overflow-hidden">
                 {stats.neglected.map((track) => {
-                  const key = track.youtube_id || track.id;
+                  const key = track.videoId || track.youtube_id || track.id;
                   return (
                     <div
                       key={key}

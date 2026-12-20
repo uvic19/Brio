@@ -1,25 +1,25 @@
-import { ArrowLeft, Check, Download, Headphones, Monitor, Smartphone, X } from 'lucide-react';
+import { ArrowLeft, Check, Download, Headphones, Laptop, Monitor, ShieldAlert, Smartphone, Wrench, X } from 'lucide-react';
 
 const featureGroups = [
   {
     title: 'Library and discovery',
     items: [
       ['YouTube Music import', 'Import a YouTube Music playlist into your Brio library and keep track identity, artwork, artist, album, and duration.'],
-      ['Global search', 'Search your library and public YouTube Music results, then play or add a result.'],
-      ['Smart Rotation', 'Ranks eligible tracks using play history, recency, decay, cooldowns, Spotlight, Snooze, and Gym state.'],
+      ['Explore & Dedicated Search', 'Browse Trending by Year (2026–90s), Spotlight by Artist, and search both your library and YouTube Music with a Not in Library filter.'],
+      ['Smart Rotation', 'Ranks eligible tracks using play history, recency, decay, cooldowns, Spotlight, and Gym state.'],
       ['Pills', 'Fresh, Gym, and 60+ Days Unheard are quick filters for focused listening.'],
       ['Up Next and Previous', 'Queue upcoming tracks and move through a bounded previous-track history.'],
       ['Sync & Clean', 'Synchronize library data, resolve duplicates, and identify dead links.'],
     ],
   },
   {
-    title: 'Playback',
+    title: 'Playback & Insights',
     items: [
-      ['Turntable player', 'Spinning CD artwork, poster tint, outer progress ring, and rotational drag-to-seek.'],
-      ['Classic player', 'A compact artwork player with a conventional timeline and controls.'],
-      ['Playback controls', 'Play/pause, previous, next, seek, volume, Gym, Spotlight, Snooze, and the persistent mini-player.'],
+      ['Turntable & Classic Players', 'Spinning CD artwork with outer progress ring and drag-to-seek, or compact Classic timeline mode.'],
       ['Background playback', 'Electron and Android support native/background playback and platform media controls.'],
-      ['Audio / Video Mode', 'Web and Electron can switch from the audio track to a matched official music video and return to audio at the synchronized position.'],
+      ['Audio / Video Mode', 'Web and Electron can switch from audio to a matched official music video at the synchronized position.'],
+      ['Audio DSP (Electron)', 'Optional Spatial, 8D, and Live Concert modes on Windows Desktop (Electron); Web uses YouTube iframe audio.'],
+      ['Device Handoff & Brio Wrapped', 'Switch active playback between devices and inspect Top Tracks, Top Artists, Neglected Gems, and JSON/CSV backups.'],
     ],
   },
   {
@@ -34,25 +34,25 @@ const featureGroups = [
     title: 'Themes and account',
     items: [
       ['Dark visual system', 'Brio uses the Obsidian Precision dark interface with glass surfaces and neon-pastel accents.'],
-      ['Accent themes', 'Choose Coral, Mint, Lilac, or a custom accent color.'],
-      ['Player view', 'Choose Turntable or Classic as the default player view.'],
+      ['Accent themes', 'Choose Coral, Mint, Lilac, or pick any live custom accent color in Settings.'],
       ['Google account sync', 'Sign in to synchronize your library, playback state, Smart Rotation data, and preferences through Firebase.'],
     ],
   },
 ];
 
 const platformRows = [
-  ['Web', true, true, 'Browser playback, library, lyrics, themes, search, and Video Mode.'],
-  ['Electron / Windows', true, true, 'Everything in Web plus native desktop playback, tray controls, and automatic app updates.'],
-  ['Android', true, false, 'Native Media3 background audio, lock-screen controls, library, lyrics, themes, and Android live updates.'],
+  ['Web / Mac & iOS PWA', true, true, 'Browser playback, library, Explore, Search, lyrics, themes, Video Mode, and Safari/Chrome PWA install.'],
+  ['Electron / Windows', true, true, 'Everything in Web plus native desktop playback, Audio DSP modes, tray controls, and automatic app updates.'],
+  ['Android', true, false, 'Native Media3 background audio, lock-screen controls, home-screen widget, library, lyrics, and live updates.'],
 ];
 
 const releaseHistory = [
-  ['v1.0.0', 'Core daily driver', 'Library, Firebase sign-in/sync, Smart Rotation, Pills, Gym tagging, Turntable and Classic players, Web/Electron/Android shells, native Android background audio, and the public website foundation.'],
-  ['v1.0.1', 'Cross-platform stability', 'NewPipe Android stream extraction, Media3 background playback, lock-screen controls, Electron OAuth, native playback progress, queue prefetch, and playback lifecycle fixes.'],
-  ['v1.0.2', 'Android playback stabilization', 'Queue identity and history fixes, foreground-service startup correction, native playback race protection, hidden unsupported YouTube-session controls, phone layout refinements, and release-CI corrections.'],
-  ['v1.1.0', 'Current release', 'Live Lyrics, Web/Electron Audio and Video Mode, trusted official-video matching, themes and custom accents, Electron updater, Android live-update plumbing, the Brio Guide, and related tests.'],
+  ['v1.0.0', 'Core daily driver', 'Library, Firebase sign-in/sync, Smart Rotation, Pills, Gym tagging, Turntable and Classic players, Web/Electron/Android shells, and native Android background audio.'],
+  ['v1.0.1', 'Cross-platform stability', 'NewPipe Android stream extraction, Media3 background playback, lock-screen controls, Electron OAuth, native playback progress, and queue prefetch.'],
+  ['v1.0.2', 'Android playback stabilization', 'Queue identity/history fixes, foreground-service startup correction, native playback race protection, and phone layout refinements.'],
+  ['v1.1.0', 'Lyrics & Video', 'Live Lyrics, Web/Electron Audio and Video Mode, trusted official-video matching, themes and custom accents, Electron updater, and Android live-update plumbing.'],
   ['v1.1.1', 'Playback polish', 'Touch-friendly lyrics font controls, larger phone Turntable controls, and Smart Rotation queue ordering aligned with the rotation heap on Android.'],
+  ['v1.2.0', 'Current release', 'Home overview, full-width Explore (Trending by Year & Artist + Not in Library), dedicated Search page, Web/Electron right-click menu, Brio Wrapped + JSON/CSV export, Device Handoff, Electron Audio DSP, Android widget, and Mac/iOS PWA guide.'],
 ];
 
 function FeatureSection({ title, items }) {
@@ -73,7 +73,7 @@ function FeatureSection({ title, items }) {
 
 export function InfoPage({ onBack, appVersion }) {
   return (
-    <section className="mx-auto w-full max-w-5xl space-y-8 pb-10">
+    <section className="mx-auto w-full max-w-5xl space-y-8 pb-12">
       <div className="flex items-center justify-between gap-3">
         <button
           type="button"
@@ -87,14 +87,88 @@ export function InfoPage({ onBack, appVersion }) {
           <p className="font-mono-num text-[10px] uppercase tracking-[0.14em] text-[var(--text-faint)]">Brio Guide</p>
           <h1 className="font-display text-2xl font-bold tracking-tight">How Brio works</h1>
         </div>
-        <span className="w-16" aria-hidden="true" />
+        <span className="font-mono-num text-xs text-[var(--accent)]">v{appVersion || '1.2.0'}</span>
       </div>
 
-      <div className="rounded-2xl border border-[var(--glass-border)] bg-[var(--glass-bg)] p-5 sm:p-7 shadow-lg backdrop-blur-xl">
-        <p className="text-sm leading-6 text-[var(--text-dim)]">
-          Brio is a dark, personal music player built around your YouTube Music library. Import once, then let Smart Rotation decide what deserves attention while you keep control of the queue, playback, lyrics, and player style.
+      <div className="rounded-2xl border border-[var(--accent-border)] bg-[var(--accent-soft)] p-5 sm:p-6 space-y-3">
+        <div className="flex items-center gap-2.5">
+          <Laptop className="w-5 h-5 text-[var(--accent)] shrink-0" />
+          <h2 className="font-display text-base sm:text-lg font-bold tracking-tight">
+            Mac &amp; iPhone Users (Install as a Standalone App via PWA)
+          </h2>
+        </div>
+        <p className="text-xs sm:text-sm leading-relaxed text-[var(--text)]">
+          Even before native macOS (<code className="font-mono-num">.dmg</code>) and iOS (<code className="font-mono-num">.ipa</code>) builds arrive in <code className="font-mono-num">v1.3.0</code>, Mac and iPhone users can install Brio right now as a clean standalone app:
         </p>
-        <p className="mt-3 font-mono-num text-xs text-[var(--text-faint)]">Installed build: v{appVersion || '1.0.2'}</p>
+        <ul className="space-y-1.5 text-xs text-[var(--text-dim)] list-disc pl-5">
+          <li>
+            <strong className="text-[var(--text)]">Mac (Safari 17+):</strong> Open{' '}
+            <code className="font-mono-num text-[var(--accent)]">brio.kridleapps.dev/app</code>, click{' '}
+            <strong>File → Add to Dock…</strong> in the menu bar, and launch Brio from your Dock like a native Mac app.
+          </li>
+          <li>
+            <strong className="text-[var(--text)]">Mac (Chrome / Edge / Arc):</strong> Click the{' '}
+            <strong>Install App</strong> icon on the right side of the address bar.
+          </li>
+          <li>
+            <strong className="text-[var(--text)]">iPhone / iPad (Safari):</strong> Tap the{' '}
+            <strong>Share</strong> button at the bottom → <strong>Add to Home Screen</strong>.
+          </li>
+        </ul>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="skin-tile p-5 space-y-3">
+          <div className="flex items-center gap-2">
+            <Headphones className="w-4 h-4 text-[var(--accent)]" />
+            <h2 className="font-display text-base font-bold">Quick Start: How to Use Brio</h2>
+          </div>
+          <ol className="space-y-2 text-xs leading-5 text-[var(--text-dim)] list-decimal pl-4">
+            <li><strong className="text-[var(--text)]">Sign in with Google</strong> so your library, play counts, and device handoff stay synced.</li>
+            <li>Open <strong className="text-[var(--text)]">Sync &amp; Clean</strong> and paste any public/unlisted YouTube or YouTube Music playlist URL.</li>
+            <li>Hit <strong className="text-[var(--text)]">Play Fresh Rotation</strong> on Home, or filter with <strong>Fresh</strong>, <strong>Gym</strong>, and <strong>60+ Days</strong> Pills.</li>
+            <li>Use <strong className="text-[var(--text)]">Explore</strong> or <strong className="text-[var(--text)]">Search</strong> (with the <em>Not in Library</em> filter) to add new tracks in one tap.</li>
+          </ol>
+        </div>
+
+        <div className="skin-tile p-5 space-y-3">
+          <div className="flex items-center gap-2">
+            <ShieldAlert className="w-4 h-4 text-[var(--accent)]" />
+            <h2 className="font-display text-base font-bold">When to Connect YouTube Session</h2>
+          </div>
+          <ul className="space-y-2 text-xs leading-5 text-[var(--text-dim)] list-disc pl-4">
+            <li>
+              <strong className="text-[var(--text)]">Usually NOT needed:</strong> Public tracks play automatically on Web, Windows Electron, and Android without a separate YouTube login.
+            </li>
+            <li>
+              <strong className="text-[var(--text)]">When to connect (Android only):</strong> Only tap <strong>Connect YouTube Session</strong> in Settings if a track shows <em>Sign in to confirm you&apos;re not a bot</em> or age-restricted errors.
+            </li>
+            <li>
+              <strong className="text-[var(--text)]">Privacy:</strong> Your YouTube session cookies stay strictly local on your device and are never uploaded to Brio servers.
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <div className="skin-tile p-5 space-y-3">
+        <div className="flex items-center gap-2">
+          <Wrench className="w-4 h-4 text-[var(--accent)]" />
+          <h2 className="font-display text-base font-bold">Troubleshooting</h2>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-3 text-xs text-[var(--text-dim)]">
+          <div className="space-y-1">
+            <p className="font-semibold text-[var(--text)]">Song won&apos;t play or skips</p>
+            <p>Some YouTube tracks are region-locked or embed-restricted on Web. On Android, open Settings → Connect YouTube Session; on Windows, use the Electron desktop app.</p>
+          </div>
+          <div className="space-y-1">
+            <p className="font-semibold text-[var(--text)]">Android background stops</p>
+            <p>Allow Notifications for Brio and set Battery usage to <strong>Unrestricted</strong> in Android App Info so Samsung/One UI does not sleep playback.</p>
+          </div>
+          <div className="space-y-1">
+            <p className="font-semibold text-[var(--text)]">DSP modes disabled on Web</p>
+            <p>Browser security blocks Web Audio effects on cross-origin YouTube iframes. Spatial, 8D, and Concert DSP work in the Windows Electron app.</p>
+          </div>
+        </div>
       </div>
 
       <div className="grid gap-8 lg:grid-cols-2">
@@ -125,36 +199,39 @@ export function InfoPage({ onBack, appVersion }) {
             </tbody>
           </table>
         </div>
-        <div className="grid gap-3 sm:grid-cols-3">
-          <div className="rounded-xl border border-white/[0.08] p-4"><Monitor className="h-4 w-4 text-[var(--accent)]" /><p className="mt-2 text-xs text-[var(--text-dim)]">Web is the accessible browser player.</p></div>
-          <div className="rounded-xl border border-white/[0.08] p-4"><Headphones className="h-4 w-4 text-[var(--accent)]" /><p className="mt-2 text-xs text-[var(--text-dim)]">Electron is the desktop daily-driver shell.</p></div>
-          <div className="rounded-xl border border-white/[0.08] p-4"><Smartphone className="h-4 w-4 text-[var(--accent)]" /><p className="mt-2 text-xs text-[var(--text-dim)]">Android is the native background-audio shell.</p></div>
-        </div>
-      </section>
-
-      <section className="space-y-3">
-        <h2 className="font-display text-lg font-bold tracking-tight">Updates</h2>
-        <div className="space-y-2 text-xs leading-5 text-[var(--text-dim)]">
-          <p><Download className="mr-2 inline h-4 w-4 text-[var(--accent)]" />Electron downloads Windows updates automatically and applies them after restart.</p>
-          <p><Smartphone className="mr-2 inline h-4 w-4 text-[var(--accent)]" />Android can receive compatible web-bundle updates without an APK reinstall. Native Android changes require a new APK.</p>
-          <p>Use Settings → App Updates to check an installed native build.</p>
-        </div>
       </section>
 
       <section className="space-y-3">
         <h2 className="font-display text-lg font-bold tracking-tight">Release history</h2>
-        <div className="divide-y divide-white/[0.07]">
-          {releaseHistory.map(([version, title, description]) => (
-            <div key={version} className="grid gap-1 py-3 sm:grid-cols-[7rem_12rem_minmax(0,1fr)] sm:gap-4">
-              <p className="font-mono-num text-xs text-[var(--accent)]">{version}</p>
-              <p className="text-sm font-medium">{title}</p>
-              <p className="text-xs leading-5 text-[var(--text-dim)]">{description}</p>
+        <div className="divide-y divide-white/[0.07] rounded-2xl border border-white/[0.08] px-4 sm:px-5">
+          {releaseHistory.map(([version, title, summary]) => (
+            <div key={version} className="flex flex-col gap-1 py-4 sm:flex-row sm:gap-6">
+              <span className="font-mono-num text-xs font-semibold text-[var(--accent)] sm:w-20 shrink-0">{version}</span>
+              <div>
+                <p className="text-sm font-medium">{title}</p>
+                <p className="mt-1 text-xs leading-5 text-[var(--text-dim)]">{summary}</p>
+              </div>
             </div>
           ))}
         </div>
       </section>
 
-      <p className="text-center text-[11px] text-[var(--text-faint)]">Brio keeps the player minimal: every active control has a current use.</p>
+      <section className="rounded-2xl border border-white/[0.08] bg-white/[0.03] p-5 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)]">
+            <Headphones className="h-5 w-5" />
+          </div>
+          <div>
+            <p className="text-sm font-semibold">Downloads &amp; source</p>
+            <p className="text-xs text-[var(--text-dim)]">Windows installer, Android APK, and Mac/iOS PWA live at brio.kridleapps.dev.</p>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2 text-xs text-[var(--text-dim)]">
+          <span className="skin-pill inline-flex items-center gap-1.5 border border-white/10 px-3 py-1.5"><Monitor className="h-3.5 w-3.5" /> Windows</span>
+          <span className="skin-pill inline-flex items-center gap-1.5 border border-white/10 px-3 py-1.5"><Smartphone className="h-3.5 w-3.5" /> Android</span>
+          <span className="skin-pill inline-flex items-center gap-1.5 border border-white/10 px-3 py-1.5"><Download className="h-3.5 w-3.5" /> Web / Mac PWA</span>
+        </div>
+      </section>
     </section>
   );
 }

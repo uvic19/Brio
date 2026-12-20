@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Calendar,
@@ -26,6 +26,7 @@ const MOOD_CHIPS = [
 ];
 
 const YEAR_BUCKETS = [
+  { id: '2026', label: '2026', query: 'top trending songs 2026' },
   { id: '2025', label: '2025', query: 'top trending songs 2025' },
   { id: '2024', label: '2024', query: 'best hit songs 2024' },
   { id: '2020s', label: '2020s', query: '2020s popular music hits' },
@@ -34,8 +35,16 @@ const YEAR_BUCKETS = [
   { id: '90s', label: '90s', query: '90s evergreen hit songs' },
 ];
 
-const FALLBACK_ARTISTS = ['Arijit Singh', 'A.R. Rahman', 'The Weeknd', 'Pritam', 'Shreya Ghoshal', 'Diljit Dosanjh'];
-const DISCOVER_CACHE_KEY = 'brio_discover_cache_v2';
+const FALLBACK_ARTISTS = ['Arijit Singh', 'A.R. Rahman', 'The Weeknd', 'Pritam', 'Shreya Ghoshal', 'Diljit Dosanjh', 'Anirudh Ravichander', 'Dua Lipa'];
+const DISCOVER_CACHE_KEY = 'brio_discover_cache_v3';
+
+function normalizeArtistKey(name) {
+  return String(name || '')
+    .toLowerCase()
+    .replace(/[&.\-_,]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
 
 function loadDiscoverCache() {
   try {
@@ -69,7 +78,7 @@ export function DiscoverPage({
   const [isForYou, setIsForYou] = useState(true);
   const [notInLibraryOnly, setNotInLibraryOnly] = useState(false);
   const [activeMood, setActiveMood] = useState('for_you');
-  const [activeYear, setActiveYear] = useState('2025');
+  const [activeYear, setActiveYear] = useState('2026');
   const [query, setQuery] = useState('');
   const [remoteTracks, setRemoteTracks] = useState([]);
   const [yearTracks, setYearTracks] = useState([]);
@@ -87,18 +96,22 @@ export function DiscoverPage({
 
   const artistChips = useMemo(() => {
     const counts = new Map();
+    const displayNames = new Map();
     for (const track of tracks) {
       const primary = (track.artist || '').split(',')[0].trim();
-      if (primary) {
-        counts.set(primary, (counts.get(primary) || 0) + (track.play_count || 1));
-      }
+      const key = normalizeArtistKey(primary);
+      if (!key || key === 'unknown artist' || key === 'various artists') continue;
+      if (!displayNames.has(key)) displayNames.set(key, primary);
+      counts.set(key, (counts.get(key) || 0) + (track.play_count || 1));
     }
-    const topFromLibrary = [...counts.entries()]
+    const topKeys = [...counts.entries()]
       .sort((a, b) => b[1] - a[1])
-      .map(([artist]) => artist)
-      .slice(0, 6);
-    const merged = [...new Set([...topFromLibrary, ...FALLBACK_ARTISTS])];
-    return merged.slice(0, 8);
+      .map(([key]) => key)
+      .slice(0, 5);
+    const topArtists = topKeys.map((key) => displayNames.get(key));
+    const topKeySet = new Set(topKeys);
+    const freshArtists = FALLBACK_ARTISTS.filter((name) => !topKeySet.has(normalizeArtistKey(name))).slice(0, 3);
+    return [...topArtists, ...freshArtists];
   }, [tracks]);
 
   const [activeArtist, setActiveArtist] = useState(() => artistChips[0] || FALLBACK_ARTISTS[0]);
@@ -201,12 +214,16 @@ export function DiscoverPage({
 
     let isCancelled = false;
     setIsFetchingArtist(true);
-    searchRemoteTracks(artistQuery, 12)
+    searchRemoteTracks(artistQuery, 18)
       .then((items) => {
         if (!isCancelled) {
-          setArtistTracks(items);
+          const cleaned = items.filter((track) => {
+            const artistKey = normalizeArtistKey(track.artist);
+            return artistKey && artistKey !== 'unknown artist';
+          });
+          setArtistTracks(cleaned);
           setIsFetchingArtist(false);
-          saveDiscoverCache(artistQuery, items);
+          saveDiscoverCache(artistQuery, cleaned);
         }
       })
       .catch(() => {
@@ -218,13 +235,13 @@ export function DiscoverPage({
     };
   }, [activeArtist]);
 
-  const filterTracks = (list) => {
+  const filterTracks = useCallback((list) => {
     if (!notInLibraryOnly) return list;
     return list.filter((track) => {
       const key = track.videoId || track.youtube_id || track.id;
       return !libraryIds.has(key) && !addedIds.has(key);
     });
-  };
+  }, [notInLibraryOnly, libraryIds, addedIds]);
 
   const visibleTracks = useMemo(() => {
     const base =
@@ -245,15 +262,15 @@ export function DiscoverPage({
         : base;
 
     return filterTracks(queried).slice(0, 24);
-  }, [remoteTracks, tracks, isForYou, query, notInLibraryOnly, libraryIds, addedIds]);
+  }, [remoteTracks, tracks, isForYou, query, filterTracks]);
 
   const visibleYearTracks = useMemo(
     () => filterTracks(yearTracks).slice(0, 12),
-    [yearTracks, notInLibraryOnly, libraryIds, addedIds],
+    [yearTracks, filterTracks],
   );
   const visibleArtistTracks = useMemo(
     () => filterTracks(artistTracks).slice(0, 12),
-    [artistTracks, notInLibraryOnly, libraryIds, addedIds],
+    [artistTracks, filterTracks],
   );
 
   const quickPicks = useMemo(() => visibleTracks.slice(0, 8), [visibleTracks]);
