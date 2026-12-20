@@ -4,10 +4,10 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#000000" />
-    <title>Brio — Dark Personal Music Player for Android &amp; Windows</title>
+    <title>Brio — Dark Personal Music Player for Android, Windows &amp; Web</title>
     <meta
       name="description"
-      content="Import your YouTube Music playlists, filter with instant Pills, and let Max-Heap Smart Rotation keep every track fresh on Android and Windows."
+      content="Import your YouTube Music playlists, explore by year and artist, build custom libraries, and let Max-Heap Smart Rotation keep every track fresh on Android, Windows, Mac/iOS PWA, and Web."
     />
     <link rel="canonical" href="https://brio.kridleapps.dev/" />
     <link rel="icon" type="image/png" href="/brio-icon-dark.png" />
@@ -22,30 +22,30 @@
     <meta property="og:title" content="Brio — Import Your Playlists. Hear Every Track." />
     <meta
       property="og:description"
-      content="Open-source dark music player with Max-Heap Smart Rotation, Turntable CD scrubbing, and multi-playlist YouTube Music delta-sync."
+      content="Open-source dark music player with Max-Heap Smart Rotation, Turntable CD scrubbing, Explore &amp; Playlists, Custom Libraries, Live Lyrics, and Brio Wrapped."
     />
-    <meta property="og:image" content="https://brio.kridleapps.dev/brio-icon-dark.png" />
+    <meta property="og:image" content="https://brio.kridleapps.dev/brio-banner.jpg" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Brio — Personal Music Player" />
+    <meta name="twitter:title" content="Brio — Personal Music Player (v1.2.1)" />
     <meta
       name="twitter:description"
-      content="Open-source dark music player with Max-Heap Smart Rotation, Turntable CD scrubbing, and multi-playlist YouTube Music delta-sync."
+      content="Open-source dark music player for Android, Windows, Mac/iOS PWA, and Web — powered by Smart Rotation and your YouTube Music playlists."
     />
-    <meta name="twitter:image" content="https://brio.kridleapps.dev/brio-icon-dark.png" />
+    <meta name="twitter:image" content="https://brio.kridleapps.dev/brio-banner.jpg" />
 
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
         "@type": "SoftwareApplication",
         "name": "Brio",
-        "operatingSystem": "Android 14+, Windows 10/11, Web",
+        "operatingSystem": "Android, Windows 10/11, macOS (PWA), iOS (PWA), Web",
         "applicationCategory": "MultimediaApplication",
-        "softwareVersion": "1.0.0",
+        "softwareVersion": "1.2.1",
         "url": "https://brio.kridleapps.dev/",
         "downloadUrl": "https://github.com/uvic19/Brio/releases/latest",
         "license": "https://www.gnu.org/licenses/gpl-3.0.html",
         "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
-        "description": "Minimal, dark-themed personal music player with Max-Heap Smart Rotation, Turntable View, and multi-playlist YouTube Music delta-sync."
+        "description": "Minimal, dark-themed personal music player with Max-Heap Smart Rotation, Turntable View, Live Lyrics, Custom Libraries, Brio Wrapped, and multi-playlist YouTube Music delta-sync."
       }
     </script>
     <script type="application/ld+json">
@@ -66,7 +66,15 @@
             "name": "How do I move my Spotify or Apple Music playlist to Brio?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Transfer your playlist to YouTube Music using a tool like TuneMyMusic, set the YouTube Music playlist to Public or Unlisted (or sign in with Google in Brio), and run Delta Sync."
+              "text": "Transfer your playlist to YouTube Music using TuneMyMusic or Soundiiz, set it to Public or Unlisted, and run Delta Sync inside Brio's Sync & Clean page."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Can I use Brio on Mac or iPhone?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. Mac users on Safari 17+ can choose File > Add to Dock on brio.kridleapps.dev/app, and iPhone/iPad users can tap Share > Add to Home Screen in Safari. Native macOS .dmg and iOS .ipa builds are planned for v1.3.0 with open-source contributions."
             }
           },
           {
@@ -74,7 +82,7 @@
             "name": "What is the difference between the Web Player, Windows .exe, and Android APK?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "The Web Player runs Smart Rotation, playlist sync, and sleep timer in your browser. The Windows Electron installer and Android Media3 APK add native stream resolution, crossfade, screen-off playback, and lock-screen or tray controls."
+              "text": "The Web App runs Smart Rotation, Explore, Search, Custom Libraries, Live Lyrics, Video Mode, and Brio Wrapped in any browser. The Windows Electron installer and signed Android Media3 APK add native stream playback, background audio, home-screen widget, lock-screen/earbud controls, and system tray controls."
             }
           }
         ]
@@ -91,8 +99,9 @@
     <style>
       :root {
         --bg: #000000;
-        --surface: #0e0e11;
-        --surface-2: rgba(255, 255, 255, 0.05);
+        --surface: #0e0e12;
+        --surface-2: rgba(255, 255, 255, 0.045);
+        --surface-3: rgba(255, 255, 255, 0.08);
         --border: rgba(255, 255, 255, 0.09);
         --text: #fafafa;
         --text-dim: rgba(250, 250, 250, 0.68);
@@ -100,6 +109,16 @@
         --accent: #6ee7b7;
         --accent-soft: rgba(110, 231, 183, 0.14);
         --accent-border: rgba(110, 231, 183, 0.36);
+      }
+      [data-theme="coral"] {
+        --accent: #fda4af;
+        --accent-soft: rgba(253, 164, 175, 0.15);
+        --accent-border: rgba(253, 164, 175, 0.40);
+      }
+      [data-theme="lilac"] {
+        --accent: #d8b4fe;
+        --accent-soft: rgba(216, 180, 254, 0.15);
+        --accent-border: rgba(216, 180, 254, 0.40);
       }
       * { box-sizing: border-box; margin: 0; padding: 0; }
       html { scroll-behavior: smooth; }
@@ -118,86 +137,213 @@
       .ambient {
         position: fixed; inset: 0; pointer-events: none; z-index: 0;
         background:
-          radial-gradient(680px circle at 78% 22%, rgba(52, 211, 153, 0.16), transparent 60%),
-          radial-gradient(540px circle at 15% 68%, rgba(56, 189, 248, 0.08), transparent 60%);
+          radial-gradient(720px circle at 82% 14%, var(--accent-soft), transparent 62%),
+          radial-gradient(560px circle at 12% 72%, rgba(255, 255, 255, 0.045), transparent 60%);
+        transition: background 300ms ease;
       }
       header {
-        position: sticky; top: 0; z-index: 20;
-        background: rgba(8, 8, 10, 0.88); backdrop-filter: blur(24px);
+        position: sticky; top: 0; z-index: 30;
+        background: rgba(6, 6, 8, 0.88); backdrop-filter: blur(22px);
         border-bottom: 1px solid var(--border);
         padding: 0 28px; height: 64px;
         display: flex; align-items: center; justify-content: space-between;
       }
       .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--text); }
       .brand img { width: 32px; height: 32px; border-radius: 8px; }
-      nav { display: flex; gap: 22px; align-items: center; }
-      nav a { color: var(--text-dim); text-decoration: none; font-size: 0.88rem; font-weight: 500; transition: color 150ms; }
+      nav { display: flex; gap: 20px; align-items: center; }
+      nav a { color: var(--text-dim); text-decoration: none; font-size: 0.86rem; font-weight: 500; transition: color 150ms; }
       nav a:hover { color: var(--text); }
       .nav-cta {
         background: var(--accent); color: #070709 !important; font-weight: 700 !important;
         padding: 8px 16px; border-radius: 999px; font-size: 0.82rem !important;
+        transition: opacity 150ms, background 200ms;
       }
-      main { position: relative; z-index: 1; max-width: 1200px; margin: 0 auto; padding: 64px 28px 96px; display: flex; flex-direction: column; gap: 96px; }
-      .hero { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 48px; align-items: center; }
+      .nav-cta:hover { opacity: 0.9; }
+      main {
+        position: relative; z-index: 1;
+        max-width: 1220px; margin: 0 auto;
+        padding: 56px 28px 96px;
+        display: flex; flex-direction: column; gap: 88px;
+      }
+      .hero { display: grid; grid-template-columns: 1.12fr 0.88fr; gap: 48px; align-items: center; }
       .pill {
         display: inline-flex; align-items: center; gap: 8px; width: fit-content;
-        font-size: 0.74rem; padding: 5px 13px; border-radius: 999px;
+        font-size: 0.72rem; padding: 5px 13px; border-radius: 999px;
         background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent-border);
       }
-      h1 { font-size: clamp(2.4rem, 5vw, 3.8rem); line-height: 1.04; letter-spacing: -0.03em; margin: 18px 0; }
-      h1 span { color: var(--accent); }
-      .lead { color: var(--text-dim); font-size: 1.06rem; max-width: 540px; }
-      .cta-row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+      h1 { font-size: clamp(2.4rem, 5.2vw, 4rem); line-height: 1.03; letter-spacing: -0.03em; margin: 18px 0; }
+      h1 span { color: var(--accent); transition: color 200ms; }
+      .lead { color: var(--text-dim); font-size: 1.04rem; max-width: 560px; }
+      .cta-row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 26px; }
       .btn-primary {
-        background: var(--accent); color: #070709; font-weight: 700; font-size: 0.9rem;
-        padding: 13px 24px; border-radius: 999px; text-decoration: none;
+        background: var(--accent); color: #070709; font-weight: 700; font-size: 0.88rem;
+        padding: 12px 22px; border-radius: 999px; text-decoration: none;
+        display: inline-flex; align-items: center; gap: 8px;
+        transition: opacity 150ms, background 200ms;
       }
+      .btn-primary:hover { opacity: 0.92; }
       .btn-secondary {
-        background: var(--surface-2); color: var(--text); font-weight: 600; font-size: 0.9rem;
-        padding: 13px 24px; border-radius: 999px; text-decoration: none; border: 1px solid var(--border);
+        background: var(--surface-2); color: var(--text); font-weight: 600; font-size: 0.88rem;
+        padding: 12px 22px; border-radius: 999px; text-decoration: none; border: 1px solid var(--border);
+        display: inline-flex; align-items: center; gap: 8px;
+        transition: background 150ms;
       }
-      .btn-secondary:hover { background: rgba(255, 255, 255, 0.1); }
-      .stat-bar { display: flex; gap: 28px; margin-top: 32px; padding-top: 24px; border-top: 1px solid var(--border); flex-wrap: wrap; }
-      .stat-val { font-size: 1.1rem; font-weight: 700; color: var(--text); }
-      .stat-lbl { font-size: 0.78rem; color: var(--text-faint); }
+      .btn-secondary:hover { background: var(--surface-3); }
+      .stat-bar {
+        display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 18px; margin-top: 32px; padding-top: 24px; border-top: 1px solid var(--border);
+      }
+      .stat-val { font-size: 1.08rem; font-weight: 700; color: var(--text); }
+      .stat-lbl { font-size: 0.75rem; color: var(--text-faint); }
 
-      /* Live Turntable Showcase */
+      /* Live Interactive Turntable Preview */
       .stage {
-        background: linear-gradient(160deg, rgba(255,255,255,0.06), rgba(255,255,255,0.015));
-        border: 1px solid var(--border); border-radius: 28px; padding: 32px;
-        display: flex; flex-direction: column; align-items: center; gap: 20px;
+        background: linear-gradient(160deg, rgba(255,255,255,0.065), rgba(255,255,255,0.015));
+        border: 1px solid var(--border); border-radius: 28px; padding: 28px;
+        display: flex; flex-direction: column; align-items: center; gap: 18px;
+        box-shadow: 0 24px 80px rgba(0,0,0,0.65);
       }
-      .cd-ring { position: relative; width: 220px; height: 220px; display: grid; place-items: center; }
+      .stage-top { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+      .swatches { display: flex; align-items: center; gap: 6px; }
+      .swatch {
+        width: 18px; height: 18px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.22);
+        cursor: pointer; transition: transform 150ms, border-color 150ms;
+      }
+      .swatch.active { border-color: #fff; transform: scale(1.15); }
+      .cd-ring { position: relative; width: 230px; height: 230px; display: grid; place-items: center; }
       .cd-ring svg { position: absolute; inset: 0; transform: rotate(-90deg); }
       .cd-disc {
-        width: 182px; height: 182px; border-radius: 50%;
+        width: 188px; height: 188px; border-radius: 50%;
         background:
-          radial-gradient(circle at center, #070709 0 15%, rgba(255,255,255,0.22) 15% 17%, transparent 17%),
+          radial-gradient(circle at center, #070709 0 15%, rgba(255,255,255,0.24) 15% 17%, transparent 17%),
           conic-gradient(from 40deg, rgba(255,255,255,0.16), rgba(255,255,255,0.03), rgba(255,255,255,0.22), rgba(255,255,255,0.04), rgba(255,255,255,0.16));
-        border: 1px solid rgba(255,255,255,0.22);
-        display: grid; place-items: center; animation: spin 12s linear infinite;
+        border: 1px solid rgba(255,255,255,0.24);
+        display: grid; place-items: center;
+        animation: spin 12s linear infinite;
       }
+      .cd-disc.paused { animation-play-state: paused; }
       .cd-art {
-        width: 82px; height: 82px; border-radius: 50%;
-        background: linear-gradient(135deg, var(--accent), rgba(255,255,255,0.2));
+        width: 84px; height: 84px; border-radius: 50%;
+        background: linear-gradient(135deg, var(--accent), rgba(255,255,255,0.15));
         border: 3px solid #070709;
+        transition: background 200ms;
       }
       @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-
-      .sec-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 24px; gap: 12px; flex-wrap: wrap; }
-      h2 { font-size: 1.7rem; letter-spacing: -0.02em; }
-      .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
-      .tile {
-        background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
-        padding: 24px; display: flex; flex-direction: column; gap: 10px;
+      .stage-controls { display: flex; align-items: center; gap: 14px; }
+      .play-btn {
+        width: 44px; height: 44px; border-radius: 50%; border: none;
+        background: var(--accent); color: #070709; font-weight: 800; font-size: 0.9rem;
+        display: grid; place-items: center; cursor: pointer;
+        transition: opacity 150ms, transform 120ms, background 200ms;
       }
-      .tile-tag { font-size: 0.74rem; color: var(--accent); }
-      .tile h3 { font-size: 1.05rem; font-weight: 600; }
-      .tile p { font-size: 0.88rem; color: var(--text-dim); }
-      footer { position: relative; z-index: 1; border-top: 1px solid var(--border); padding: 32px 28px; text-align: center; color: var(--text-faint); font-size: 0.84rem; }
-      @media (max-width: 900px) {
-        .hero, .grid-3 { grid-template-columns: 1fr; }
+      .play-btn:hover { opacity: 0.9; transform: scale(1.04); }
+      .stage-chip {
+        font-size: 0.72rem; padding: 6px 12px; border-radius: 999px;
+        background: var(--surface-2); border: 1px solid var(--border); color: var(--text-dim);
+      }
+
+      /* Playing equalizer bars */
+      .bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; }
+      .bars span {
+        width: 2.5px; border-radius: 99px; background: var(--accent);
+        animation: eq 900ms ease-in-out infinite alternate;
+      }
+      .bars span:nth-child(2) { animation-delay: 180ms; }
+      .bars span:nth-child(3) { animation-delay: 360ms; }
+      .bars.paused span { animation-play-state: paused; height: 4px !important; opacity: 0.6; }
+      @keyframes eq { from { height: 4px; } to { height: 12px; } }
+
+      /* Sections */
+      .sec-head { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 24px; gap: 12px; flex-wrap: wrap; }
+      h2 { font-size: clamp(1.45rem, 3vw, 2rem); letter-spacing: -0.025em; }
+      .sec-sub { color: var(--text-dim); font-size: 0.9rem; max-width: 560px; }
+      .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+      .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+      .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+      .tile {
+        background: var(--surface); border: 1px solid var(--border); border-radius: 18px;
+        padding: 22px; display: flex; flex-direction: column; gap: 10px;
+      }
+      .tile-tag { font-size: 0.70rem; letter-spacing: 0.08em; color: var(--accent); text-transform: uppercase; }
+      .tile h3 { font-size: 1.04rem; font-weight: 600; }
+      .tile p { font-size: 0.87rem; color: var(--text-dim); }
+
+      /* App UI Showcase Panels */
+      .ui-panel {
+        background: linear-gradient(180deg, rgba(255,255,255,0.045), rgba(14,14,18,0.96));
+        border: 1px solid var(--border); border-radius: 22px; padding: 20px;
+        display: flex; flex-direction: column; gap: 14px;
+      }
+      .ui-row-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+      .ui-pill {
+        font-size: 0.72rem; font-weight: 600; padding: 5px 11px; border-radius: 999px;
+        border: 1px solid var(--border); background: var(--surface-2); color: var(--text-dim);
+        cursor: pointer; transition: all 150ms;
+      }
+      .ui-pill.active {
+        background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent);
+      }
+      .ui-track {
+        display: flex; align-items: center; justify-content: space-between; gap: 10px;
+        padding: 9px 11px; border-radius: 12px; border: 1px solid transparent;
+        background: rgba(255,255,255,0.025);
+      }
+      .ui-track.current { background: var(--accent-soft); border-color: var(--accent-border); }
+      .ui-track-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+      .ui-art {
+        width: 34px; height: 34px; border-radius: 8px; flex-shrink: 0;
+        background: linear-gradient(135deg, var(--accent-soft), rgba(255,255,255,0.12));
+        border: 1px solid var(--border);
+      }
+      .ui-title { font-size: 0.80rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .ui-sub { font-size: 0.70rem; color: var(--text-dim); }
+      .ui-add {
+        font-size: 0.68rem; font-weight: 600; padding: 4px 9px; border-radius: 999px;
+        border: 1px solid var(--accent-border); background: var(--accent-soft); color: var(--accent);
+        white-space: nowrap;
+      }
+      .ui-bar-track { height: 6px; border-radius: 99px; background: rgba(255,255,255,0.08); overflow: hidden; margin-top: 4px; }
+      .ui-bar-fill { height: 100%; border-radius: 99px; background: var(--accent); }
+      .lyric-line { font-size: 0.84rem; color: var(--text-faint); padding: 4px 0; transition: all 150ms; }
+      .lyric-line.active { font-size: 0.96rem; font-weight: 700; color: var(--text); }
+
+      /* Table */
+      .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); }
+      table { width: 100%; min-width: 640px; border-collapse: collapse; font-size: 0.84rem; text-align: left; }
+      th, td { padding: 13px 18px; border-bottom: 1px solid var(--border); }
+      tr:last-child td { border-bottom: none; }
+      th { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-faint); background: rgba(255,255,255,0.03); }
+      td.dim { color: var(--text-dim); }
+
+      /* Open Source Banner */
+      .oss-banner {
+        border: 1px solid var(--accent-border); border-radius: 24px;
+        background: linear-gradient(135deg, var(--accent-soft), rgba(14,14,18,0.96));
+        padding: 32px; display: grid; grid-template-columns: 1.2fr 0.8fr; gap: 28px; align-items: center;
+      }
+      .oss-list { display: flex; flex-wrap: wrap; gap: 8px; }
+      .oss-chip {
+        font-size: 0.74rem; font-weight: 600; padding: 6px 12px; border-radius: 999px;
+        background: rgba(0,0,0,0.45); border: 1px solid var(--border); color: var(--text);
+      }
+
+      /* Release Timeline */
+      .timeline { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); overflow: hidden; }
+      .tl-row { display: grid; grid-template-columns: 110px 1fr; gap: 16px; padding: 16px 22px; border-bottom: 1px solid var(--border); }
+      .tl-row:last-child { border-bottom: none; }
+
+      footer {
+        position: relative; z-index: 1; border-top: 1px solid var(--border);
+        padding: 32px 28px; text-align: center; color: var(--text-faint); font-size: 0.82rem;
+      }
+      footer a { color: var(--accent); text-decoration: none; }
+
+      @media (max-width: 980px) {
+        .hero, .grid-4, .oss-banner { grid-template-columns: 1fr; }
+        .grid-3, .grid-2 { grid-template-columns: 1fr; }
+        .stat-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         nav a:not(.nav-cta) { display: none; }
+        .tl-row { grid-template-columns: 1fr; gap: 4px; }
       }
     </style>
   </head>
@@ -210,111 +356,289 @@
         <span class="display" style="font-size: 1.15rem; font-weight: 700">Brio</span>
       </a>
       <nav aria-label="Primary">
+        <a href="#showcase">UI Preview</a>
         <a href="#features">Features</a>
         <a href="#downloads">Downloads</a>
+        <a href="#contribute">Contribute</a>
         <a href="#changelog">Changelog</a>
-        <a class="nav-cta" href="/app">Sign In / Web App</a>
+        <a class="nav-cta" href="/app">Open Web App</a>
       </nav>
     </header>
 
     <main>
       <section class="hero">
         <div>
-          <span class="pill mono">v1.0.0 • Open Source • Android &amp; Windows</span>
+          <span class="pill mono">v1.2.1 • Open Source GPLv3 • Signed Android Release</span>
           <h1 class="display">Import your playlists.<br /><span>Hear every track.</span></h1>
           <p class="lead">
-            A dark-themed personal music player built for listeners tired of biased streaming shuffles.
-            Import one or multiple YouTube Music playlists, filter with instant Pills, and spin through
-            your library with Max-Heap Smart Rotation.
+            A minimal, dark-themed personal music player built for listeners tired of biased streaming shuffles.
+            Sync your YouTube Music playlists, build custom libraries, explore trending hits &amp; playlists, and spin
+            through everything with Max-Heap Smart Rotation across Android, Windows, Mac/iOS PWA, and Web.
           </p>
           <div class="cta-row">
-            <a class="btn-primary" href="/app">Sign In &amp; Open Web App</a>
-            <a class="btn-secondary" href="#downloads">Download APK / .exe</a>
+            <a class="btn-primary" href="/app">Launch Web App</a>
+            <a class="btn-secondary" href="#downloads">Download v1.2.1</a>
+            <a class="btn-secondary" href="https://github.com/uvic19/Brio">GitHub</a>
           </div>
           <div class="stat-bar">
             <div><p class="stat-val mono">O(log N)</p><p class="stat-lbl">Max-Heap Smart Rotation</p></div>
-            <div><p class="stat-val mono">2 Turns</p><p class="stat-lbl">Rotational CD Scrubbing</p></div>
-            <div><p class="stat-val mono">3 Skins</p><p class="stat-lbl">Pitch Streamer, Glass, Vinyl</p></div>
+            <div><p class="stat-val mono">O(log L)</p><p class="stat-lbl">Binary Search Lyrics</p></div>
+            <div><p class="stat-val mono">&lt; 1ms</p><p class="stat-lbl">Inverted Token Search</p></div>
+            <div><p class="stat-val mono">GPLv3</p><p class="stat-lbl">Bring Your Own Firebase</p></div>
           </div>
         </div>
 
-        <div class="stage" aria-label="Turntable View Preview">
-          <span class="mono" style="font-size: 0.72rem; color: var(--text-faint); letter-spacing: 0.1em">TURNTABLE VIEW • LIVE PREVIEW</span>
-          <div class="cd-ring">
-            <svg width="220" height="220" viewBox="0 0 220 220">
-              <circle cx="110" cy="110" r="102" fill="none" stroke="rgba(255,255,255,0.1)" stroke-width="5" />
-              <circle cx="110" cy="110" r="102" fill="none" stroke="var(--accent)" stroke-width="5" stroke-dasharray="640" stroke-dashoffset="190" stroke-linecap="round" />
-            </svg>
-            <div class="cd-disc"><div class="cd-art"></div></div>
+        <div class="stage" aria-label="Interactive Turntable Preview">
+          <div class="stage-top">
+            <span class="mono" style="font-size: 0.7rem; color: var(--text-faint); letter-spacing: 0.08em">TURNTABLE VIEW • INTERACTIVE</span>
+            <div class="swatches" aria-label="Try accent theme">
+              <button type="button" class="swatch active" data-theme-pick="mint" title="Mint" style="background: #6ee7b7"></button>
+              <button type="button" class="swatch" data-theme-pick="coral" title="Coral" style="background: #fda4af"></button>
+              <button type="button" class="swatch" data-theme-pick="lilac" title="Lilac" style="background: #d8b4fe"></button>
+            </div>
           </div>
+
+          <div class="cd-ring">
+            <svg width="230" height="230" viewBox="0 0 230 230">
+              <circle cx="115" cy="115" r="106" fill="none" stroke="rgba(255,255,255,0.1)" stroke-width="5" />
+              <circle id="hero-ring" cx="115" cy="115" r="106" fill="none" stroke="var(--accent)" stroke-width="5" stroke-dasharray="666" stroke-dashoffset="220" stroke-linecap="round" />
+            </svg>
+            <div id="hero-disc" class="cd-disc"><div class="cd-art"></div></div>
+          </div>
+
           <div style="text-align: center">
-            <p class="display" style="font-size: 1.1rem; font-weight: 700">Midnight Telemetry</p>
+            <p class="display" style="font-size: 1.12rem; font-weight: 700">Midnight Telemetry</p>
             <p style="font-size: 0.84rem; color: var(--text-dim)">Kiasmos &amp; Rival Consoles</p>
+          </div>
+
+          <div class="stage-controls">
+            <span class="stage-chip mono" id="hero-status">Smart Rotation ON</span>
+            <button type="button" class="play-btn" id="hero-play-btn" aria-label="Toggle preview playback">❚❚</button>
+            <span class="stage-chip mono" id="hero-time">2:14 / 3:52</span>
+          </div>
+        </div>
+      </section>
+
+      <section id="showcase">
+        <div class="sec-head">
+          <div>
+            <h2 class="display">Built Like a Real App, Not a Demo</h2>
+            <p class="sec-sub">Interactive previews of Brio's core screens — try the pills, theme swatches above, and active states.</p>
+          </div>
+          <span class="mono" style="font-size: 0.74rem; color: var(--text-faint)">APP UI COMPONENTS</span>
+        </div>
+
+        <div class="grid-3">
+          <div class="ui-panel" aria-label="Explore and Search UI Preview">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <span class="tile-tag mono">Explore &amp; Search</span>
+              <span class="mono" style="font-size: 0.68rem; color: var(--text-faint)">Not in Library</span>
+            </div>
+            <div class="ui-row-pills" id="explore-pills">
+              <button type="button" class="ui-pill active" data-pill-demo>For You</button>
+              <button type="button" class="ui-pill" data-pill-demo>2026</button>
+              <button type="button" class="ui-pill" data-pill-demo>Playlists</button>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 8px;">
+              <div class="ui-track current">
+                <div class="ui-track-left">
+                  <div class="ui-art"></div>
+                  <div>
+                    <div class="ui-title" style="color: var(--accent)">Ishq (From "Lost;Found")</div>
+                    <div class="ui-sub">Faheem Abdullah, Rauhan Malik</div>
+                  </div>
+                </div>
+                <span class="bars"><span></span><span></span><span></span></span>
+              </div>
+              <div class="ui-track">
+                <div class="ui-track-left">
+                  <div class="ui-art"></div>
+                  <div>
+                    <div class="ui-title">Naal Nachna</div>
+                    <div class="ui-sub">Shashwat Sachdev, Afsana Khan</div>
+                  </div>
+                </div>
+                <span class="ui-add">+ Add</span>
+              </div>
+              <div class="ui-track">
+                <div class="ui-track-left">
+                  <div class="ui-art"></div>
+                  <div>
+                    <div class="ui-title">Late Night Bollywood Hits</div>
+                    <div class="ui-sub">Playlist • 48 tracks</div>
+                  </div>
+                </div>
+                <span class="ui-add">Import</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="ui-panel" aria-label="Custom Libraries and Smart Rotation Preview">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <span class="tile-tag mono">Custom Libraries</span>
+              <span class="mono" style="font-size: 0.68rem; color: var(--accent)">Synced</span>
+            </div>
+            <p style="font-size: 0.80rem; color: var(--text-dim);">Create, rename, or remove personal library pills — synced live across every device.</p>
+            <div class="ui-row-pills" id="library-pills">
+              <button type="button" class="ui-pill active" data-lib-demo>Fresh · 1,092</button>
+              <button type="button" class="ui-pill" data-lib-demo>Workout · 84</button>
+              <button type="button" class="ui-pill" data-lib-demo>Night Drive · 62</button>
+              <button type="button" class="ui-pill" data-lib-demo>60+ Days · 148</button>
+            </div>
+            <div class="ui-track" style="margin-top: auto; background: var(--surface-2); border-color: var(--border);">
+              <div>
+                <div class="ui-title">Right-Click Context Menu</div>
+                <div class="ui-sub">Play • Queue Next • Add to Library ▸</div>
+              </div>
+              <span class="mono" style="font-size: 0.68rem; color: var(--text-faint)">Web / Win</span>
+            </div>
+          </div>
+
+          <div class="ui-panel" aria-label="Brio Wrapped and Live Lyrics Preview">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <span class="tile-tag mono">Wrapped &amp; Live Lyrics</span>
+              <span class="mono" style="font-size: 0.68rem; color: var(--text-faint)">JSON / CSV</span>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 8px;">
+              <div>
+                <div style="display: flex; justify-content: space-between; font-size: 0.76rem;">
+                  <span>#1 Pritam</span><span class="mono" style="color: var(--text-dim)">142 plays</span>
+                </div>
+                <div class="ui-bar-track"><div class="ui-bar-fill" style="width: 92%"></div></div>
+              </div>
+              <div>
+                <div style="display: flex; justify-content: space-between; font-size: 0.76rem;">
+                  <span>#2 Arijit Singh</span><span class="mono" style="color: var(--text-dim)">118 plays</span>
+                </div>
+                <div class="ui-bar-track"><div class="ui-bar-fill" style="width: 74%"></div></div>
+              </div>
+            </div>
+            <div style="border-top: 1px solid var(--border); padding-top: 10px;">
+              <p class="lyric-line">Lights fade out along the avenue</p>
+              <p class="lyric-line active">Spinning every record back to you</p>
+              <p class="lyric-line">Tap any line to seek in O(log L)</p>
+            </div>
           </div>
         </div>
       </section>
 
       <section id="features">
         <div class="sec-head">
-          <h2 class="display">Built for Real Daily Listening</h2>
-          <span class="mono" style="font-size: 0.78rem; color: var(--text-faint)">NO SUBSCRIPTION NOISE</span>
+          <div>
+            <h2 class="display">Everything You Need. Zero Clutter.</h2>
+            <p class="sec-sub">Engineered with real data structures, clean dark tokens, and honest platform boundaries.</p>
+          </div>
+          <span class="mono" style="font-size: 0.74rem; color: var(--text-faint)">NO SUBSCRIPTION NOISE</span>
         </div>
         <div class="grid-3">
           <article class="tile">
             <span class="tile-tag mono">DSA ENGINE</span>
             <h3>Smart Rotation</h3>
-            <p>Binary Max-Heap prioritizes unheard tracks across all imported playlists with 24h cooldowns and 14-day Spotlight boosts.</p>
+            <p>Binary Max-Heap ranks unheard tracks across every imported playlist with 24h cooldowns, play-count decay, and 14-day Spotlight boosts.</p>
           </article>
           <article class="tile">
-            <span class="tile-tag mono">INTERACTION</span>
-            <h3>Turntable &amp; Classic Views</h3>
-            <p>Spinning CD with outer progress ring, 2-turn rotational scrubbing, and poster-tinted ambience—or Classic artwork.</p>
+            <span class="tile-tag mono">DISCOVERY</span>
+            <h3>Explore, Search &amp; Playlists</h3>
+            <p>Full-width Explore with Trending by Year (2026–90s), Artist Spotlights, Playlists &amp; Mixes, Playlist Viewer (Play All / Import), and a Not in Library filter.</p>
           </article>
           <article class="tile">
-            <span class="tile-tag mono">MULTI-PLAYLIST SYNC</span>
-            <h3>Pills, Up Next &amp; Sync</h3>
-            <p>Import multiple YouTube Music playlists via O(M+N) delta-sync, queue tracks with Up Next, and filter with Fresh, Gym, or 60d+ Pills.</p>
+            <span class="tile-tag mono">PERSONALIZATION</span>
+            <h3>Custom Libraries &amp; Sync</h3>
+            <p>Build your own library pills instead of forced defaults. Accent themes, player view, sort order, and libraries sync live via Firebase Firestore.</p>
+          </article>
+          <article class="tile">
+            <span class="tile-tag mono">PLAYERS &amp; VIDEO</span>
+            <h3>Turntable, Classic &amp; Video Mode</h3>
+            <p>Spinning CD player with outer SVG progress ring and 2-turn scrubbing, compact Classic view, and matched official music video handoff on Web &amp; Electron.</p>
+          </article>
+          <article class="tile">
+            <span class="tile-tag mono">LYRICS</span>
+            <h3>Time-Synced Live Lyrics</h3>
+            <p>Full-screen LRCLIB synced lyrics with O(log L) Binary Search tracking, click-any-line to seek, touch-friendly Aa font controls, and dynamic poster tint.</p>
+          </article>
+          <article class="tile">
+            <span class="tile-tag mono">INSIGHTS &amp; NATIVE</span>
+            <h3>Brio Wrapped &amp; Android Widget</h3>
+            <p>#1 Soundscape hero summary, Top 5 Tracks &amp; Artists, 60+ days neglected gems, portable JSON/CSV backup exports, and a dark Android home-screen widget.</p>
           </article>
         </div>
       </section>
 
       <section id="downloads">
         <div class="sec-head">
-          <h2 class="display">Get Brio</h2>
-          <span class="mono" style="font-size: 0.78rem; color: var(--text-faint)">v1.0.0</span>
+          <div>
+            <h2 class="display">Get Brio</h2>
+            <p class="sec-sub">Pick your platform. Android releases are permanently keystore-signed starting in v1.2.1 for smooth in-place updates.</p>
+          </div>
+          <span class="mono" style="font-size: 0.78rem; color: var(--accent)">v1.2.1 LATEST</span>
         </div>
-        <div class="grid-3">
+        <div class="grid-4">
           <article class="tile">
-            <span class="tile-tag mono">Android 14+ (Media3)</span>
-            <h3>Android APK</h3>
-            <p>Screen-off background playback, One UI lock-screen controls, and earbud media keys.</p>
-            <a class="btn-secondary" style="margin-top: 8px; width: fit-content; padding: 9px 18px; font-size: 0.82rem" href="https://github.com/uvic19/Brio/releases/latest">Download APK</a>
+            <span class="tile-tag mono">Android (Media3)</span>
+            <h3>Signed APK</h3>
+            <p>NewPipeExtractor audio, foreground background playback, lock-screen controls, earbuds AVRCP, and home-screen widget.</p>
+            <a class="btn-secondary" style="margin-top: auto; width: fit-content; padding: 9px 16px; font-size: 0.8rem" href="https://github.com/uvic19/Brio/releases/latest">Download Brio-v1.2.1.apk</a>
           </article>
           <article class="tile">
-            <span class="tile-tag mono">Windows 10 / 11 (Electron)</span>
-            <h3>Windows Installer (.exe)</h3>
-            <p>In-process YouTube Music playlist sync, keyboard shortcuts, and System Tray controls.</p>
-            <a class="btn-secondary" style="margin-top: 8px; width: fit-content; padding: 9px 18px; font-size: 0.82rem" href="https://github.com/uvic19/Brio/releases/latest">Download .exe</a>
+            <span class="tile-tag mono">Windows 10 / 11</span>
+            <h3>Electron (.exe)</h3>
+            <p>Local 127.0.0.1 stream proxy, System Tray CD icon, keyboard shortcuts, Video Mode, and auto-updater.</p>
+            <a class="btn-secondary" style="margin-top: auto; width: fit-content; padding: 9px 16px; font-size: 0.8rem" href="https://github.com/uvic19/Brio/releases/latest">Download .exe</a>
+          </article>
+          <article class="tile">
+            <span class="tile-tag mono">Mac &amp; iPhone / iPad</span>
+            <h3>Safari / Chrome PWA</h3>
+            <p>Mac (Safari 17+): File → Add to Dock. iPhone: Share → Add to Home Screen. Native .dmg &amp; .ipa planned for v1.3.0.</p>
+            <a class="btn-secondary" style="margin-top: auto; width: fit-content; padding: 9px 16px; font-size: 0.8rem" href="/app">Install via Web</a>
           </article>
           <article class="tile">
             <span class="tile-tag mono">Browser Companion</span>
             <h3>Web Player</h3>
-            <p>Sign in with Google to import playlists, run Smart Rotation, and listen. (Crossfade &amp; screen-off playback require Desktop or Android APK.)</p>
-            <a class="btn-primary" style="margin-top: 8px; width: fit-content; padding: 9px 18px; font-size: 0.82rem" href="/app">Sign In to Web App</a>
+            <p>Sign in with Google for Smart Rotation, Explore, Search, Custom Libraries, Lyrics, Video Mode, and Wrapped.</p>
+            <a class="btn-primary" style="margin-top: auto; width: fit-content; padding: 9px 16px; font-size: 0.8rem" href="/app">Open Web App</a>
           </article>
+        </div>
+      </section>
+
+      <section id="architecture">
+        <div class="sec-head">
+          <div>
+            <h2 class="display">Under the Hood</h2>
+            <p class="sec-sub">Built with pragmatic data structures instead of brute-force array sorting and full-collection writes.</p>
+          </div>
+          <a href="https://github.com/uvic19/Brio/blob/main/architecture.md" class="mono" style="font-size: 0.76rem; color: var(--accent); text-decoration: none;">architecture.md →</a>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Module</th>
+                <th>Algorithm / Structure</th>
+                <th>Complexity</th>
+                <th>Role in Brio</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>Smart Rotation</strong></td><td class="dim">Binary Max-Heap + HashMap</td><td class="mono">O(log N) update</td><td class="dim">Balanced freshness shuffle with cooldowns &amp; Spotlight</td></tr>
+              <tr><td><strong>Live Lyrics</strong></td><td class="dim">Binary Search (.lrc)</td><td class="mono">O(log L) tick</td><td class="dim">Frame-accurate line sync during rapid scrubbing</td></tr>
+              <tr><td><strong>Library Search</strong></td><td class="dim">Inverted Token / Prefix Index</td><td class="mono">&lt; 1ms query</td><td class="dim">Instant local filtering across 1,000+ songs</td></tr>
+              <tr><td><strong>YouTube Delta-Sync</strong></td><td class="dim">Hash Set Diffing</td><td class="mono">O(M + N)</td><td class="dim">Writes only added/removed track diffs to Firestore</td></tr>
+              <tr><td><strong>Previous History</strong></td><td class="dim">Fixed-Capacity Ring Buffer</td><td class="mono">O(1)</td><td class="dim">Bounded backward history without array shifts</td></tr>
+            </tbody>
+          </table>
         </div>
       </section>
 
       <section id="migrate">
         <div class="sec-head">
           <h2 class="display">Coming from Spotify or Apple Music?</h2>
-          <span class="mono" style="font-size: 0.78rem; color: var(--text-faint)">3-STEP MIGRATION</span>
+          <span class="mono" style="font-size: 0.76rem; color: var(--text-faint)">3-STEP MIGRATION</span>
         </div>
         <div class="grid-3">
           <article class="tile">
             <span class="tile-tag mono">STEP 01</span>
             <h3>Transfer to YouTube Music</h3>
-            <p>Use TuneMyMusic or Soundiiz to copy your existing Spotify or Apple Music playlists into your YouTube Music account.</p>
+            <p>Use TuneMyMusic or Soundiiz to copy your Spotify or Apple Music playlists into your YouTube Music account.</p>
           </article>
           <article class="tile">
             <span class="tile-tag mono">STEP 02</span>
@@ -324,32 +648,123 @@
           <article class="tile">
             <span class="tile-tag mono">STEP 03</span>
             <h3>Run Delta Sync</h3>
-            <p>Paste into Sync &amp; Clean. Brio imports only new tracks in O(M+N), resolves duplicates side-by-side, and flags dead links.</p>
+            <p>Open Sync &amp; Clean. Brio imports only new tracks in O(M+N), resolves duplicates side-by-side, and flags dead links.</p>
           </article>
+        </div>
+      </section>
+
+      <section id="contribute">
+        <div class="oss-banner">
+          <div style="display: flex; flex-direction: column; gap: 12px;">
+            <span class="tile-tag mono">OPEN SOURCE • HELP WANTED</span>
+            <h2 class="display">Help Bring Brio to Every Platform</h2>
+            <p style="font-size: 0.92rem; color: var(--text-dim);">
+              Brio is GPLv3 open source and ready for contributors. Pull requests are welcome for v1.3.0 native builds,
+              deferred audio modes, and automated testing.
+            </p>
+            <div class="cta-row" style="margin-top: 8px;">
+              <a class="btn-primary" href="https://github.com/uvic19/Brio/blob/main/CONTRIBUTING.md">Read CONTRIBUTING.md</a>
+              <a class="btn-secondary" href="https://github.com/uvic19/Brio/issues">Browse Issues</a>
+            </div>
+          </div>
+          <div class="oss-list">
+            <span class="oss-chip">macOS .dmg</span>
+            <span class="oss-chip">iOS Swift AVPlayer (.ipa)</span>
+            <span class="oss-chip">Linux AppImage / .deb</span>
+            <span class="oss-chip">Blend Mode</span>
+            <span class="oss-chip">Cross-Platform DSP</span>
+            <span class="oss-chip">Device Handoff</span>
+            <span class="oss-chip">Playwright / E2E Tests</span>
+          </div>
         </div>
       </section>
 
       <section id="changelog">
         <div class="sec-head">
-          <h2 class="display">Changelog — v1.0.0</h2>
-          <span class="mono" style="font-size: 0.78rem; color: var(--text-faint)">CORE DAILY-DRIVER</span>
+          <h2 class="display">Release History</h2>
+          <a href="https://github.com/uvic19/Brio/blob/main/CHANGELOG.md" class="mono" style="font-size: 0.76rem; color: var(--accent); text-decoration: none;">Full CHANGELOG.md →</a>
         </div>
-        <article class="tile">
-          <p>
-            Pitch Streamer default dark skin (+ Liquid Glass &amp; Analog Studio), Max-Heap Smart Rotation,
-            Ring Buffer Previous, Up Next queue strip, Inverted Token Search, Turntable &amp; Classic Views,
-            Firebase Google Sign-In, and Electron + Android Media3 native shells.
-          </p>
-        </article>
+        <div class="timeline">
+          <div class="tl-row">
+            <span class="mono" style="color: var(--accent); font-weight: 600;">v1.2.1</span>
+            <p style="font-size: 0.88rem; color: var(--text-dim);">Permanent Android release keystore signing pipeline for seamless in-place APK upgrades, repository hygiene cleanup, and updated public docs.</p>
+          </div>
+          <div class="tl-row">
+            <span class="mono" style="color: var(--text); font-weight: 600;">v1.2.0</span>
+            <p style="font-size: 0.88rem; color: var(--text-dim);">Home overview, full-width Explore (2026–90s, Artist Spotlights, Playlists, Not in Library), dedicated Search page, Playlist Viewer, editable Custom Libraries with Firestore sync, Brio Wrapped + JSON/CSV export, right-click context menu, mobile BottomNav, Android home-screen widget, and Mac/iOS PWA guide.</p>
+          </div>
+          <div class="tl-row">
+            <span class="mono" style="color: var(--text-faint); font-weight: 600;">v1.1.0–1.1.1</span>
+            <p style="font-size: 0.88rem; color: var(--text-dim);">Live Lyrics (LRCLIB), Web/Electron Video Mode, touch-friendly font controls, Electron updater, and Android Smart Rotation heap alignment.</p>
+          </div>
+          <div class="tl-row">
+            <span class="mono" style="color: var(--text-faint); font-weight: 600;">v1.0.0–1.0.2</span>
+            <p style="font-size: 0.88rem; color: var(--text-dim);">Core daily driver, NewPipeExtractor + Media3 background playback stabilization, lock-screen controls, Electron OAuth, and Firebase library sync.</p>
+          </div>
+        </div>
       </section>
     </main>
 
     <footer>
       <p>
         Brio • GPLv3 Open Source by KridleApps •
-        <a href="https://github.com/uvic19/Brio" style="color: var(--accent); text-decoration: none">GitHub</a> •
+        <a href="https://github.com/uvic19/Brio">GitHub</a> •
+        <a href="https://github.com/uvic19/Brio/releases">Releases</a> •
         <span class="mono">brio.kridleapps.dev</span>
       </p>
+      <p style="margin-top: 8px; font-size: 0.74rem; color: var(--text-faint);">
+        Brio is an independent open-source project and is not affiliated with, endorsed by, or a product of Google LLC, YouTube, or YouTube Music.
+      </p>
     </footer>
+
+    <script>
+      // Interactive theme switcher (Mint / Coral / Lilac)
+      const swatches = document.querySelectorAll('[data-theme-pick]');
+      swatches.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const theme = btn.getAttribute('data-theme-pick');
+          if (theme === 'mint') document.documentElement.removeAttribute('data-theme');
+          else document.documentElement.setAttribute('data-theme', theme);
+          swatches.forEach((s) => s.classList.toggle('active', s === btn));
+        });
+      });
+
+      // Interactive turntable preview play/pause
+      const disc = document.getElementById('hero-disc');
+      const playBtn = document.getElementById('hero-play-btn');
+      const eqBars = document.querySelectorAll('.bars');
+      const ring = document.getElementById('hero-ring');
+      const timeEl = document.getElementById('hero-time');
+      let playing = true;
+      let elapsed = 134;
+      const total = 232;
+      const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+      if (playBtn) {
+        playBtn.addEventListener('click', () => {
+          playing = !playing;
+          disc?.classList.toggle('paused', !playing);
+          eqBars.forEach((b) => b.classList.toggle('paused', !playing));
+          playBtn.textContent = playing ? '❚❚' : '▶';
+        });
+      }
+
+      setInterval(() => {
+        if (!playing || !ring || !timeEl) return;
+        elapsed = (elapsed + 1) % total;
+        ring.setAttribute('stroke-dashoffset', String(Math.round(666 * (1 - elapsed / total))));
+        timeEl.textContent = `${fmt(elapsed)} / ${fmt(total)}`;
+      }, 1000);
+
+      // Interactive showcase pills
+      ['[data-pill-demo]', '[data-lib-demo]'].forEach((selector) => {
+        const items = document.querySelectorAll(selector);
+        items.forEach((btn) => {
+          btn.addEventListener('click', () => {
+            items.forEach((i) => i.classList.toggle('active', i === btn));
+          });
+        });
+      });
+    </script>
   </body>
 </html>
