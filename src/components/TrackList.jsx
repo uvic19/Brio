@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, ArrowUpDown, Dumbbell, ListPlus, Play, Sparkles, Trash2 } from 'lucide-react';
 import { formatTime } from '../utils/formatTime';
+import { PlayingBars } from './PlayingBars';
 import { TrackArtwork } from './TrackArtwork';
 
 const PAGE_SIZE = 60;
@@ -17,6 +18,7 @@ const SORT_OPTIONS = [
 export function TrackList({
   tracks,
   activeTrackId,
+  isPlaying = false,
   queuedIds,
   sortBy,
   onChangeSort,
@@ -98,8 +100,8 @@ export function TrackList({
                 isCurrent ? 'bg-[var(--accent-soft)]' : 'hover:bg-white/[0.04]'
               }`}
             >
-              <span className="font-mono-num text-xs text-[var(--text-faint)] w-5 text-right hidden sm:inline">
-                {idx + 1}
+              <span className="font-mono-num text-xs text-[var(--text-faint)] w-5 text-right hidden sm:flex items-center justify-end">
+                {isCurrent ? <PlayingBars isPlaying={isPlaying} /> : idx + 1}
               </span>
 
               <button

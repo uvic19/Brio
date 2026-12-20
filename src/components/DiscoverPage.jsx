@@ -15,6 +15,7 @@ import {
   UserRound,
 } from 'lucide-react';
 import { searchRemotePlaylists, searchRemoteTracks } from '../services/nativeBridge';
+import { PlayingBars } from './PlayingBars';
 import { PlaylistDetailView } from './PlaylistDetailView';
 import { ErrorBanner } from './StatusViews';
 import { TrackArtwork } from './TrackArtwork';
@@ -68,6 +69,8 @@ function saveDiscoverCache(queryKey, items) {
 
 export function DiscoverPage({
   tracks = [],
+  activeTrackId = null,
+  isPlaying = false,
   onBack,
   onPlayTrack,
   onQueueNext,
@@ -332,6 +335,8 @@ export function DiscoverPage({
       <PlaylistDetailView
         playlist={selectedPlaylist}
         libraryIds={libraryIds}
+        activeTrackId={activeTrackId}
+        isPlaying={isPlaying}
         onBack={() => setSelectedPlaylist(null)}
         onPlayTrack={onPlayTrack}
         onQueueNext={onQueueNext}
@@ -370,11 +375,16 @@ export function DiscoverPage({
         {items.map((track) => {
           const key = track.videoId || track.youtube_id || track.id;
           const isInLibrary = libraryIds.has(key) || addedIds.has(key);
+          const isCurrent = Boolean(activeTrackId && key === activeTrackId);
           return (
             <div
               key={key}
               onContextMenu={(e) => onTrackContextMenu?.(e, track)}
-              className="skin-tile p-3 group hover:bg-white/[0.06] transition-colors space-y-2.5"
+              className={`skin-tile p-3 group transition-colors space-y-2.5 ${
+                isCurrent
+                  ? 'bg-[var(--accent-soft)] border border-[var(--accent-border)]'
+                  : 'hover:bg-white/[0.06]'
+              }`}
             >
               <button
                 type="button"
@@ -395,7 +405,12 @@ export function DiscoverPage({
                   </span>
                 </div>
                 <div className="min-w-0">
-                  <p className="text-sm font-semibold text-[var(--text)] truncate">{track.title}</p>
+                  <div className="flex items-center justify-between gap-1.5">
+                    <p className={`text-sm font-semibold truncate ${isCurrent ? 'text-[var(--accent)]' : 'text-[var(--text)]'}`}>
+                      {track.title}
+                    </p>
+                    {isCurrent && <PlayingBars isPlaying={isPlaying} />}
+                  </div>
                   <p className="text-xs text-[var(--text-dim)] truncate">{track.artist}</p>
                 </div>
               </button>
@@ -539,11 +554,16 @@ export function DiscoverPage({
               {quickPicks.map((track) => {
                 const key = track.videoId || track.youtube_id || track.id;
                 const isInLibrary = libraryIds.has(key) || addedIds.has(key);
+                const isCurrent = Boolean(activeTrackId && key === activeTrackId);
                 return (
                   <div
                     key={key}
                     onContextMenu={(e) => onTrackContextMenu?.(e, track)}
-                    className="skin-tile p-2.5 flex items-center justify-between gap-2.5 hover:bg-white/[0.06] transition-colors group"
+                    className={`skin-tile p-2.5 flex items-center justify-between gap-2.5 transition-colors group ${
+                      isCurrent
+                        ? 'bg-[var(--accent-soft)] border border-[var(--accent-border)]'
+                        : 'hover:bg-white/[0.06]'
+                    }`}
                   >
                     <button
                       type="button"
@@ -560,10 +580,13 @@ export function DiscoverPage({
                           className="w-full h-full object-cover"
                         />
                       </div>
-                      <div className="min-w-0">
-                        <p className="text-sm font-medium text-[var(--text)] truncate group-hover:text-[var(--accent)] transition-colors">
-                          {track.title}
-                        </p>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <p className={`text-sm font-medium truncate transition-colors ${isCurrent ? 'text-[var(--accent)]' : 'text-[var(--text)] group-hover:text-[var(--accent)]'}`}>
+                            {track.title}
+                          </p>
+                          {isCurrent && <PlayingBars isPlaying={isPlaying} />}
+                        </div>
                         <p className="text-xs text-[var(--text-dim)] truncate">{track.artist}</p>
                       </div>
                     </button>

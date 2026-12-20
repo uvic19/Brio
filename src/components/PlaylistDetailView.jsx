@@ -2,12 +2,15 @@ import { useEffect, useState } from 'react';
 import { ArrowLeft, Check, ListMusic, ListPlus, Play, Plus } from 'lucide-react';
 import { syncRemotePlaylist } from '../services/nativeBridge';
 import { formatTime } from '../utils/formatTime';
+import { PlayingBars } from './PlayingBars';
 import { ErrorBanner } from './StatusViews';
 import { TrackArtwork } from './TrackArtwork';
 
 export function PlaylistDetailView({
   playlist,
   libraryIds = new Set(),
+  activeTrackId = null,
+  isPlaying = false,
   onBack,
   onPlayTrack,
   onQueueNext,
@@ -145,19 +148,22 @@ export function PlaylistDetailView({
         <div className="skin-tile divide-y divide-white/[0.06] overflow-hidden">
           {tracks.map((track, idx) => {
             const isAdded = libraryIds.has(track.videoId);
+            const isCurrent = Boolean(activeTrackId && track.videoId === activeTrackId);
             return (
               <div
                 key={`${track.videoId}-${idx}`}
                 onContextMenu={(e) => onTrackContextMenu?.(e, track)}
-                className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-white/[0.03] transition-colors"
+                className={`px-4 py-3 flex items-center justify-between gap-3 transition-colors ${
+                  isCurrent ? 'bg-[var(--accent-soft)]' : 'hover:bg-white/[0.03]'
+                }`}
               >
                 <button
                   type="button"
                   onClick={() => onPlayTrack?.(track)}
                   className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer group"
                 >
-                  <span className="font-mono-num text-xs text-[var(--text-faint)] w-5 text-right shrink-0">
-                    {idx + 1}
+                  <span className="font-mono-num text-xs text-[var(--text-faint)] w-5 flex items-center justify-end shrink-0">
+                    {isCurrent ? <PlayingBars isPlaying={isPlaying} /> : idx + 1}
                   </span>
                   <div className="w-10 h-10 rounded-lg overflow-hidden bg-white/6 shrink-0">
                     <TrackArtwork
@@ -170,7 +176,7 @@ export function PlaylistDetailView({
                     />
                   </div>
                   <div className="min-w-0">
-                    <p className="text-sm font-medium text-[var(--text)] truncate group-hover:text-[var(--accent)]">
+                    <p className={`text-sm font-medium truncate ${isCurrent ? 'text-[var(--accent)]' : 'text-[var(--text)] group-hover:text-[var(--accent)]'}`}>
                       {track.title}
                     </p>
                     <p className="text-xs text-[var(--text-dim)] truncate">{track.artist}</p>

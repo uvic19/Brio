@@ -10,6 +10,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { EmptyLibraryState, ErrorBanner, LibrarySkeleton } from './StatusViews';
+import { PlayingBars } from './PlayingBars';
 import { TrackArtwork } from './TrackArtwork';
 
 function getGreeting() {
@@ -22,6 +23,8 @@ function getGreeting() {
 export function HomePage({
   user,
   tracks = [],
+  activeTrackId = null,
+  isPlaying = false,
   pillCounts = { fresh: 0, gym: 0, unheard: 0 },
   uxState = 'ready',
   authError = '',
@@ -113,14 +116,19 @@ export function HomePage({
 
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6 gap-3.5">
               {explorePicks.slice(0, 6).map((track) => {
-                const key = track.youtube_id || track.id;
+                const key = track.videoId || track.youtube_id || track.id;
+                const isCurrent = Boolean(activeTrackId && key === activeTrackId);
                 return (
                   <button
                     key={key}
                     type="button"
                     onClick={() => onPlayTrack?.(track)}
                     onContextMenu={(e) => onTrackContextMenu?.(e, track)}
-                    className="skin-tile p-3 text-left group hover:bg-white/[0.06] transition-colors cursor-pointer space-y-2.5"
+                    className={`skin-tile p-3 text-left group transition-colors cursor-pointer space-y-2.5 ${
+                      isCurrent
+                        ? 'bg-[var(--accent-soft)] border border-[var(--accent-border)]'
+                        : 'hover:bg-white/[0.06]'
+                    }`}
                   >
                     <div className="relative aspect-square w-full rounded-xl overflow-hidden bg-white/6">
                       <TrackArtwork
@@ -136,9 +144,12 @@ export function HomePage({
                       </span>
                     </div>
                     <div className="min-w-0">
-                      <p className="text-sm font-semibold text-[var(--text)] truncate">
-                        {track.title}
-                      </p>
+                      <div className="flex items-center justify-between gap-1.5">
+                        <p className={`text-sm font-semibold truncate ${isCurrent ? 'text-[var(--accent)]' : 'text-[var(--text)]'}`}>
+                          {track.title}
+                        </p>
+                        {isCurrent && <PlayingBars isPlaying={isPlaying} />}
+                      </div>
                       <p className="text-xs text-[var(--text-dim)] truncate">{track.artist}</p>
                     </div>
                   </button>
@@ -216,14 +227,19 @@ export function HomePage({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
               {libraryPicks.map((track) => {
-                const key = track.youtube_id || track.id;
+                const key = track.videoId || track.youtube_id || track.id;
+                const isCurrent = Boolean(activeTrackId && key === activeTrackId);
                 return (
                   <button
                     key={key}
                     type="button"
                     onClick={() => onPlayTrack?.(track)}
                     onContextMenu={(e) => onTrackContextMenu?.(e, track)}
-                    className="skin-tile p-2.5 flex items-center gap-3 hover:bg-white/[0.06] transition-colors cursor-pointer text-left group"
+                    className={`skin-tile p-2.5 flex items-center gap-3 transition-colors cursor-pointer text-left group ${
+                      isCurrent
+                        ? 'bg-[var(--accent-soft)] border border-[var(--accent-border)]'
+                        : 'hover:bg-white/[0.06]'
+                    }`}
                   >
                     <div className="w-12 h-12 rounded-lg overflow-hidden bg-white/6 shrink-0">
                       <TrackArtwork
@@ -236,11 +252,12 @@ export function HomePage({
                       />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium text-[var(--text)] truncate group-hover:text-[var(--accent)] transition-colors">
+                      <p className={`text-sm font-medium truncate transition-colors ${isCurrent ? 'text-[var(--accent)]' : 'text-[var(--text)] group-hover:text-[var(--accent)]'}`}>
                         {track.title}
                       </p>
                       <p className="text-xs text-[var(--text-dim)] truncate">{track.artist}</p>
                     </div>
+                    {isCurrent && <PlayingBars isPlaying={isPlaying} />}
                   </button>
                 );
               })}

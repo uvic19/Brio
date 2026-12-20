@@ -12,6 +12,7 @@ import {
   Trophy,
   UserRound,
 } from 'lucide-react';
+import { PlayingBars } from './PlayingBars';
 import { ErrorBanner } from './StatusViews';
 import { TrackArtwork } from './TrackArtwork';
 
@@ -36,6 +37,8 @@ function StatCard({ icon: Icon, label, value, sub }) {
 
 export function WrappedPage({
   tracks = [],
+  activeTrackId = null,
+  isPlaying = false,
   onBack,
   onPlayTrack,
   onExportJson,
@@ -291,11 +294,14 @@ export function WrappedPage({
                   const key = track.videoId || track.youtube_id || track.id;
                   const plays = track.play_count || 0;
                   const pct = Math.max(8, Math.round((plays / maxTrackPlays) * 100));
+                  const isCurrent = Boolean(activeTrackId && key === activeTrackId);
                   return (
                     <div
                       key={key}
                       onContextMenu={(e) => onTrackContextMenu?.(e, track)}
-                      className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-white/[0.03] transition-colors"
+                      className={`px-4 py-3 flex items-center justify-between gap-3 transition-colors ${
+                        isCurrent ? 'bg-[var(--accent-soft)]' : 'hover:bg-white/[0.03]'
+                      }`}
                     >
                       <button
                         type="button"
@@ -303,7 +309,7 @@ export function WrappedPage({
                         className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer group"
                       >
                         <span className="font-mono-num text-xs font-bold text-[var(--accent)] w-5 shrink-0">
-                          #{idx + 1}
+                          {isCurrent ? <PlayingBars isPlaying={isPlaying} /> : `#${idx + 1}`}
                         </span>
                         <div className="w-10 h-10 rounded-lg overflow-hidden bg-white/6 shrink-0">
                           <TrackArtwork
@@ -316,7 +322,7 @@ export function WrappedPage({
                           />
                         </div>
                         <div className="min-w-0 flex-1 space-y-1">
-                          <p className="text-sm font-medium text-[var(--text)] truncate group-hover:text-[var(--accent)]">
+                          <p className={`text-sm font-medium truncate ${isCurrent ? 'text-[var(--accent)]' : 'text-[var(--text)] group-hover:text-[var(--accent)]'}`}>
                             {track.title}
                           </p>
                           <div className="h-1.5 w-full rounded-full bg-white/[0.06] overflow-hidden">
@@ -398,11 +404,14 @@ export function WrappedPage({
               <div className="skin-tile divide-y divide-white/[0.06] overflow-hidden">
                 {stats.neglected.map((track) => {
                   const key = track.videoId || track.youtube_id || track.id;
+                  const isCurrent = Boolean(activeTrackId && key === activeTrackId);
                   return (
                     <div
                       key={key}
                       onContextMenu={(e) => onTrackContextMenu?.(e, track)}
-                      className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-white/[0.03] transition-colors"
+                      className={`px-4 py-3 flex items-center justify-between gap-3 transition-colors ${
+                        isCurrent ? 'bg-[var(--accent-soft)]' : 'hover:bg-white/[0.03]'
+                      }`}
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <div className="w-10 h-10 rounded-xl overflow-hidden bg-white/6 shrink-0">
@@ -416,9 +425,12 @@ export function WrappedPage({
                           />
                         </div>
                         <div className="min-w-0">
-                          <p className="text-sm font-medium text-[var(--text)] truncate">
-                            {track.title}
-                          </p>
+                          <div className="flex items-center gap-2">
+                            <p className={`text-sm font-medium truncate ${isCurrent ? 'text-[var(--accent)]' : 'text-[var(--text)]'}`}>
+                              {track.title}
+                            </p>
+                            {isCurrent && <PlayingBars isPlaying={isPlaying} />}
+                          </div>
                           <p className="text-xs text-[var(--text-dim)] truncate">{track.artist}</p>
                         </div>
                       </div>

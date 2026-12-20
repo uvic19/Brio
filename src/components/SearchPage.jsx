@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Check, ListMusic, ListPlus, Play, Plus, Search, X } from 'lucide-react';
 import { searchRemotePlaylists, searchRemoteTracks } from '../services/nativeBridge';
 import { formatTime } from '../utils/formatTime';
+import { PlayingBars } from './PlayingBars';
 import { PlaylistDetailView } from './PlaylistDetailView';
 import { ErrorBanner } from './StatusViews';
 import { TrackArtwork } from './TrackArtwork';
@@ -17,6 +18,8 @@ export function SearchPage({
   searchQuery,
   searchResults = [],
   libraryIds = new Set(),
+  activeTrackId = null,
+  isPlaying = false,
   onSearchChange,
   onSelectTrack,
   onQueueNext,
@@ -90,6 +93,8 @@ export function SearchPage({
       <PlaylistDetailView
         playlist={selectedPlaylist}
         libraryIds={libraryIds}
+        activeTrackId={activeTrackId}
+        isPlaying={isPlaying}
         onBack={() => setSelectedPlaylist(null)}
         onPlayTrack={onSelectTrack}
         onQueueNext={onQueueNext}
@@ -102,11 +107,14 @@ export function SearchPage({
 
   const renderTrackRow = (track, isRemote) => {
     const isAdded = libraryIds.has(track.videoId);
+    const isCurrent = Boolean(activeTrackId && track.videoId === activeTrackId);
     return (
       <div
         key={`${isRemote ? 'yt' : 'lib'}-${track.videoId || track.id}`}
         onContextMenu={(e) => onTrackContextMenu?.(e, track)}
-        className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-white/[0.03] transition-colors"
+        className={`px-4 py-3 flex items-center justify-between gap-3 transition-colors ${
+          isCurrent ? 'bg-[var(--accent-soft)]' : 'hover:bg-white/[0.03]'
+        }`}
       >
         <button
           type="button"
@@ -126,10 +134,13 @@ export function SearchPage({
               <Play className="w-4 h-4 text-white ml-0.5" />
             </span>
           </div>
-          <div className="min-w-0">
-            <p className="text-sm font-medium text-[var(--text)] truncate group-hover:text-[var(--accent)] transition-colors">
-              {track.title}
-            </p>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2">
+              <p className={`text-sm font-medium truncate transition-colors ${isCurrent ? 'text-[var(--accent)]' : 'text-[var(--text)] group-hover:text-[var(--accent)]'}`}>
+                {track.title}
+              </p>
+              {isCurrent && <PlayingBars isPlaying={isPlaying} />}
+            </div>
             <p className="text-xs text-[var(--text-dim)] truncate">{track.artist}</p>
           </div>
         </button>

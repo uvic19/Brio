@@ -1474,6 +1474,8 @@ export default function App() {
                     searchQuery={searchQuery}
                     searchResults={searchResults}
                     libraryIds={libraryIds}
+                    activeTrackId={activeTrackId}
+                    isPlaying={isPlaying}
                     onSearchChange={setSearchQuery}
                     onSelectTrack={playTrack}
                     onQueueNext={(track) => setPlayNextQueue((prev) => [...prev, track])}
@@ -1487,6 +1489,8 @@ export default function App() {
                 {activePage === 'discover' && (
                   <DiscoverPage
                     tracks={tracks}
+                    activeTrackId={activeTrackId}
+                    isPlaying={isPlaying}
                     onBack={() => navigateTo('home')}
                     onPlayTrack={playTrack}
                     onQueueNext={(track) => setPlayNextQueue((prev) => [...prev, track])}
@@ -1500,6 +1504,8 @@ export default function App() {
                   <HomePage
                     user={user}
                     tracks={tracks}
+                    activeTrackId={activeTrackId}
+                    isPlaying={isPlaying}
                     pillCounts={pillCounts}
                     uxState={uxState}
                     authError={authError}
@@ -1527,6 +1533,8 @@ export default function App() {
                 {activePage === 'wrapped' && (
                   <WrappedPage
                     tracks={tracks}
+                    activeTrackId={activeTrackId}
+                    isPlaying={isPlaying}
                     onBack={() => navigateTo('settings')}
                     onPlayTrack={playTrack}
                     onTrackContextMenu={openTrackContextMenu}
@@ -1630,6 +1638,7 @@ export default function App() {
                         <TrackList
                           tracks={filteredTracks}
                             activeTrackId={activeTrackId}
+                            isPlaying={isPlaying}
                             queuedIds={queuedIds}
                             sortBy={sortBy}
                             onChangeSort={setSortBy}
