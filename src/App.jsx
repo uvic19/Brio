@@ -28,11 +28,13 @@ import { SmartRotationHeap, isTrackEligible } from './services/smartRotation';
 import { YouTubeWebPlayer } from './services/ytWebPlayer';
 import { extractPosterTint } from './utils/posterTint';
 import { AuthGate } from './components/AuthGate';
+import { BottomNav } from './components/BottomNav';
 import { BrowserOAuthBridge } from './components/BrowserOAuthBridge';
 import { ClassicPlayer } from './components/ClassicPlayer';
 import { DesktopWindowBar } from './components/DesktopWindowBar';
 import { DiscoverPage } from './components/DiscoverPage';
 import { HeaderBar } from './components/HeaderBar';
+import { HomePage } from './components/HomePage';
 import { InfoPage } from './components/InfoPage';
 import { LyricsPage } from './components/LyricsPage';
 import { MiniPlayer } from './components/MiniPlayer';
@@ -51,7 +53,7 @@ const PILL_LABELS = { fresh: 'Fresh Rotation', gym: 'Gym', unheard: '60+ Days Un
 const PREFS_KEY = 'brio_prefs_v1';
 const SESSION_KEY = 'brio_has_session';
 const TRACKS_CACHE_KEY = 'brio_tracks_cache_v1';
-const VALID_PAGES = new Set(['library', 'player', 'lyrics', 'discover', 'wrapped', 'settings', 'info', 'sync']);
+const VALID_PAGES = new Set(['home', 'library', 'player', 'lyrics', 'discover', 'wrapped', 'settings', 'info', 'sync']);
 const VALID_THEME_IDS = new Set([...Object.keys(THEME_PRESETS), 'custom']);
 
 function normalizeHexColor(color) {
@@ -82,7 +84,7 @@ function loadCachedTracks() {
 
 function getPageFromHash() {
   const raw = window.location.hash.replace(/^#/, '');
-  return VALID_PAGES.has(raw) ? raw : 'library';
+  return VALID_PAGES.has(raw) ? raw : 'home';
 }
 
 function loadPrefs() {
@@ -174,7 +176,7 @@ export default function App() {
   isVideoModeRef.current = isVideoMode;
 
   const navigateTo = useCallback((page) => {
-    const nextPage = VALID_PAGES.has(page) ? page : 'library';
+    const nextPage = VALID_PAGES.has(page) ? page : 'home';
     if (nextPage !== 'player') exitVideoModeRef.current?.();
     setActivePage(nextPage);
     if (window.location.hash !== `#${nextPage}`) {
@@ -1106,8 +1108,8 @@ export default function App() {
         navigateTo('player');
         return;
       }
-      if (activePageRef.current !== 'library') {
-        navigateTo('library');
+      if (activePageRef.current !== 'home') {
+        navigateTo('home');
         return;
       }
       const now = Date.now();
@@ -1202,9 +1204,11 @@ export default function App() {
                 onSignIn={handleSignIn}
                 onSignOut={handleSignOut}
                 onOpenSettings={() => navigateTo('settings')}
-                onOpenInfo={() => navigateTo('info')}
                 onOpenSync={() => navigateTo('sync')}
+                onOpenHome={() => navigateTo('home')}
                 onOpenDiscover={() => navigateTo('discover')}
+                onOpenLibrary={() => navigateTo('library')}
+                activePage={activePage}
               />
             )}
           </div>
@@ -1270,7 +1274,7 @@ export default function App() {
                     customThemeColor={customThemeColor}
                     playerView={playerView}
                     updateStatus={updateStatus}
-                    onBack={() => navigateTo('library')}
+                    onBack={() => navigateTo('home')}
                     onChangeTheme={setThemeId}
                     onChangeCustomThemeColor={setCustomThemeColor}
                     onChangePlayerView={setPlayerView}
@@ -1292,17 +1296,44 @@ export default function App() {
                     onPlayTrack={playTrack}
                     onTogglePlay={handleTogglePlay}
                     onTracksUpdated={setTracks}
-                    onBack={() => navigateTo('library')}
+                    onBack={() => navigateTo('home')}
                   />
                 )}
 
                 {activePage === 'discover' && (
                   <DiscoverPage
                     tracks={tracks}
-                    onBack={() => navigateTo('library')}
+                    onBack={() => navigateTo('home')}
                     onPlayTrack={playTrack}
                     onQueueNext={(track) => setPlayNextQueue((prev) => [...prev, track])}
                     onAddTrack={handleAddTrack}
+                  />
+                )}
+
+                {activePage === 'home' && (
+                  <HomePage
+                    user={user}
+                    tracks={tracks}
+                    pillCounts={pillCounts}
+                    uxState={uxState}
+                    authError={authError}
+                    onRetryError={() => {
+                      setAuthError('');
+                      setUxState('ready');
+                    }}
+                    onPlayTrack={playTrack}
+                    onStartFreshRotation={() => {
+                      setIsSmartRotationActive(true);
+                      const topTrack = rotationHeap.peek() || filteredTracks[0];
+                      if (topTrack) playTrack(topTrack, true, true);
+                    }}
+                    onOpenDiscover={() => navigateTo('discover')}
+                    onOpenLibrary={() => navigateTo('library')}
+                    onOpenSync={() => navigateTo('sync')}
+                    onSelectPillAndOpenLibrary={(pill) => {
+                      setActivePill(pill);
+                      navigateTo('library');
+                    }}
                   />
                 )}
 
@@ -1317,7 +1348,7 @@ export default function App() {
                 {activePage === 'info' && (
                   <InfoPage
                     appVersion={import.meta.env.VITE_APP_VERSION}
-                    onBack={() => navigateTo('library')}
+                    onBack={() => navigateTo('settings')}
                   />
                 )}
 
@@ -1413,20 +1444,23 @@ export default function App() {
         </div>
 
         {activePage !== 'player' && activePage !== 'lyrics' && (
-          <MiniPlayer
-            track={activeTrack}
-            positionSec={positionSec}
-            isPlaying={isPlaying}
-            isInLibrary={isActiveInLibrary}
-            volume={volume}
-            onChangeVolume={handleVolumeChange}
-            onAddTrack={handleAddTrack}
-            onSeek={handleSeek}
-            onTogglePlay={handleTogglePlay}
-            onPrev={handlePrev}
-            onNext={handleNext}
-            onExpand={() => navigateTo('player')}
-          />
+          <>
+            <MiniPlayer
+              track={activeTrack}
+              positionSec={positionSec}
+              isPlaying={isPlaying}
+              isInLibrary={isActiveInLibrary}
+              volume={volume}
+              onChangeVolume={handleVolumeChange}
+              onAddTrack={handleAddTrack}
+              onSeek={handleSeek}
+              onTogglePlay={handleTogglePlay}
+              onPrev={handlePrev}
+              onNext={handleNext}
+              onExpand={() => navigateTo('player')}
+            />
+            <BottomNav activePage={activePage} onNavigate={navigateTo} />
+          </>
         )}
       </div>
     </MotionConfig>

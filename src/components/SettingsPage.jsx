@@ -171,13 +171,13 @@ export function SettingsPage({
               description="Personalize player highlights, progress rings, and pills"
               right={
                 <div className="flex items-center gap-2 flex-wrap">
-                  {THEME_PRESETS.map((preset) => (
+                  {Object.values(THEME_PRESETS).map((preset) => (
                     <button
                       key={preset.id}
                       type="button"
                       onClick={() => onChangeTheme(preset.id)}
-                      aria-label={`Select ${preset.name} accent`}
-                      title={preset.name}
+                      aria-label={`Select ${preset.label} accent`}
+                      title={preset.label}
                       className={`w-7 h-7 rounded-full border-2 transition-transform cursor-pointer ${
                         themeId === preset.id
                           ? 'border-[var(--text)] scale-110'

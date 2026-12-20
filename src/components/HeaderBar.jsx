@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Compass, Info, ListPlus, LogIn, LogOut, Play, Plus, RefreshCw, Search, Settings, X } from 'lucide-react';
+import { Check, Compass, Home, Library, ListPlus, LogIn, LogOut, Play, Plus, RefreshCw, Search, Settings, X } from 'lucide-react';
 import { searchRemoteTracks } from '../services/nativeBridge';
 import { formatTime } from '../utils/formatTime';
 import { TrackArtwork } from './TrackArtwork';
@@ -19,9 +19,11 @@ export function HeaderBar({
   onSignIn,
   onSignOut,
   onOpenSettings,
-  onOpenInfo,
   onOpenSync,
+  onOpenHome,
   onOpenDiscover,
+  onOpenLibrary,
+  activePage,
 }) {
   const [failedAvatarUrl, setFailedAvatarUrl] = useState(null);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -258,15 +260,51 @@ export function HeaderBar({
           </button>
         )}
 
+        {onOpenHome && (
+          <button
+            type="button"
+            onClick={onOpenHome}
+            aria-label="Home"
+            title="Home"
+            className={`hidden sm:grid w-9 h-9 rounded-full border place-items-center cursor-pointer transition-colors ${
+              activePage === 'home'
+                ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                : 'bg-white/6 border-white/14 text-[var(--text-dim)] hover:text-[var(--text)]'
+            }`}
+          >
+            <Home className="w-4 h-4" />
+          </button>
+        )}
+
         {onOpenDiscover && (
           <button
             type="button"
             onClick={onOpenDiscover}
-            aria-label="Open Discover"
-            title="Discover"
-            className="w-9 h-9 rounded-full bg-white/6 border border-white/14 text-[var(--text-dim)] hover:text-[var(--text)] grid place-items-center cursor-pointer"
+            aria-label="Open Explore"
+            title="Explore"
+            className={`hidden sm:grid w-9 h-9 rounded-full border place-items-center cursor-pointer transition-colors ${
+              activePage === 'discover'
+                ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                : 'bg-white/6 border-white/14 text-[var(--text-dim)] hover:text-[var(--text)]'
+            }`}
           >
             <Compass className="w-4 h-4" />
+          </button>
+        )}
+
+        {onOpenLibrary && (
+          <button
+            type="button"
+            onClick={onOpenLibrary}
+            aria-label="Open Library"
+            title="Library"
+            className={`hidden sm:grid w-9 h-9 rounded-full border place-items-center cursor-pointer transition-colors ${
+              activePage === 'library'
+                ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                : 'bg-white/6 border-white/14 text-[var(--text-dim)] hover:text-[var(--text)]'
+            }`}
+          >
+            <Library className="w-4 h-4" />
           </button>
         )}
 
@@ -274,6 +312,7 @@ export function HeaderBar({
           type="button"
           onClick={onOpenSync}
           aria-label="Sync and clean"
+          title="Sync & Clean"
           className="hidden sm:grid w-9 h-9 rounded-full bg-white/6 border border-white/14 text-[var(--text-dim)] hover:text-[var(--text)] place-items-center cursor-pointer"
         >
           <RefreshCw className="w-4 h-4" />
@@ -281,18 +320,14 @@ export function HeaderBar({
 
         <button
           type="button"
-          onClick={onOpenInfo}
-          aria-label="Open Brio guide"
-          title="Brio guide"
-          className="w-9 h-9 rounded-full bg-white/6 border border-white/14 text-[var(--text-dim)] hover:text-[var(--text)] grid place-items-center cursor-pointer"
-        >
-          <Info className="w-4 h-4" />
-        </button>
-        <button
-          type="button"
           onClick={onOpenSettings}
           aria-label="Open settings"
-          className="w-9 h-9 rounded-full bg-white/6 border border-white/14 text-[var(--text-dim)] hover:text-[var(--text)] grid place-items-center cursor-pointer"
+          title="Settings"
+          className={`hidden sm:grid w-9 h-9 rounded-full border place-items-center cursor-pointer transition-colors ${
+            activePage === 'settings'
+              ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
+              : 'bg-white/6 border-white/14 text-[var(--text-dim)] hover:text-[var(--text)]'
+          }`}
         >
           <Settings className="w-4 h-4" />
         </button>
