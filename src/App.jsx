@@ -39,6 +39,7 @@ import { InfoPage } from './components/InfoPage';
 import { LyricsPage } from './components/LyricsPage';
 import { MiniPlayer } from './components/MiniPlayer';
 import { PillsBar } from './components/PillsBar';
+import { SearchPage } from './components/SearchPage';
 import { SettingsPage } from './components/SettingsPage';
 import { SplashScreen } from './components/SplashScreen';
 import { EmptyLibraryState, ErrorBanner, LibrarySkeleton } from './components/StatusViews';
@@ -53,7 +54,7 @@ const PILL_LABELS = { fresh: 'Fresh Rotation', gym: 'Gym', unheard: '60+ Days Un
 const PREFS_KEY = 'brio_prefs_v1';
 const SESSION_KEY = 'brio_has_session';
 const TRACKS_CACHE_KEY = 'brio_tracks_cache_v1';
-const VALID_PAGES = new Set(['home', 'library', 'player', 'lyrics', 'discover', 'wrapped', 'settings', 'info', 'sync']);
+const VALID_PAGES = new Set(['home', 'library', 'search', 'player', 'lyrics', 'discover', 'wrapped', 'settings', 'info', 'sync']);
 const VALID_THEME_IDS = new Set([...Object.keys(THEME_PRESETS), 'custom']);
 
 function normalizeHexColor(color) {
@@ -1208,6 +1209,7 @@ export default function App() {
                 onOpenHome={() => navigateTo('home')}
                 onOpenDiscover={() => navigateTo('discover')}
                 onOpenLibrary={() => navigateTo('library')}
+                onOpenSearch={() => navigateTo('search')}
                 activePage={activePage}
               />
             )}
@@ -1296,6 +1298,19 @@ export default function App() {
                     onPlayTrack={playTrack}
                     onTogglePlay={handleTogglePlay}
                     onTracksUpdated={setTracks}
+                    onBack={() => navigateTo('home')}
+                  />
+                )}
+
+                {activePage === 'search' && (
+                  <SearchPage
+                    searchQuery={searchQuery}
+                    searchResults={searchResults}
+                    libraryIds={libraryIds}
+                    onSearchChange={setSearchQuery}
+                    onSelectTrack={playTrack}
+                    onQueueNext={(track) => setPlayNextQueue((prev) => [...prev, track])}
+                    onAddTrack={handleAddTrack}
                     onBack={() => navigateTo('home')}
                   />
                 )}

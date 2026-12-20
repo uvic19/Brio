@@ -23,6 +23,7 @@ export function HeaderBar({
   onOpenHome,
   onOpenDiscover,
   onOpenLibrary,
+  onOpenSearch,
   activePage,
 }) {
   const [failedAvatarUrl, setFailedAvatarUrl] = useState(null);
@@ -152,7 +153,12 @@ export function HeaderBar({
 
   return (
     <header className="shrink-0 z-30 w-full liquid-glass rounded-none border-x-0 border-t-0 px-4 sm:px-6 lg:px-8 py-2.5 sm:py-0 sm:h-16 flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-3 gap-y-2.5">
-      <div className="order-1 flex items-center gap-3 shrink-0">
+      <button
+        type="button"
+        onClick={onOpenHome}
+        aria-label="Go to Home"
+        className="order-1 flex items-center gap-3 shrink-0 cursor-pointer hover:opacity-90 transition-opacity"
+      >
         <img
           src="/brio-icon-dark.png"
           alt="Brio icon"
@@ -161,7 +167,7 @@ export function HeaderBar({
           className="w-8 h-8 rounded-lg object-cover"
         />
         <span className="font-display text-xl font-bold tracking-[-0.02em]">Brio</span>
-      </div>
+      </button>
 
       <div ref={searchWrapRef} className="order-3 basis-full sm:order-2 sm:basis-auto relative sm:flex-1 sm:max-w-md sm:mx-2">
         <Search className="w-4 h-4 text-[var(--text-dim)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -173,17 +179,37 @@ export function HeaderBar({
             onSearchChange(e.target.value);
             setIsSearchOpen(true);
           }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && onOpenSearch) {
+              setIsSearchOpen(false);
+              onOpenSearch();
+            }
+          }}
           placeholder="Search library or YouTube Music..."
-          className="skin-pill w-full h-9 pl-10 pr-9 bg-white/[0.06] border border-white/[0.10] text-sm text-[var(--text)] placeholder:text-[var(--text-faint)] focus:outline-none focus:border-[var(--accent-border)]"
+          className="skin-pill w-full h-9 pl-10 pr-16 bg-white/[0.06] border border-white/[0.10] text-sm text-[var(--text)] placeholder:text-[var(--text-faint)] focus:outline-none focus:border-[var(--accent-border)]"
         />
         {hasQuery && (
           <button
             type="button"
             onClick={() => onSearchChange('')}
             aria-label="Clear search"
-            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-full text-[var(--text-dim)] hover:text-[var(--text)] cursor-pointer"
+            className="absolute right-9 top-1/2 -translate-y-1/2 p-1 rounded-full text-[var(--text-dim)] hover:text-[var(--text)] cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
+          </button>
+        )}
+        {onOpenSearch && (
+          <button
+            type="button"
+            onClick={() => {
+              setIsSearchOpen(false);
+              onOpenSearch();
+            }}
+            aria-label="View all search results"
+            title="View all search results"
+            className="absolute right-1.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent-border)] grid place-items-center cursor-pointer hover:opacity-90"
+          >
+            <Search className="w-3 h-3" />
           </button>
         )}
 
@@ -217,6 +243,21 @@ export function HeaderBar({
                 )
               )}
             </div>
+
+            {onOpenSearch && (
+              <div className="p-2 border-t border-white/[0.08]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsSearchOpen(false);
+                    onOpenSearch();
+                  }}
+                  className="w-full py-2 rounded-xl text-xs font-semibold text-[var(--accent)] hover:bg-white/[0.05] transition-colors cursor-pointer"
+                >
+                  View all results for &ldquo;{searchQuery.trim()}&rdquo;
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>
