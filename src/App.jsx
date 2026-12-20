@@ -885,6 +885,11 @@ export default function App() {
         if (result?.advanced) {
           if (playNextQueue.length > 0) setPlayNextQueue((prev) => prev.slice(1));
           if (result.videoId) {
+            const matchedTrack =
+              tracksRef.current.find((t) => t.videoId === result.videoId) ||
+              playNextQueue.find((t) => t.videoId === result.videoId) ||
+              null;
+            ytPlayerRef.current?.setTrackMeta?.(matchedTrack);
             setActiveTrackId(result.videoId);
             setPositionSec(0);
           }

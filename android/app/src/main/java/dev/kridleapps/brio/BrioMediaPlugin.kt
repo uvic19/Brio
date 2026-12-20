@@ -500,6 +500,8 @@ class BrioMediaPlugin : Plugin() {
                 prefetchNextIntoPlayer()
                 onComplete?.invoke(true, nextId)
             } else {
+                controller?.pause()
+                emitPlaybackState(2)
                 startPlaybackInternal(nextId, null, title, artist, artwork, 0.0, true, null)
                 onComplete?.invoke(true, nextId)
             }
