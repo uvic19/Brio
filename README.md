@@ -11,11 +11,11 @@
 
   <p>
     <a href="https://brio.kridleapps.dev">Website</a> •
-    <a href="#-features-v120">Features</a> •
-    <a href="#-platform-support-matrix">Platforms</a> •
-    <a href="#-installation--downloads">Downloads</a> •
-    <a href="#-local-development-bring-your-own-firebase">Local Setup</a> •
-    <a href="#-roadmap--help-wanted">Contributing</a>
+    <a href="#features-v120">Features</a> •
+    <a href="#platform-support-matrix">Platforms</a> •
+    <a href="#installation--downloads">Downloads</a> •
+    <a href="#local-development-bring-your-own-firebase">Local Setup</a> •
+    <a href="#roadmap--help-wanted">Contributing</a>
   </p>
 </div>
 
@@ -31,20 +31,20 @@ Your library, play counts, custom collections, and accent preferences stay synch
 
 ## Table of Contents
 
-- [Features (`v1.2.0`)](#-features-v120)
-- [Platform Support Matrix](#-platform-support-matrix)
-- [Installation & Downloads](#-installation--downloads)
-- [Migrating from Spotify or Apple Music](#-migrating-from-spotify-or-apple-music)
-- [Architecture & Algorithms](#-architecture--algorithms)
-- [Local Development (Bring Your Own Firebase)](#-local-development-bring-your-own-firebase)
-- [Troubleshooting & Known Boundaries](#-troubleshooting--known-boundaries)
-- [Roadmap & Help Wanted](#-roadmap--help-wanted)
-- [Disclaimer & Legal Notice](#-disclaimer--legal-notice)
-- [License](#-license)
+- [Features (`v1.2.0`)](#features-v120)
+- [Platform Support Matrix](#platform-support-matrix)
+- [Installation & Downloads](#installation--downloads)
+- [Migrating from Spotify or Apple Music](#migrating-from-spotify-or-apple-music)
+- [Architecture & Algorithms](#architecture--algorithms)
+- [Local Development (Bring Your Own Firebase)](#local-development-bring-your-own-firebase)
+- [Troubleshooting & Known Boundaries](#troubleshooting--known-boundaries)
+- [Roadmap & Help Wanted](#roadmap--help-wanted)
+- [Disclaimer & Legal Notice](#disclaimer--legal-notice)
+- [License](#license)
 
 ---
 
-## ✨ Features (`v1.2.0`)
+## Features (`v1.2.0`)
 
 ### Discovery, Search & Playlists
 - **Home Overview:** Clean landing view with quick **Explore** shelves, **Play Fresh Rotation** CTA, and **Your Library** shortcut cards.
@@ -68,7 +68,7 @@ Your library, play counts, custom collections, and accent preferences stay synch
 
 ---
 
-## 📱 Platform Support Matrix
+## Platform Support Matrix
 
 | Platform | Audio Engine | Background & System Controls | Video Mode | Status |
 | :--- | :--- | :--- | :--- | :--- |
@@ -80,7 +80,7 @@ Your library, play counts, custom collections, and accent preferences stay synch
 
 ---
 
-## 📦 Installation & Downloads
+## Installation & Downloads
 
 - **Web App:** Open [brio.kridleapps.dev/app](https://brio.kridleapps.dev/app) in any modern browser.
 - **Windows & Android Binaries:** Download `Brio-Setup-1.2.0.exe` (Windows) or `app-debug.apk` / release APK (Android) from [GitHub Releases](https://github.com/uvic19/Brio/releases).
@@ -89,7 +89,7 @@ Your library, play counts, custom collections, and accent preferences stay synch
 
 ---
 
-## 🔁 Migrating from Spotify or Apple Music
+## Migrating from Spotify or Apple Music
 
 1. Export or transfer your playlists to **YouTube Music** using a tool like TuneMyMusic or Soundiiz.
 2. Set the YouTube Music playlist to **Unlisted** or **Public** and copy its URL (or connect your Google account inside Brio).
@@ -97,7 +97,7 @@ Your library, play counts, custom collections, and accent preferences stay synch
 
 ---
 
-## 🧱 Architecture & Algorithms
+## Architecture & Algorithms
 
 See [architecture.md](architecture.md) for the full system diagram, Firestore schema, and native shell details.
 
@@ -111,7 +111,7 @@ See [architecture.md](architecture.md) for the full system diagram, Firestore sc
 
 ---
 
-## 🛠 Local Development (Bring Your Own Firebase)
+## Local Development (Bring Your Own Firebase)
 
 ### Prerequisites
 - **Node.js** `22+` (CI uses Node 24) and **npm**
@@ -149,7 +149,7 @@ See [architecture.md](architecture.md) for the full system diagram, Firestore sc
 
 ---
 
-## 🩺 Troubleshooting & Known Boundaries
+## Troubleshooting & Known Boundaries
 
 - **Web playback restrictions:** Brio's Web app plays via the official YouTube IFrame API. Videos with owner embed restrictions or region locks cannot play in a browser iframe — use the **Windows Electron** or **Android** app for native stream playback.
 - **Android background playback:** Ensure Notifications are allowed for Brio and set Battery usage to **Unrestricted** in Android App Info so One UI / vendor battery savers do not sleep `BrioPlaybackService`.
@@ -158,27 +158,27 @@ See [architecture.md](architecture.md) for the full system diagram, Firestore sc
 
 ---
 
-## 🤝 Roadmap & Help Wanted
+## Roadmap & Help Wanted
 
 We welcome open-source contributions! After `v1.2.0` goes public, **`v1.3.0`** and future milestones are open for community PRs:
 
 ### Priority Areas for Contributors (`v1.3.0+`)
-- 🍎 **macOS Desktop (`.dmg`):** Universal / Apple-Silicon Electron packaging & macOS Media Key / Touch Bar integration via GitHub Actions `macos-latest`.
-- 📱 **Native iOS (`@capacitor/ios` + Swift `AVPlayer`):** Background audio, AirPods media events, `MPNowPlayingInfoCenter` lock-screen controls, and `.ipa` workflow for AltStore / SideStore sideloading.
-- 🐧 **Linux Desktop (`AppImage` / `.deb`):** Electron packaging, MPRIS D-Bus media controls, and system tray testing across GNOME/KDE.
-- 🎛️ **Deferred Audio & Sync Backlog:** **Blend Mode** (multi-slice interval playback), **Spatial / 8D / Concert DSP** (reliable cross-platform audio pipeline), and **Device Handoff** (sub-second live state takeover).
-- 🔐 **Android Release Signing & Automated UI Tests:** Play/release keystore CI wiring and end-to-end Playwright / Espresso coverage.
+- **macOS Desktop (`.dmg`):** Universal / Apple-Silicon Electron packaging & macOS Media Key / Touch Bar integration via GitHub Actions `macos-latest`.
+- **Native iOS (`@capacitor/ios` + Swift `AVPlayer`):** Background audio, AirPods media events, `MPNowPlayingInfoCenter` lock-screen controls, and `.ipa` workflow for AltStore / SideStore sideloading.
+- **Linux Desktop (`AppImage` / `.deb`):** Electron packaging, MPRIS D-Bus media controls, and system tray testing across GNOME/KDE.
+- **Deferred Audio & Sync Backlog:** **Blend Mode** (multi-slice interval playback), **Spatial / 8D / Concert DSP** (reliable cross-platform audio pipeline), and **Device Handoff** (sub-second live state takeover).
+- **Android Release Signing & Automated UI Tests:** Play/release keystore CI wiring and end-to-end Playwright / Espresso coverage.
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md) before opening a PR!
 
 ---
 
-## ⚖️ Disclaimer & Legal Notice
+## Disclaimer & Legal Notice
 
 Brio is an independent open-source project and is **not** a Google or YouTube product, nor is it endorsed by or affiliated with Google LLC, YouTube, or YouTube Music. Brio hosts no music library of its own; tracks stream directly from their original sources on-device.
 
 ---
 
-## 📄 License
+## License
 
 Brio is free, open-source software licensed under the **GNU General Public License v3.0 (GPLv3)**. See [LICENSE](LICENSE) for the full text.
