@@ -1,5 +1,6 @@
 # Private strategy & agent config (never commit or package for open-source release)
 docs/
+doc/
 .agents/
 
 # Environment & secrets
@@ -13,4 +14,5 @@ dist/
 build/
 android/app/build/
 electron-dist/
+electron-validation-dist/
 .DS_Store
