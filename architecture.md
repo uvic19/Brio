@@ -9,11 +9,11 @@
 ```mermaid
 flowchart TB
     subgraph UI["Shared Frontend (React + Vite + Tailwind + shadcn/ui)"]
-        Home["Library & Pills"]
+        Home["Home, Explore & Search"]
         Player["Turntable / Classic View"]
         Blend["Blend Editor [Deferred; version TBD]"]
         Lyrics["Live Lyrics"]
-        Discover["Settings & Sync (Discover [Planned v1.3.0])"]
+        Wrapped["Settings, Brio Wrapped & Sync"]
     end
 
     subgraph Core["DSA & State Engine (Pure JS)"]
@@ -76,8 +76,9 @@ flowchart TB
 
 - `users/{uid}/library/snapshot`: `{ tracks: [{ videoId, title, artist, album, durationSec, artworkUrl, viewCount, isGym, playCount, lastPlayedAt, spotlightUntil, snoozedUntil, isDeadLink, addedAt }], count, updatedAt }` *(+ `blendSlices` [Deferred; version TBD])*
 - `users/{uid}/playback/lastPlayed`: `{ activeTrackId, positionSec, updatedAt }`
-- `users/{uid}/playback/activeDevice` *[Planned v1.3.0]*: `{ deviceId, deviceName, activeTrackId, positionMs, isPlaying, updatedAt }`
-- Audio-polish preferences (`crossfadeEnabled`, `volumeLeveling`, `silenceSkip`, `gaplessEnabled`, `pitchScrub`, `eqProfile`, `eqBands`, and `bluetoothAutoSwitch`) are deferred and are not part of the live preference schema.
+- `users/{uid}/playback/preferences`: `{ themeId, customThemeColor, playerView, customLibraries, sortBy, isSmartRotationActive, updatedAt }`
+- `users/{uid}/playback/activeDevice` *[Deferred; version TBD]*: `{ deviceId, deviceName, activeTrackId, positionMs, isPlaying, updatedAt }`
+- Audio-polish & DSP preferences (`crossfadeEnabled`, `volumeLeveling`, `silenceSkip`, `gaplessEnabled`, `pitchScrub`, `eqProfile`, `eqBands`, `dspMode`, and `bluetoothAutoSwitch`) are deferred and are not part of the live preference schema.
 
 *Security Invariant:* Raw YouTube stream URLs expire (~6 hours) and are **never** persisted to Firestore; they are resolved just-in-time on-device.
 

@@ -2,6 +2,25 @@
 
 All notable changes to **Brio** are documented here.
 
+## [1.2.0] — 2026-12-20
+### Added
+- **Home, Full-Width Explore & Dedicated Search Page:** Added a dedicated `Home` overview (`Explore` + `Your Library`), full-width `Explore` (`Trending by Year` 2026–90s, `Spotlight by Artist`, `Playlists & Mixes`, and `Not in Library` filter), and a dedicated `Search` page with `Not in Library` and `Playlists` filters.
+- **YouTube Music Playlist Search & Viewer:** Search public YouTube Music playlists in Explore and Search, then open any playlist to browse tracks, **Play All**, or **Import Playlist** in one tap.
+- **Editable Custom Libraries & Cross-Device Sync:** Create, rename, or remove personal library pills in Settings (removing the forced `Gym` default), and sync custom libraries plus all customizable preferences in real time via Firebase Firestore.
+- **Brio Wrapped & Backup Export:** Added `#1 Soundscape` hero summary, Top 5 Tracks & Artists leaderboards, 60+ days neglected gems, and RFC-4180 **CSV / JSON** library backup export.
+- **Web/Electron Right-Click Context Menu:** Added right-click track menu with Play Now, Queue Next, Add to Library, `Add to Custom Library` submenu, Copy Song Link, and Remove from Library.
+- **Mobile Bottom Navigation:** Added a touch-friendly bottom navigation bar (`Home`, `Explore`, `Library`, `Settings`) on phone viewports and decluttered the top bar.
+- **Android Home-Screen Widget:** Added a dark frosted-glass home-screen widget (`BrioWidgetProvider`) with live track metadata and Play/Pause + Next controls.
+- **Redesigned Settings & Expanded Guide:** Grouped dark Settings layout with live custom color picker, plus Mac & iPhone Safari/Chrome PWA install instructions, YouTube session guidance, and troubleshooting in the Brio Guide.
+
+### Fixed
+- Fixed pre-paint splash theme flash, stopped splash icon rotation, and themed the browser OAuth callback page to match the active accent color.
+- Improved Android next-track gap and cold-start playback via ExoPlayer `DefaultLoadControl` preloading, serialized prefetching, and WebView fallback synchronization.
+- Fixed Search dropdown z-index stacking, YouTube search result limits (up to 40 results + continuation), `THEME_PRESETS` iteration in Settings, and `For You` artist seeding.
+
+### Deferred
+- **Spatial / 8D / Live Concert DSP** and **Device Handoff** remain deferred to a future update so `v1.2.0` ships with verified core playback across all platforms.
+
 ## [1.1.1] — 2026-12-18
 ### Fixed
 - Lyrics font-size controls now open and close by tapping `Aa`, making them usable on phones; the icon is intentionally subdued until needed.
