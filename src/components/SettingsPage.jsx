@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   ArrowLeft,
+  AudioLines,
   BarChart3,
   BookOpen,
   ChevronRight,
@@ -17,6 +18,7 @@ import {
 } from 'lucide-react';
 import { ENABLE_YOUTUBE_SESSION_CONTROLS } from '../config/featureFlags';
 import { THEME_PRESETS } from '../config/themes';
+import { DSP_MODES } from '../services/audioDsp';
 import { getRuntimePlatform } from '../services/nativeBridge';
 
 function SettingsSection({ title, children }) {
@@ -77,10 +79,15 @@ export function SettingsPage({
   themeId,
   playerView,
   customThemeColor,
+  dspMode = 'off',
+  handoffDevice = null,
+  isCurrentDeviceActive = true,
   onBack,
   onChangeTheme,
   onChangeCustomThemeColor,
   onChangePlayerView,
+  onChangeDspMode,
+  onTakeoverHandoff,
   onResetRotation,
   onOpenSync,
   onOpenWrapped,
@@ -124,7 +131,7 @@ export function SettingsPage({
       : 'Check for updates';
 
   const showAppearance = matchesQuery('accent color theme preset custom player view turntable classic cd');
-  const showPlayback = matchesQuery('youtube session android login playback device handoff active');
+  const showPlayback = matchesQuery('youtube session android login playback device handoff active spatial 8d concert dsp');
   const showLibrary = matchesQuery('wrapped analytics neglected export sync clean duplicate reset rotation');
   const showApp = matchesQuery('updates guide info version changelog');
 
@@ -254,16 +261,57 @@ export function SettingsPage({
 
       {showPlayback && (
         <SettingsSection title="Playback & Devices">
+          {matchesQuery('spatial 8d concert dsp audio mode') && onChangeDspMode && (
+            <SettingsRow
+              icon={AudioLines}
+              title="Audio DSP Mode"
+              description="Optional Spatial widening, 8D orbital pan, or Live Concert hall"
+              right={
+                <div className="flex flex-wrap gap-1.5">
+                  {DSP_MODES.map((mode) => (
+                    <button
+                      key={mode.id}
+                      type="button"
+                      onClick={() => onChangeDspMode(mode.id)}
+                      title={mode.description}
+                      className={`skin-pill px-3 py-1 text-xs border cursor-pointer transition-colors ${
+                        dspMode === mode.id
+                          ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                          : 'border-white/10 bg-white/[0.04] text-[var(--text-dim)] hover:text-[var(--text)]'
+                      }`}
+                    >
+                      {mode.label}
+                    </button>
+                  ))}
+                </div>
+              }
+            />
+          )}
+
           {matchesQuery('device handoff active sync phone laptop') && (
             <SettingsRow
               icon={platform === 'capacitor' ? Smartphone : Laptop}
               title="Device Handoff"
-              description="Instant remote playback switching across Phone & Laptop"
+              description={
+                handoffDevice && !isCurrentDeviceActive
+                  ? `Active on ${handoffDevice.deviceName || 'another device'} • Tap to resume here`
+                  : 'Instant remote playback switching across Phone & Laptop'
+              }
               right={
-                <span className="skin-pill inline-flex items-center gap-1.5 px-3 py-1 text-[11px] font-medium border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)]" />
-                  This device
-                </span>
+                handoffDevice && !isCurrentDeviceActive && onTakeoverHandoff ? (
+                  <button
+                    type="button"
+                    onClick={onTakeoverHandoff}
+                    className="skin-pill px-3.5 py-1.5 text-xs font-semibold bg-[var(--accent)] text-[#070709] cursor-pointer hover:opacity-90"
+                  >
+                    Switch Here
+                  </button>
+                ) : (
+                  <span className="skin-pill inline-flex items-center gap-1.5 px-3 py-1 text-[11px] font-medium border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)]" />
+                    This device
+                  </span>
+                )
               }
             />
           )}

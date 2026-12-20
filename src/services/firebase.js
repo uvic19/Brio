@@ -8,7 +8,7 @@ import {
   signInWithPopup,
   signOut,
 } from 'firebase/auth';
-import { collection, doc, getDoc, getDocs, getFirestore, setDoc, writeBatch } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, getFirestore, onSnapshot, setDoc, writeBatch } from 'firebase/firestore';
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -252,4 +252,26 @@ export async function applyDeltaSyncBatch(userId, toAdd = [], toRemove = [], onP
     await batch.commit();
     onProgress?.({ written: Math.min(total, i + chunk.length), total });
   }
+}
+
+export async function publishDeviceHandoff(userId, payload) {
+  const services = getFirebaseServices();
+  if (!services || !userId || !payload?.deviceId) return;
+  const ref = doc(services.db, 'users', userId, 'playback', 'deviceHandoff');
+  await setDoc(ref, { ...payload, updatedAt: Date.now() }, { merge: true });
+}
+
+export function subscribeDeviceHandoff(userId, onChange) {
+  const services = getFirebaseServices();
+  if (!services || !userId) return () => {};
+  const ref = doc(services.db, 'users', userId, 'playback', 'deviceHandoff');
+  return onSnapshot(
+    ref,
+    (snap) => {
+      if (snap.exists()) onChange?.(snap.data());
+    },
+    () => {
+      // Ignore transient snapshot listener errors
+    },
+  );
 }

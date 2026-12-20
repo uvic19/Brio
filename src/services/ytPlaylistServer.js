@@ -94,30 +94,53 @@ export async function fetchYouTubePlaylistTracks(playlistId, maxPages = 20, onPr
   return tracks;
 }
 
-export async function searchYouTubeTracks(query, limit = 8) {
+export async function searchYouTubeTracks(query, limit = 25) {
   const trimmed = String(query || '').trim();
   if (!trimmed) return [];
+  const safeLimit = Math.max(1, Math.min(Number(limit) || 25, 50));
 
   const yt = await getClient();
-  let items = [];
-  try {
-    const musicRes = await yt.music.search(trimmed, { type: 'song' });
-    items = musicRes.songs?.contents || musicRes.contents?.[0]?.contents || [];
-  } catch {
-    const webRes = await yt.search(trimmed, { type: 'video' });
-    items = webRes.videos || [];
-  }
-
   const tracks = [];
   const seenIds = new Set();
-  for (const raw of items) {
-    const mapped = mapPlaylistItem(raw);
-    if (mapped && !seenIds.has(mapped.videoId)) {
-      seenIds.add(mapped.videoId);
-      tracks.push(mapped);
-      if (tracks.length >= limit) break;
+
+  const appendItems = (rawItems) => {
+    for (const raw of rawItems || []) {
+      const mapped = mapPlaylistItem(raw);
+      if (mapped && !seenIds.has(mapped.videoId)) {
+        seenIds.add(mapped.videoId);
+        tracks.push(mapped);
+        if (tracks.length >= safeLimit) return true;
+      }
+    }
+    return false;
+  };
+
+  try {
+    const musicRes = await yt.music.search(trimmed, { type: 'song' });
+    const firstItems = musicRes.songs?.contents || musicRes.contents?.[0]?.contents || [];
+    const reached = appendItems(firstItems);
+    if (!reached && typeof musicRes?.getContinuation === 'function') {
+      try {
+        const nextRes = await musicRes.getContinuation();
+        const nextItems = nextRes?.songs?.contents || nextRes?.contents?.[0]?.contents || nextRes?.contents || [];
+        appendItems(nextItems);
+      } catch {
+        // Ignore continuation failures and keep first-page results
+      }
+    }
+  } catch {
+    // Fallback to general YouTube search below
+  }
+
+  if (tracks.length < Math.min(12, safeLimit)) {
+    try {
+      const webRes = await yt.search(trimmed, { type: 'video' });
+      appendItems(webRes.videos || []);
+    } catch {
+      // Return whatever music results were already collected
     }
   }
+
   return tracks;
 }
 

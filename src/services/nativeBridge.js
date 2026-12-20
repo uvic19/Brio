@@ -56,13 +56,15 @@ export async function syncRemotePlaylist(playlistId, onProgress = null) {
   return payload.tracks || [];
 }
 
-export async function searchRemoteTracks(query) {
+export async function searchRemoteTracks(query, limit = 25) {
   const trimmed = String(query || '').trim();
   if (!trimmed) return [];
   if (typeof window !== 'undefined' && window.brioDesktop?.searchTracks) {
-    return window.brioDesktop.searchTracks(trimmed);
+    return window.brioDesktop.searchTracks(trimmed, limit);
   }
-  const response = await fetch(`${getApiBaseUrl()}/api/yt-search?q=${encodeURIComponent(trimmed)}`);
+  const response = await fetch(
+    `${getApiBaseUrl()}/api/yt-search?q=${encodeURIComponent(trimmed)}&limit=${encodeURIComponent(limit)}`,
+  );
   const payload = await response.json();
   if (!response.ok) {
     throw new Error(payload?.error || 'YouTube Music search failed.');

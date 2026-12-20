@@ -10,6 +10,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { EmptyLibraryState, ErrorBanner, LibrarySkeleton } from './StatusViews';
+import { TrackArtwork } from './TrackArtwork';
 
 function getGreeting() {
   const hour = new Date().getHours();
@@ -120,18 +121,14 @@ export function HomePage({
                     className="skin-tile p-3 text-left group hover:bg-white/[0.06] transition-colors cursor-pointer space-y-2.5"
                   >
                     <div className="relative aspect-square w-full rounded-xl overflow-hidden bg-white/6">
-                      {track.cover_url ? (
-                        <img
-                          src={track.cover_url}
-                          alt=""
-                          loading="lazy"
-                          className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
-                        />
-                      ) : (
-                        <div className="w-full h-full grid place-items-center text-[var(--text-dim)]">
-                          <Sparkles className="w-6 h-6" />
-                        </div>
-                      )}
+                      <TrackArtwork
+                        videoId={track.videoId}
+                        src={track.artworkUrl || track.cover_url}
+                        alt={track.title}
+                        width={240}
+                        height={240}
+                        className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+                      />
                       <span className="w-9 h-9 rounded-full bg-[var(--accent)] text-[#070709] grid place-items-center shadow-lg absolute bottom-2 right-2 opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
                         <Play className="w-4 h-4 fill-current ml-0.5" />
                       </span>
@@ -226,14 +223,14 @@ export function HomePage({
                     className="skin-tile p-2.5 flex items-center gap-3 hover:bg-white/[0.06] transition-colors cursor-pointer text-left group"
                   >
                     <div className="w-12 h-12 rounded-lg overflow-hidden bg-white/6 shrink-0">
-                      {track.cover_url && (
-                        <img
-                          src={track.cover_url}
-                          alt=""
-                          loading="lazy"
-                          className="w-full h-full object-cover"
-                        />
-                      )}
+                      <TrackArtwork
+                        videoId={track.videoId}
+                        src={track.artworkUrl || track.cover_url}
+                        alt={track.title}
+                        width={48}
+                        height={48}
+                        className="w-full h-full object-cover"
+                      />
                     </div>
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-medium text-[var(--text)] truncate group-hover:text-[var(--accent)] transition-colors">

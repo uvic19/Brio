@@ -10,6 +10,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { ErrorBanner } from './StatusViews';
+import { TrackArtwork } from './TrackArtwork';
 
 const SIXTY_DAYS_MS = 60 * 24 * 60 * 60 * 1000;
 
@@ -45,7 +46,7 @@ export function WrappedPage({
   const stats = useMemo(() => {
     const totalPlays = tracks.reduce((sum, track) => sum + (track.play_count || 0), 0);
     const totalSeconds = tracks.reduce(
-      (sum, track) => sum + (track.play_count || 0) * (track.duration || 210),
+      (sum, track) => sum + (track.play_count || 0) * (track.durationSec || track.duration || 210),
       0,
     );
     const totalHours = (totalSeconds / 3600).toFixed(1);
@@ -221,14 +222,14 @@ export function WrappedPage({
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <div className="w-10 h-10 rounded-xl overflow-hidden bg-white/6 shrink-0">
-                          {track.cover_url && (
-                            <img
-                              src={track.cover_url}
-                              alt=""
-                              loading="lazy"
-                              className="w-full h-full object-cover"
-                            />
-                          )}
+                          <TrackArtwork
+                            videoId={track.videoId}
+                            src={track.artworkUrl || track.cover_url}
+                            alt={track.title}
+                            width={40}
+                            height={40}
+                            className="w-full h-full object-cover"
+                          />
                         </div>
                         <div className="min-w-0">
                           <p className="text-sm font-medium text-[var(--text)] truncate">

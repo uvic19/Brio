@@ -42,9 +42,10 @@ function brioDevMiddleware() {
         if (req.url?.startsWith('/api/yt-search')) {
           const reqUrl = new URL(req.url, 'http://localhost');
           const query = reqUrl.searchParams.get('q') || '';
+          const limit = Number(reqUrl.searchParams.get('limit')) || 25;
           res.setHeader('Content-Type', 'application/json');
           try {
-            const tracks = await searchYouTubeTracks(query);
+            const tracks = await searchYouTubeTracks(query, limit);
             res.statusCode = 200;
             res.end(JSON.stringify({ tracks }));
           } catch (err) {

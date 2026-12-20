@@ -163,6 +163,12 @@ class BrioMediaPlugin : Plugin() {
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
                     if (controller.playbackState == Player.STATE_ENDED) return
                     emitPlaybackState(if (isPlaying) 1 else 2)
+                    BrioWidgetProvider.saveStateAndRefresh(
+                        context,
+                        currentMetadata?.title?.toString() ?: "Brio",
+                        currentMetadata?.artist?.toString() ?: "Tap to open player",
+                        isPlaying
+                    )
                 }
 
                 override fun onPlaybackStateChanged(playbackState: Int) {
@@ -198,6 +204,12 @@ class BrioMediaPlugin : Plugin() {
                         if (pendingAutoAdvanceVideoId == videoId) {
                             upcomingQueue.removeIf { it.optString("videoId") == videoId }
                         }
+                        BrioWidgetProvider.saveStateAndRefresh(
+                            context,
+                            currentMetadata?.title?.toString() ?: "Brio",
+                            currentMetadata?.artist?.toString() ?: "Tap to open player",
+                            controller.isPlaying
+                        )
                     }
                 }
 

@@ -223,9 +223,9 @@ ipcMain.handle('brio:sync-playlist', async (_event, playlistId) => {
   return fetchYouTubePlaylistTracks(playlistId);
 });
 
-ipcMain.handle('brio:search-tracks', async (_event, query) => {
+ipcMain.handle('brio:search-tracks', async (_event, query, limit) => {
   const { searchYouTubeTracks } = await getPlaylistServer();
-  return searchYouTubeTracks(query);
+  return searchYouTubeTracks(query, limit);
 });
 
 ipcMain.handle('brio:search-video-for-track', async (_event, track) => {

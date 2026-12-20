@@ -43,7 +43,7 @@ export function SearchPage({
 
     const timer = setTimeout(async () => {
       try {
-        const items = await searchRemoteTracks(trimmedQuery);
+        const items = await searchRemoteTracks(trimmedQuery, 30);
         if (!isCancelled) {
           setRemoteResults(items);
           setIsSearchingRemote(false);

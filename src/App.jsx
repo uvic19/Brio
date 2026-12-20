@@ -13,12 +13,16 @@ import { shouldHoldPendingSeek } from './services/playbackTimeline';
 import {
   fetchPlaybackState,
   fetchUserTracks,
+  publishDeviceHandoff,
   savePlaybackState,
   saveUserLibrarySnapshot,
   signInWithGoogle,
   signOutUser,
+  subscribeDeviceHandoff,
   subscribeToAuthChanges,
 } from './services/firebase';
+import { AudioDspController, VALID_DSP_MODES } from './services/audioDsp';
+import { downloadTextFile, serializeLibraryCsv, serializeLibraryJson } from './services/wrappedExport';
 import { CapacitorAudioPlayer } from './services/capacitorAudioPlayer';
 import { getRuntimePlatform, updateDesktopTray } from './services/nativeBridge';
 import { NativeAudioPlayer } from './services/nativeAudioPlayer';
@@ -96,6 +100,7 @@ function loadPrefs() {
       themeId: VALID_THEME_IDS.has(parsed.themeId) ? parsed.themeId : DEFAULT_THEME_ID,
       customThemeColor: normalizeHexColor(parsed.customThemeColor),
       playerView: parsed.playerView || 'turntable',
+      dspMode: VALID_DSP_MODES.has(parsed.dspMode) ? parsed.dspMode : 'off',
       isSmartRotationActive: parsed.isSmartRotationActive ?? true,
       volume: typeof parsed.volume === 'number' ? parsed.volume : 80,
       sortBy: parsed.sortBy || 'default',
@@ -109,6 +114,7 @@ function loadPrefs() {
       themeId: DEFAULT_THEME_ID,
       customThemeColor: DEFAULT_CUSTOM_THEME_COLOR,
       playerView: 'turntable',
+      dspMode: 'off',
       isSmartRotationActive: true,
       volume: 80,
       sortBy: 'default',
@@ -132,6 +138,8 @@ export default function App() {
   const [themeId, setThemeId] = useState(initialPrefs.themeId);
   const [customThemeColor, setCustomThemeColor] = useState(initialPrefs.customThemeColor);
   const [playerView, setPlayerView] = useState(initialPrefs.playerView);
+  const [dspMode, setDspMode] = useState(initialPrefs.dspMode);
+  const [handoffDevice, setHandoffDevice] = useState(null);
   const [isVideoMode, setIsVideoMode] = useState(false);
   const [activePill, setActivePill] = useState('fresh');
   const [sortBy, setSortBy] = useState(initialPrefs.sortBy);
@@ -174,6 +182,16 @@ export default function App() {
   const isVideoModeRef = useRef(isVideoMode);
   const videoPlayerRef = useRef(null);
   const exitVideoModeRef = useRef(null);
+  const dspControllerRef = useRef(null);
+  const deviceIdRef = useRef(null);
+  if (!deviceIdRef.current && typeof window !== 'undefined') {
+    let stored = localStorage.getItem('brio_device_id');
+    if (!stored) {
+      stored = `${getRuntimePlatform()}-${Math.random().toString(36).slice(2, 10)}`;
+      localStorage.setItem('brio_device_id', stored);
+    }
+    deviceIdRef.current = stored;
+  }
   isVideoModeRef.current = isVideoMode;
 
   const navigateTo = useCallback((page) => {
@@ -287,6 +305,7 @@ export default function App() {
           themeId,
           customThemeColor,
           playerView,
+          dspMode,
           isSmartRotationActive,
           volume,
           sortBy,
@@ -303,12 +322,48 @@ export default function App() {
     customThemeColor,
     skinId,
     playerView,
+    dspMode,
     isSmartRotationActive,
     volume,
     sortBy,
     activeTrackId,
     positionSec,
   ]);
+
+  useEffect(() => {
+    if (!dspControllerRef.current) {
+      dspControllerRef.current = new AudioDspController();
+    }
+    const audioEl = ytPlayerRef.current?.audio;
+    if (audioEl) dspControllerRef.current.attach(audioEl);
+    dspControllerRef.current.setMode(dspMode);
+  }, [dspMode, activeTrackId]);
+
+  useEffect(() => () => {
+    dspControllerRef.current?.destroy();
+    dspControllerRef.current = null;
+  }, []);
+
+  useEffect(() => {
+    if (!user?.uid) return undefined;
+    return subscribeDeviceHandoff(user.uid, (payload) => {
+      setHandoffDevice(payload);
+    });
+  }, [user?.uid]);
+
+  useEffect(() => {
+    if (!user?.uid || !activeTrackId || !isPlaying) return;
+    const platform = getRuntimePlatform();
+    const deviceName =
+      platform === 'capacitor' ? 'Android Phone' : platform === 'electron' ? 'Windows Desktop' : 'Web Browser';
+    publishDeviceHandoff(user.uid, {
+      deviceId: deviceIdRef.current,
+      deviceName,
+      platform,
+      activeTrackId,
+      positionSec: Math.round(positionSec),
+    }).catch(() => {});
+  }, [user?.uid, activeTrackId, isPlaying, positionSec]);
 
   useEffect(() => {
     if (!user || !activeTrackId) return undefined;
@@ -1275,11 +1330,42 @@ export default function App() {
                     themeId={themeId}
                     customThemeColor={customThemeColor}
                     playerView={playerView}
+                    dspMode={dspMode}
+                    handoffDevice={handoffDevice}
+                    isCurrentDeviceActive={!handoffDevice?.deviceId || handoffDevice.deviceId === deviceIdRef.current}
                     updateStatus={updateStatus}
                     onBack={() => navigateTo('home')}
                     onChangeTheme={setThemeId}
                     onChangeCustomThemeColor={setCustomThemeColor}
                     onChangePlayerView={setPlayerView}
+                    onChangeDspMode={setDspMode}
+                    onTakeoverHandoff={() => {
+                      if (!handoffDevice?.activeTrackId) return;
+                      const match = tracks.find(
+                        (t) => (t.videoId || t.youtube_id || t.id) === handoffDevice.activeTrackId,
+                      );
+                      if (match) {
+                        playTrack(match, true);
+                        if (handoffDevice.positionSec > 0) {
+                          setTimeout(() => handleSeek(handoffDevice.positionSec), 400);
+                        }
+                      }
+                      const platform = getRuntimePlatform();
+                      if (user?.uid) {
+                        publishDeviceHandoff(user.uid, {
+                          deviceId: deviceIdRef.current,
+                          deviceName:
+                            platform === 'capacitor'
+                              ? 'Android Phone'
+                              : platform === 'electron'
+                              ? 'Windows Desktop'
+                              : 'Web Browser',
+                          platform,
+                          activeTrackId: handoffDevice.activeTrackId,
+                          positionSec: handoffDevice.positionSec || 0,
+                        }).catch(() => {});
+                      }
+                    }}
                     onResetRotation={handleResetRotation}
                     onOpenSync={() => navigateTo('sync')}
                     onOpenWrapped={() => navigateTo('wrapped')}
@@ -1357,6 +1443,20 @@ export default function App() {
                     tracks={tracks}
                     onBack={() => navigateTo('settings')}
                     onPlayTrack={playTrack}
+                    onExportJson={() =>
+                      downloadTextFile(
+                        `brio-library-${new Date().toISOString().slice(0, 10)}.json`,
+                        serializeLibraryJson(tracks),
+                        'application/json',
+                      )
+                    }
+                    onExportCsv={() =>
+                      downloadTextFile(
+                        `brio-library-${new Date().toISOString().slice(0, 10)}.csv`,
+                        serializeLibraryCsv(tracks),
+                        'text/csv;charset=utf-8',
+                      )
+                    }
                   />
                 )}
 
