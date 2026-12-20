@@ -53,7 +53,10 @@ export class YouTubeWebPlayer {
     this.onStateChange = onStateChange;
     this.player = null;
     this.hostContainer = null;
+    this.targetElement = null;
+    this.initPromise = null;
     this.isReady = false;
+    this.isDestroyed = false;
     this.shouldAutoPlay = false;
     this.pendingVideoId = null;
     this.volume = 80;
@@ -71,49 +74,63 @@ export class YouTubeWebPlayer {
     container.appendChild(target);
     document.body.appendChild(container);
     this.hostContainer = container;
+    this.targetElement = target;
   }
 
   async init() {
-    if (this.player) return;
-    this.ensureHostElement();
-    const YT = await loadYouTubeIframeApi();
-    await new Promise((resolve) => {
-      this.player = new YT.Player(this.elementId, {
-        height: '1',
-        width: '1',
-        playerVars: {
-          autoplay: 0,
-          controls: 0,
-          disablekb: 1,
-          fs: 0,
-          playsinline: 1,
-        },
-        events: {
-          onReady: () => {
-            this.isReady = true;
-            if (this.volume > 0) this.player?.unMute?.();
-            this.player?.setVolume?.(this.volume);
-            if (this.pendingVideoId) {
-              const { videoId, startSeconds = 0, autoPlay } = this.pendingVideoId;
-              if (autoPlay) this.player.loadVideoById({ videoId, startSeconds });
-              else this.player.cueVideoById({ videoId, startSeconds });
-              this.pendingVideoId = null;
-            }
-            resolve();
+    if (this.player || this.isDestroyed) return;
+    if (this.initPromise) return this.initPromise;
+
+    this.initPromise = (async () => {
+      this.ensureHostElement();
+      const YT = await loadYouTubeIframeApi();
+      if (this.isDestroyed || !this.targetElement) return;
+      await new Promise((resolve) => {
+        this.player = new YT.Player(this.targetElement, {
+          height: '1',
+          width: '1',
+          playerVars: {
+            autoplay: 0,
+            controls: 0,
+            disablekb: 1,
+            fs: 0,
+            playsinline: 1,
           },
-          onStateChange: (event) => {
-            if (event.data === YT.PlayerState.CUED && this.shouldAutoPlay) {
-              this.player?.playVideo?.();
-            }
-            if (event.data === YT.PlayerState.ENDED) this.onEnded?.();
-            this.onStateChange?.(event.data);
+          events: {
+            onReady: () => {
+              if (this.isDestroyed) {
+                this.player?.destroy?.();
+                resolve();
+                return;
+              }
+              this.isReady = true;
+              if (this.volume > 0) this.player?.unMute?.();
+              this.player?.setVolume?.(this.volume);
+              if (this.pendingVideoId) {
+                const { videoId, startSeconds = 0, autoPlay } = this.pendingVideoId;
+                if (autoPlay) this.player.loadVideoById({ videoId, startSeconds });
+                else this.player.cueVideoById({ videoId, startSeconds });
+                this.pendingVideoId = null;
+              }
+              resolve();
+            },
+            onStateChange: (event) => {
+              if (this.isDestroyed) return;
+              if (event.data === YT.PlayerState.CUED && this.shouldAutoPlay) {
+                this.player?.playVideo?.();
+              }
+              if (event.data === YT.PlayerState.ENDED) this.onEnded?.();
+              this.onStateChange?.(event.data);
+            },
+            onError: (event) => {
+              if (!this.isDestroyed) this.onError?.(event.data);
+            },
           },
-          onError: (event) => {
-            this.onError?.(event.data);
-          },
-        },
+        });
       });
-    });
+    })();
+
+    return this.initPromise;
   }
 
   async loadAndPlay(videoId, startSeconds = 0) {
@@ -199,9 +216,12 @@ export class YouTubeWebPlayer {
   }
 
   destroy() {
+    this.isDestroyed = true;
     this.player?.destroy?.();
     this.player = null;
     this.isReady = false;
+    this.initPromise = null;
+    this.targetElement = null;
     this.hostContainer?.remove();
     this.hostContainer = null;
   }
