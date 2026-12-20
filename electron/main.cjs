@@ -228,6 +228,11 @@ ipcMain.handle('brio:search-tracks', async (_event, query, limit) => {
   return searchYouTubeTracks(query, limit);
 });
 
+ipcMain.handle('brio:search-playlists', async (_event, query, limit) => {
+  const { searchYouTubePlaylists } = await getPlaylistServer();
+  return searchYouTubePlaylists(query, limit);
+});
+
 ipcMain.handle('brio:search-video-for-track', async (_event, track) => {
   const { searchYouTubeVideoForTrack } = await getPlaylistServer();
   return searchYouTubeVideoForTrack(track);

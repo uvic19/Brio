@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Check, ListPlus, Play, Plus, Search, X } from 'lucide-react';
-import { searchRemoteTracks } from '../services/nativeBridge';
+import { ArrowLeft, Check, ListMusic, ListPlus, Play, Plus, Search, X } from 'lucide-react';
+import { searchRemotePlaylists, searchRemoteTracks } from '../services/nativeBridge';
 import { formatTime } from '../utils/formatTime';
+import { PlaylistDetailView } from './PlaylistDetailView';
 import { ErrorBanner } from './StatusViews';
 import { TrackArtwork } from './TrackArtwork';
 
@@ -9,6 +10,7 @@ const SEARCH_FILTERS = [
   { id: 'all', label: 'All' },
   { id: 'not_in_library', label: 'Not in Library' },
   { id: 'in_library', label: 'In Library' },
+  { id: 'playlists', label: 'Playlists' },
 ];
 
 export function SearchPage({
@@ -19,11 +21,14 @@ export function SearchPage({
   onSelectTrack,
   onQueueNext,
   onAddTrack,
+  onImportTracks,
   onTrackContextMenu,
   onBack,
 }) {
   const [filter, setFilter] = useState('all');
   const [remoteResults, setRemoteResults] = useState([]);
+  const [playlistResults, setPlaylistResults] = useState([]);
+  const [selectedPlaylist, setSelectedPlaylist] = useState(null);
   const [isSearchingRemote, setIsSearchingRemote] = useState(false);
   const [remoteError, setRemoteError] = useState('');
   const [retryCount, setRetryCount] = useState(0);
@@ -33,6 +38,7 @@ export function SearchPage({
   useEffect(() => {
     if (trimmedQuery.length < 2) {
       setRemoteResults([]);
+      setPlaylistResults([]);
       setIsSearchingRemote(false);
       setRemoteError('');
       return undefined;
@@ -44,9 +50,13 @@ export function SearchPage({
 
     const timer = setTimeout(async () => {
       try {
-        const items = await searchRemoteTracks(trimmedQuery, 40);
+        const [items, playlists] = await Promise.all([
+          searchRemoteTracks(trimmedQuery, 40),
+          searchRemotePlaylists(trimmedQuery, 12).catch(() => []),
+        ]);
         if (!isCancelled) {
           setRemoteResults(items);
+          setPlaylistResults(playlists);
           setIsSearchingRemote(false);
         }
       } catch (err) {
@@ -71,8 +81,24 @@ export function SearchPage({
 
   const showLibrarySection = filter === 'all' || filter === 'in_library';
   const showRemoteSection = filter === 'all' || filter === 'not_in_library';
+  const showPlaylistsSection = filter === 'all' || filter === 'playlists';
 
   const displayedRemote = filter === 'not_in_library' ? notInLibraryResults : remoteResults;
+
+  if (selectedPlaylist) {
+    return (
+      <PlaylistDetailView
+        playlist={selectedPlaylist}
+        libraryIds={libraryIds}
+        onBack={() => setSelectedPlaylist(null)}
+        onPlayTrack={onSelectTrack}
+        onQueueNext={onQueueNext}
+        onAddTrack={onAddTrack}
+        onImportTracks={onImportTracks}
+        onTrackContextMenu={onTrackContextMenu}
+      />
+    );
+  }
 
   const renderTrackRow = (track, isRemote) => {
     const isAdded = libraryIds.has(track.videoId);
@@ -143,7 +169,8 @@ export function SearchPage({
 
   const hasAnyResults =
     (showLibrarySection && searchResults.length > 0) ||
-    (showRemoteSection && displayedRemote.length > 0);
+    (showRemoteSection && displayedRemote.length > 0) ||
+    (showPlaylistsSection && playlistResults.length > 0);
 
   return (
     <section className="w-full space-y-6 pb-8">
@@ -273,6 +300,50 @@ export function SearchPage({
                   </div>
                 )
               )}
+            </div>
+          )}
+
+          {showPlaylistsSection && playlistResults.length > 0 && (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between px-1">
+                <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--text-faint)]">
+                  YouTube Music Playlists
+                </h2>
+                <span className="font-mono-num text-xs text-[var(--text-dim)]">
+                  {playlistResults.length}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6 gap-3">
+                {playlistResults.map((pl) => (
+                  <button
+                    key={pl.playlistId}
+                    type="button"
+                    onClick={() => setSelectedPlaylist(pl)}
+                    className="skin-tile p-3 text-left group hover:bg-white/[0.06] transition-colors cursor-pointer space-y-2"
+                  >
+                    <div className="aspect-square w-full rounded-xl overflow-hidden bg-white/6">
+                      {pl.artworkUrl ? (
+                        <img
+                          src={pl.artworkUrl}
+                          alt=""
+                          loading="lazy"
+                          className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform"
+                        />
+                      ) : (
+                        <div className="w-full h-full grid place-items-center text-[var(--accent)]">
+                          <ListMusic className="w-6 h-6" />
+                        </div>
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-[var(--text)] truncate group-hover:text-[var(--accent)]">
+                        {pl.title}
+                      </p>
+                      <p className="text-[11px] text-[var(--text-dim)] truncate">{pl.author}</p>
+                    </div>
+                  </button>
+                ))}
+              </div>
             </div>
           )}
 

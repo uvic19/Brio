@@ -1,15 +1,16 @@
 import { useEffect } from 'react';
-import { Check, Copy, Dumbbell, ListPlus, Play, Plus, Trash2 } from 'lucide-react';
+import { Check, Copy, FolderHeart, ListPlus, Play, Plus, Trash2 } from 'lucide-react';
 
 export function TrackContextMenu({
   menu,
   isInLibrary,
+  customLibraries = [],
   onClose,
   onPlayTrack,
   onQueueNext,
   onAddTrack,
   onRemoveTrack,
-  onToggleGym,
+  onToggleCollection,
 }) {
   useEffect(() => {
     if (!menu) return undefined;
@@ -108,19 +109,28 @@ export function TrackContextMenu({
           </div>
         )}
 
-        {isInLibrary && onToggleGym && (
-          <button
-            type="button"
-            onClick={() => {
-              onToggleGym(videoId);
-              onClose?.();
-            }}
-            className="w-full px-3.5 py-2 text-xs text-[var(--text)] hover:bg-white/[0.06] flex items-center gap-2.5 cursor-pointer text-left"
-          >
-            <Dumbbell className="w-3.5 h-3.5 text-[var(--text-dim)]" />
-            {track.is_gym ? 'Remove Gym Tag' : 'Add to Gym'}
-          </button>
-        )}
+        {isInLibrary && onToggleCollection && customLibraries.map((lib) => {
+          const inCol =
+            (lib.id === 'gym' && Boolean(track.isGym)) ||
+            (Array.isArray(track.collections) && track.collections.includes(lib.id));
+          return (
+            <button
+              key={lib.id}
+              type="button"
+              onClick={() => {
+                onToggleCollection(videoId, lib.id);
+                onClose?.();
+              }}
+              className="w-full px-3.5 py-2 text-xs text-[var(--text)] hover:bg-white/[0.06] flex items-center justify-between gap-2 cursor-pointer text-left"
+            >
+              <span className="flex items-center gap-2.5 truncate">
+                <FolderHeart className="w-3.5 h-3.5 text-[var(--text-dim)] shrink-0" />
+                <span className="truncate">{inCol ? `Remove from ${lib.label}` : `Add to ${lib.label}`}</span>
+              </span>
+              {inCol && <Check className="w-3 h-3 text-[var(--accent)] shrink-0" />}
+            </button>
+          );
+        })}
 
         <button
           type="button"

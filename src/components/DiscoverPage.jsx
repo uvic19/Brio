@@ -5,6 +5,7 @@ import {
   Check,
   Compass,
   Filter,
+  ListMusic,
   ListPlus,
   Play,
   Plus,
@@ -13,7 +14,8 @@ import {
   Sparkles,
   UserRound,
 } from 'lucide-react';
-import { searchRemoteTracks } from '../services/nativeBridge';
+import { searchRemotePlaylists, searchRemoteTracks } from '../services/nativeBridge';
+import { PlaylistDetailView } from './PlaylistDetailView';
 import { ErrorBanner } from './StatusViews';
 import { TrackArtwork } from './TrackArtwork';
 
@@ -70,6 +72,7 @@ export function DiscoverPage({
   onPlayTrack,
   onQueueNext,
   onAddTrack,
+  onImportTracks,
   onTrackContextMenu,
   isLoading = false,
   error = null,
@@ -81,9 +84,12 @@ export function DiscoverPage({
   const [activeYear, setActiveYear] = useState('2026');
   const [query, setQuery] = useState('');
   const [remoteTracks, setRemoteTracks] = useState([]);
+  const [playlists, setPlaylists] = useState([]);
+  const [selectedPlaylist, setSelectedPlaylist] = useState(null);
   const [yearTracks, setYearTracks] = useState([]);
   const [artistTracks, setArtistTracks] = useState([]);
   const [isFetchingRemote, setIsFetchingRemote] = useState(false);
+  const [isFetchingPlaylists, setIsFetchingPlaylists] = useState(false);
   const [isFetchingYear, setIsFetchingYear] = useState(false);
   const [isFetchingArtist, setIsFetchingArtist] = useState(false);
   const [remoteError, setRemoteError] = useState('');
@@ -173,6 +179,39 @@ export function DiscoverPage({
       clearTimeout(timer);
     };
   }, [query, activeMood, seedArtistQuery]);
+
+  useEffect(() => {
+    const trimmed = query.trim();
+    const moodItem = MOOD_CHIPS.find((m) => m.id === activeMood);
+    const playlistQuery = trimmed.length >= 2 ? trimmed : moodItem?.query || 'hindi english hits playlist';
+    const cacheKey = `pl:${playlistQuery}`;
+    const cache = loadDiscoverCache();
+    if (Array.isArray(cache[cacheKey]) && cache[cacheKey].length > 0) {
+      setPlaylists(cache[cacheKey]);
+      setIsFetchingPlaylists(false);
+      return undefined;
+    }
+
+    let isCancelled = false;
+    setIsFetchingPlaylists(true);
+    const timer = setTimeout(async () => {
+      try {
+        const items = await searchRemotePlaylists(playlistQuery, 12);
+        if (!isCancelled) {
+          setPlaylists(items);
+          setIsFetchingPlaylists(false);
+          saveDiscoverCache(cacheKey, items);
+        }
+      } catch {
+        if (!isCancelled) setIsFetchingPlaylists(false);
+      }
+    }, trimmed ? 260 : 80);
+
+    return () => {
+      isCancelled = true;
+      clearTimeout(timer);
+    };
+  }, [query, activeMood]);
 
   useEffect(() => {
     const yearObj = YEAR_BUCKETS.find((y) => y.id === activeYear) || YEAR_BUCKETS[0];
@@ -287,6 +326,21 @@ export function DiscoverPage({
     setAddedIds((prev) => new Set(prev).add(key));
     onAddTrack?.(track);
   };
+
+  if (selectedPlaylist) {
+    return (
+      <PlaylistDetailView
+        playlist={selectedPlaylist}
+        libraryIds={libraryIds}
+        onBack={() => setSelectedPlaylist(null)}
+        onPlayTrack={onPlayTrack}
+        onQueueNext={onQueueNext}
+        onAddTrack={handleAdd}
+        onImportTracks={onImportTracks}
+        onTrackContextMenu={onTrackContextMenu}
+      />
+    );
+  }
 
   const renderCardGrid = (items, loading) => {
     if (loading && items.length === 0) {
@@ -598,6 +652,65 @@ export function DiscoverPage({
               </div>
             </div>
             {renderCardGrid(visibleArtistTracks, isFetchingArtist)}
+          </div>
+
+          <div className="space-y-3.5">
+            <div className="flex items-center gap-2">
+              <ListMusic className="w-4 h-4 text-[var(--accent)]" />
+              <h2 className="font-display text-lg sm:text-xl font-bold tracking-tight">
+                Playlists &amp; Mixes
+              </h2>
+            </div>
+            {isFetchingPlaylists && playlists.length === 0 ? (
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6 gap-3.5">
+                {Array.from({ length: 6 }).map((_, idx) => (
+                  <div key={idx} className="skin-tile p-3 space-y-2.5 animate-pulse">
+                    <div className="aspect-square w-full rounded-xl bg-white/8" />
+                    <div className="h-3.5 w-3/4 rounded bg-white/10" />
+                    <div className="h-3 w-1/2 rounded bg-white/6" />
+                  </div>
+                ))}
+              </div>
+            ) : playlists.length === 0 ? (
+              <div className="skin-tile p-5 text-xs text-[var(--text-dim)]">
+                No playlists found for this query.
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6 gap-3.5">
+                {playlists.slice(0, 12).map((pl) => (
+                  <button
+                    key={pl.playlistId}
+                    type="button"
+                    onClick={() => setSelectedPlaylist(pl)}
+                    className="skin-tile p-3 text-left group hover:bg-white/[0.06] transition-colors cursor-pointer space-y-2.5"
+                  >
+                    <div className="relative aspect-square w-full rounded-xl overflow-hidden bg-white/6">
+                      {pl.artworkUrl ? (
+                        <img
+                          src={pl.artworkUrl}
+                          alt=""
+                          loading="lazy"
+                          className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+                        />
+                      ) : (
+                        <div className="w-full h-full grid place-items-center text-[var(--accent)]">
+                          <ListMusic className="w-7 h-7" />
+                        </div>
+                      )}
+                      <span className="skin-pill px-2 py-0.5 text-[10px] font-semibold bg-black/70 text-white absolute bottom-2 left-2">
+                        Playlist
+                      </span>
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-[var(--text)] truncate group-hover:text-[var(--accent)]">
+                        {pl.title}
+                      </p>
+                      <p className="text-xs text-[var(--text-dim)] truncate">{pl.author}</p>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="space-y-3.5">

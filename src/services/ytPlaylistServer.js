@@ -155,6 +155,77 @@ export async function searchYouTubeTracks(query, limit = 30) {
   return tracks;
 }
 
+export async function searchYouTubePlaylists(query, limit = 16) {
+  const trimmed = String(query || '').trim();
+  if (!trimmed) return [];
+  const safeLimit = Math.max(1, Math.min(Number(limit) || 16, 30));
+
+  const yt = await getClient();
+  const playlists = [];
+  const seenIds = new Set();
+
+  const mapPlaylist = (raw) => {
+    const rawId = raw?.id || raw?.browse_id || raw?.endpoint?.payload?.browseId || '';
+    const playlistId = String(rawId).replace(/^VL/, '');
+    if (!playlistId) return null;
+    const title = raw?.title?.text || raw?.title || 'Untitled Playlist';
+    const author =
+      raw?.author?.name ||
+      raw?.authors?.[0]?.name ||
+      raw?.subtitle?.text ||
+      raw?.flex_columns?.[1]?.title?.text ||
+      'YouTube Music';
+    const thumbs = raw?.thumbnails || raw?.thumbnail?.contents || raw?.thumbnail || [];
+    const artworkUrl = Array.isArray(thumbs) && thumbs.length > 0 ? thumbs[thumbs.length - 1]?.url || '' : '';
+    const itemCount = Number(raw?.item_count || raw?.video_count?.text?.replace(/\D+/g, '') || 0) || 0;
+    return {
+      playlistId,
+      title,
+      author,
+      artworkUrl,
+      itemCount,
+    };
+  };
+
+  try {
+    const res = await yt.music.search(trimmed, { type: 'playlist' });
+    const rawList = [
+      ...(Array.isArray(res?.playlists?.contents) ? res.playlists.contents : []),
+      ...(Array.isArray(res?.contents)
+        ? res.contents.flatMap((s) => (Array.isArray(s?.contents) ? s.contents : [s]))
+        : []),
+    ];
+    for (const raw of rawList) {
+      const mapped = mapPlaylist(raw);
+      if (mapped && !seenIds.has(mapped.playlistId)) {
+        seenIds.add(mapped.playlistId);
+        playlists.push(mapped);
+        if (playlists.length >= safeLimit) break;
+      }
+    }
+  } catch {
+    // Fallback below
+  }
+
+  if (playlists.length < 6) {
+    try {
+      const webRes = await yt.search(trimmed, { type: 'playlist' });
+      for (const raw of webRes?.playlists || []) {
+        const mapped = mapPlaylist(raw);
+        if (mapped && !seenIds.has(mapped.playlistId)) {
+          seenIds.add(mapped.playlistId);
+          playlists.push(mapped);
+          if (playlists.length >= safeLimit) break;
+        }
+      }
+    } catch {
+      // Ignore fallback errors
+    }
+  }
+
+  return playlists;
+}
+
 function normalizeVideoSearchText(value) {
   return String(value || '').toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 }

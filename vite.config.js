@@ -6,6 +6,7 @@ import tailwindcss from '@tailwindcss/vite';
 import {
   fetchArtistImage,
   fetchYouTubePlaylistTracks,
+  searchYouTubePlaylists,
   searchYouTubeVideoForTrack,
   searchYouTubeTracks,
 } from './src/services/ytPlaylistServer.js';
@@ -36,6 +37,23 @@ function brioDevMiddleware() {
           const url = await fetchArtistImage(name);
           res.statusCode = 200;
           res.end(JSON.stringify({ url }));
+          return;
+        }
+
+        if (req.url?.startsWith('/api/yt-playlists')) {
+          const reqUrl = new URL(req.url, 'http://localhost');
+          const query = reqUrl.searchParams.get('q') || '';
+          const limit = Number(reqUrl.searchParams.get('limit')) || 16;
+          res.setHeader('Content-Type', 'application/json');
+          try {
+            const playlists = await searchYouTubePlaylists(query, limit);
+            res.statusCode = 200;
+            res.end(JSON.stringify({ playlists }));
+          } catch (err) {
+            console.error('Dev yt-playlists error:', err);
+            res.statusCode = 500;
+            res.end(JSON.stringify({ error: err?.message || 'Playlist search failed' }));
+          }
           return;
         }
 

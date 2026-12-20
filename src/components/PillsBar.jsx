@@ -1,22 +1,27 @@
-import { Clock, Dumbbell, Shuffle, Sparkles } from 'lucide-react';
-
-const PILLS = [
-  { id: 'fresh', label: 'Fresh', icon: Sparkles },
-  { id: 'gym', label: 'Gym', icon: Dumbbell },
-  { id: 'unheard', label: '60+ Days Unheard', icon: Clock },
-];
+import { Clock, Dumbbell, FolderHeart, Shuffle, Sparkles } from 'lucide-react';
 
 export function PillsBar({
   activePill,
   pillCounts,
+  customLibraries = [],
   isSmartRotationActive,
   onSelectPill,
   onToggleSmartRotation,
 }) {
+  const pills = [
+    { id: 'fresh', label: 'Fresh', icon: Sparkles },
+    ...customLibraries.map((lib) => ({
+      id: lib.id,
+      label: lib.label,
+      icon: lib.id === 'gym' ? Dumbbell : FolderHeart,
+    })),
+    { id: 'unheard', label: '60+ Days Unheard', icon: Clock },
+  ];
+
   return (
     <div className="flex items-center justify-center sm:justify-between gap-3 flex-wrap">
       <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
-        {PILLS.map((pill) => {
+        {pills.map((pill) => {
           const Icon = pill.icon;
           const isSelected = activePill === pill.id;
           const count = pillCounts?.[pill.id] ?? 0;

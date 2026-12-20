@@ -6,6 +6,7 @@ import {
   BookOpen,
   ChevronRight,
   Disc3,
+  FolderPlus,
   Info,
   Laptop,
   LayoutGrid,
@@ -14,6 +15,7 @@ import {
   RotateCcw,
   Search,
   Smartphone,
+  Trash2,
   Youtube,
 } from 'lucide-react';
 import { ENABLE_YOUTUBE_SESSION_CONTROLS } from '../config/featureFlags';
@@ -88,6 +90,10 @@ export function SettingsPage({
   onChangePlayerView,
   onChangeDspMode,
   onTakeoverHandoff,
+  customLibraries = [],
+  onAddCustomLibrary,
+  onRenameCustomLibrary,
+  onDeleteCustomLibrary,
   onResetRotation,
   onOpenSync,
   onOpenWrapped,
@@ -97,6 +103,7 @@ export function SettingsPage({
   onInstallUpdate,
 }) {
   const [query, setQuery] = useState('');
+  const [newLibraryName, setNewLibraryName] = useState('');
   const [isConfirmingReset, setIsConfirmingReset] = useState(false);
   const [didReset, setDidReset] = useState(false);
   const normalizedQuery = query.trim().toLowerCase();
@@ -132,7 +139,7 @@ export function SettingsPage({
 
   const showAppearance = matchesQuery('accent color theme preset custom player view turntable classic cd');
   const showPlayback = matchesQuery('youtube session android login playback device handoff active spatial 8d concert dsp');
-  const showLibrary = matchesQuery('wrapped analytics neglected export sync clean duplicate reset rotation');
+  const showLibrary = matchesQuery('wrapped analytics neglected export sync clean duplicate reset rotation custom libraries collections pills gym');
   const showApp = matchesQuery('updates guide info version changelog');
 
   return (
@@ -378,6 +385,75 @@ export function SettingsPage({
               onClick={onOpenSync}
               right={<ChevronRight className="w-4 h-4 text-[var(--text-dim)]" />}
             />
+          )}
+
+          {matchesQuery('custom libraries collections pills gym workout add rename delete') && onAddCustomLibrary && (
+            <div className="px-4 py-3.5 space-y-3">
+              <div className="flex items-center gap-3.5">
+                <div className="w-9 h-9 rounded-xl bg-white/[0.05] border border-white/[0.08] text-[var(--accent)] grid place-items-center shrink-0">
+                  <FolderPlus className="w-4 h-4" />
+                </div>
+                <div>
+                  <p className="text-sm font-medium text-[var(--text)]">Custom Libraries</p>
+                  <p className="text-xs text-[var(--text-dim)] mt-0.5">
+                    Create, rename, or remove personal library pills (e.g. Workout, Drive, Focus)
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={newLibraryName}
+                  onChange={(e) => setNewLibraryName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && newLibraryName.trim()) {
+                      onAddCustomLibrary(newLibraryName.trim());
+                      setNewLibraryName('');
+                    }
+                  }}
+                  placeholder="New library name..."
+                  aria-label="New custom library name"
+                  className="flex-1 skin-pill bg-white/[0.04] border border-white/12 px-3.5 py-1.5 text-xs text-[var(--text)] placeholder:text-[var(--text-faint)] focus:outline-none focus:border-[var(--accent-border)]"
+                />
+                <button
+                  type="button"
+                  disabled={!newLibraryName.trim()}
+                  onClick={() => {
+                    if (!newLibraryName.trim()) return;
+                    onAddCustomLibrary(newLibraryName.trim());
+                    setNewLibraryName('');
+                  }}
+                  className="skin-pill px-3.5 py-1.5 text-xs font-semibold bg-[var(--accent)] text-[#070709] cursor-pointer hover:opacity-90 disabled:opacity-40"
+                >
+                  Add
+                </button>
+              </div>
+
+              {customLibraries.length > 0 && (
+                <div className="space-y-2">
+                  {customLibraries.map((lib) => (
+                    <div key={lib.id} className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={lib.label}
+                        onChange={(e) => onRenameCustomLibrary?.(lib.id, e.target.value)}
+                        aria-label={`Rename ${lib.label}`}
+                        className="flex-1 skin-pill bg-white/[0.03] border border-white/10 px-3 py-1 text-xs text-[var(--text)] focus:outline-none focus:border-[var(--accent-border)]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => onDeleteCustomLibrary?.(lib.id)}
+                        aria-label={`Delete ${lib.label}`}
+                        className="p-1.5 rounded-full text-[var(--text-dim)] hover:text-[var(--text)] hover:bg-white/[0.06] cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           )}
 
           {matchesQuery('clear reset smart rotation fresh history cooldown') && (

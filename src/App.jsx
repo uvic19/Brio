@@ -57,6 +57,7 @@ import { WrappedPage } from './components/WrappedPage';
 const DAY_MS = 86_400_000;
 const PILL_LABELS = { fresh: 'Fresh Rotation', gym: 'Gym', unheard: '60+ Days Unheard' };
 const PREFS_KEY = 'brio_prefs_v1';
+const DEFAULT_CUSTOM_LIBRARIES = [{ id: 'gym', label: 'Gym' }];
 const SESSION_KEY = 'brio_has_session';
 const TRACKS_CACHE_KEY = 'brio_tracks_cache_v1';
 const VALID_PAGES = new Set(['home', 'library', 'search', 'player', 'lyrics', 'discover', 'wrapped', 'settings', 'info', 'sync']);
@@ -93,6 +94,12 @@ function getPageFromHash() {
   return VALID_PAGES.has(raw) ? raw : 'home';
 }
 
+function isTrackInCollection(track, collectionId) {
+  if (!track || !collectionId) return false;
+  if (collectionId === 'gym' && track.isGym) return true;
+  return Array.isArray(track.collections) && track.collections.includes(collectionId);
+}
+
 function loadPrefs() {
   try {
     const parsed = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}');
@@ -102,6 +109,9 @@ function loadPrefs() {
       customThemeColor: normalizeHexColor(parsed.customThemeColor),
       playerView: parsed.playerView || 'turntable',
       dspMode: VALID_DSP_MODES.has(parsed.dspMode) ? parsed.dspMode : 'off',
+      customLibraries: Array.isArray(parsed.customLibraries)
+        ? parsed.customLibraries
+        : DEFAULT_CUSTOM_LIBRARIES,
       isSmartRotationActive: parsed.isSmartRotationActive ?? true,
       volume: typeof parsed.volume === 'number' ? parsed.volume : 80,
       sortBy: parsed.sortBy || 'default',
@@ -116,6 +126,7 @@ function loadPrefs() {
       customThemeColor: DEFAULT_CUSTOM_THEME_COLOR,
       playerView: 'turntable',
       dspMode: 'off',
+      customLibraries: DEFAULT_CUSTOM_LIBRARIES,
       isSmartRotationActive: true,
       volume: 80,
       sortBy: 'default',
@@ -140,6 +151,7 @@ export default function App() {
   const [customThemeColor, setCustomThemeColor] = useState(initialPrefs.customThemeColor);
   const [playerView, setPlayerView] = useState(initialPrefs.playerView);
   const [dspMode, setDspMode] = useState(initialPrefs.dspMode);
+  const [customLibraries, setCustomLibraries] = useState(initialPrefs.customLibraries);
   const [handoffDevice, setHandoffDevice] = useState(null);
   const [contextMenu, setContextMenu] = useState(null);
   const [isVideoMode, setIsVideoMode] = useState(false);
@@ -318,6 +330,7 @@ export default function App() {
           customThemeColor,
           playerView,
           dspMode,
+          customLibraries,
           isSmartRotationActive,
           volume,
           sortBy,
@@ -335,6 +348,7 @@ export default function App() {
     skinId,
     playerView,
     dspMode,
+    customLibraries,
     isSmartRotationActive,
     volume,
     sortBy,
@@ -651,7 +665,10 @@ export default function App() {
 
   const filteredTracks = useMemo(() => {
     const now = Date.now();
-    const eligible = tracks.filter((track) => isTrackEligible(track, activePill, now));
+    const isBuiltIn = activePill === 'fresh' || activePill === 'unheard';
+    const eligible = isBuiltIn
+      ? tracks.filter((track) => isTrackEligible(track, activePill, now))
+      : tracks.filter((track) => isTrackInCollection(track, activePill) && isTrackEligible(track, 'fresh', now));
     if (sortBy === 'default') return eligible;
     return [...eligible].sort((a, b) => {
       if (sortBy === 'recent') return (b.addedAt || 0) - (a.addedAt || 0);
@@ -670,12 +687,15 @@ export default function App() {
 
   const pillCounts = useMemo(() => {
     const now = Date.now();
-    return {
+    const counts = {
       fresh: tracks.filter((t) => isTrackEligible(t, 'fresh', now)).length,
-      gym: tracks.filter((t) => isTrackEligible(t, 'gym', now)).length,
       unheard: tracks.filter((t) => isTrackEligible(t, 'unheard', now)).length,
     };
-  }, [tracks]);
+    for (const lib of customLibraries) {
+      counts[lib.id] = tracks.filter((t) => isTrackInCollection(t, lib.id)).length;
+    }
+    return counts;
+  }, [tracks, customLibraries]);
 
   const queuedIds = useMemo(() => new Set(playNextQueue.map((t) => t.videoId)), [playNextQueue]);
   const libraryIds = useMemo(() => new Set(tracks.map((t) => t.videoId)), [tracks]);
@@ -1086,11 +1106,53 @@ export default function App() {
     });
   };
 
-  const handleToggleGym = (videoId) => {
+  const handleToggleCollection = (videoId, collectionId = 'gym') => {
     setTracks((prev) => {
-      const next = prev.map((t) =>
-        t.videoId !== videoId ? t : { ...t, isGym: !t.isGym }
-      );
+      const next = prev.map((t) => {
+        if (t.videoId !== videoId) return t;
+        const currentCols = new Set(Array.isArray(t.collections) ? t.collections : []);
+        if (t.isGym) currentCols.add('gym');
+        if (currentCols.has(collectionId)) currentCols.delete(collectionId);
+        else currentCols.add(collectionId);
+        return {
+          ...t,
+          collections: [...currentCols],
+          isGym: currentCols.has('gym'),
+        };
+      });
+      persistLibrarySnapshot(next);
+      return next;
+    });
+  };
+
+  const handleToggleGym = (videoId) => handleToggleCollection(videoId, 'gym');
+
+  const handleAddCustomLibrary = (label) => {
+    const trimmed = String(label || '').trim();
+    if (!trimmed) return;
+    const baseId = trimmed.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'custom';
+    const uniqueId = customLibraries.some((l) => l.id === baseId) ? `${baseId}-${Date.now().toString(36).slice(-4)}` : baseId;
+    setCustomLibraries((prev) => [...prev, { id: uniqueId, label: trimmed }]);
+  };
+
+  const handleRenameCustomLibrary = (id, label) => {
+    setCustomLibraries((prev) => prev.map((l) => (l.id === id ? { ...l, label } : l)));
+  };
+
+  const handleDeleteCustomLibrary = (id) => {
+    setCustomLibraries((prev) => prev.filter((l) => l.id !== id));
+    if (activePill === id) setActivePill('fresh');
+  };
+
+  const handleImportTracks = (incomingTracks = []) => {
+    if (!Array.isArray(incomingTracks) || incomingTracks.length === 0) return;
+    setTracks((prev) => {
+      const existing = new Set(prev.map((t) => t.videoId));
+      const additions = incomingTracks
+        .filter((t) => t?.videoId && !existing.has(t.videoId))
+        .map((t) => ({ ...t, addedAt: t.addedAt || Date.now(), playCount: t.playCount || 0 }));
+      if (additions.length === 0) return prev;
+      const next = [...additions, ...prev];
       persistLibrarySnapshot(next);
       return next;
     });
@@ -1381,6 +1443,10 @@ export default function App() {
                         }).catch(() => {});
                       }
                     }}
+                    customLibraries={customLibraries}
+                    onAddCustomLibrary={handleAddCustomLibrary}
+                    onRenameCustomLibrary={handleRenameCustomLibrary}
+                    onDeleteCustomLibrary={handleDeleteCustomLibrary}
                     onResetRotation={handleResetRotation}
                     onOpenSync={() => navigateTo('sync')}
                     onOpenWrapped={() => navigateTo('wrapped')}
@@ -1412,6 +1478,7 @@ export default function App() {
                     onSelectTrack={playTrack}
                     onQueueNext={(track) => setPlayNextQueue((prev) => [...prev, track])}
                     onAddTrack={handleAddTrack}
+                    onImportTracks={handleImportTracks}
                     onTrackContextMenu={openTrackContextMenu}
                     onBack={() => navigateTo('home')}
                   />
@@ -1424,6 +1491,7 @@ export default function App() {
                     onPlayTrack={playTrack}
                     onQueueNext={(track) => setPlayNextQueue((prev) => [...prev, track])}
                     onAddTrack={handleAddTrack}
+                    onImportTracks={handleImportTracks}
                     onTrackContextMenu={openTrackContextMenu}
                   />
                 )}
@@ -1498,6 +1566,7 @@ export default function App() {
                     <PillsBar
                       activePill={activePill}
                       pillCounts={pillCounts}
+                      customLibraries={customLibraries}
                       isSmartRotationActive={isSmartRotationActive}
                       onSelectPill={setActivePill}
                       onToggleSmartRotation={() => {
@@ -1603,12 +1672,13 @@ export default function App() {
             contextMenu?.track &&
               libraryIds.has(contextMenu.track.videoId || contextMenu.track.youtube_id || contextMenu.track.id),
           )}
+          customLibraries={customLibraries}
           onClose={() => setContextMenu(null)}
           onPlayTrack={playTrack}
           onQueueNext={(track) => setPlayNextQueue((prev) => [...prev, track])}
           onAddTrack={handleAddTrack}
           onRemoveTrack={handleRemoveTrack}
-          onToggleGym={handleToggleGym}
+          onToggleCollection={handleToggleCollection}
         />
       </div>
     </MotionConfig>

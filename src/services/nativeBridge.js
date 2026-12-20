@@ -72,6 +72,22 @@ export async function searchRemoteTracks(query, limit = 25) {
   return payload.tracks || [];
 }
 
+export async function searchRemotePlaylists(query, limit = 16) {
+  const trimmed = String(query || '').trim();
+  if (!trimmed) return [];
+  if (typeof window !== 'undefined' && window.brioDesktop?.searchPlaylists) {
+    return window.brioDesktop.searchPlaylists(trimmed, limit);
+  }
+  const response = await fetch(
+    `${getApiBaseUrl()}/api/yt-playlists?q=${encodeURIComponent(trimmed)}&limit=${encodeURIComponent(limit)}`,
+  );
+  const payload = await response.json();
+  if (!response.ok) {
+    throw new Error(payload?.error || 'YouTube Music playlist search failed.');
+  }
+  return payload.playlists || [];
+}
+
 export async function searchRemoteVideoForTrack(track) {
   const payload = {
     videoId: track?.videoId || '',
