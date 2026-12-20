@@ -1,3 +1,4 @@
+import { AudioDspController } from './audioDsp';
 import { resolveTrackStream } from './nativeBridge';
 import { YouTubeWebPlayer } from './ytWebPlayer';
 
@@ -23,7 +24,14 @@ export class NativeAudioPlayer {
     this.shouldBePlaying = false;
     this.usingFallback = false;
     this.fallbackPlayer = null;
+    this.dsp = new AudioDspController();
     this.decks = [this.createDeck(0)];
+    this.dsp.attach(this.decks[0]);
+  }
+
+  setDspMode(mode) {
+    this.dsp.attach(this.decks[0]);
+    this.dsp.setMode(mode);
   }
 
   createDeck(idx) {
@@ -120,6 +128,7 @@ export class NativeAudioPlayer {
     incoming.volume = this.volume / 100;
 
     try {
+      this.dsp.resume();
       await incoming.play();
     } catch (err) {
       if (token !== this.loadToken || err?.name === 'AbortError') return;
@@ -217,5 +226,6 @@ export class NativeAudioPlayer {
     });
     this.fallbackPlayer?.destroy();
     this.fallbackPlayer = null;
+    this.dsp.destroy();
   }
 }

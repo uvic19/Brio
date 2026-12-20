@@ -357,6 +357,10 @@ export default function App() {
   ]);
 
   useEffect(() => {
+    if (ytPlayerRef.current?.setDspMode) {
+      ytPlayerRef.current.setDspMode(dspMode);
+      return;
+    }
     if (!dspControllerRef.current) {
       dspControllerRef.current = new AudioDspController();
     }
@@ -540,6 +544,7 @@ export default function App() {
           : new YouTubeWebPlayer(playerOptions);
     ytPlayerRef.current = player;
     player.setVolume(volume);
+    player.setDspMode?.(initialPrefs.dspMode);
     if (initialPrefs.activeTrackId && !initialPrefs.activeTrackId.startsWith('ytm-')) {
       const cachedTrack = tracksRef.current.find((t) => t.videoId === initialPrefs.activeTrackId);
       player.setTrackMeta?.(cachedTrack || null);
