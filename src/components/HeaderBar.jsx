@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Info, ListPlus, LogIn, LogOut, Play, Plus, RefreshCw, Search, Settings, X } from 'lucide-react';
+import { Check, Compass, Info, ListPlus, LogIn, LogOut, Play, Plus, RefreshCw, Search, Settings, X } from 'lucide-react';
 import { searchRemoteTracks } from '../services/nativeBridge';
 import { formatTime } from '../utils/formatTime';
 import { TrackArtwork } from './TrackArtwork';
@@ -21,6 +21,7 @@ export function HeaderBar({
   onOpenSettings,
   onOpenInfo,
   onOpenSync,
+  onOpenDiscover,
 }) {
   const [failedAvatarUrl, setFailedAvatarUrl] = useState(null);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -254,6 +255,18 @@ export function HeaderBar({
           >
             <LogIn className="w-3.5 h-3.5" />
             <span>Sign In</span>
+          </button>
+        )}
+
+        {onOpenDiscover && (
+          <button
+            type="button"
+            onClick={onOpenDiscover}
+            aria-label="Open Discover"
+            title="Discover"
+            className="w-9 h-9 rounded-full bg-white/6 border border-white/14 text-[var(--text-dim)] hover:text-[var(--text)] grid place-items-center cursor-pointer"
+          >
+            <Compass className="w-4 h-4" />
           </button>
         )}
 

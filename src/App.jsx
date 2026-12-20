@@ -31,6 +31,7 @@ import { AuthGate } from './components/AuthGate';
 import { BrowserOAuthBridge } from './components/BrowserOAuthBridge';
 import { ClassicPlayer } from './components/ClassicPlayer';
 import { DesktopWindowBar } from './components/DesktopWindowBar';
+import { DiscoverPage } from './components/DiscoverPage';
 import { HeaderBar } from './components/HeaderBar';
 import { InfoPage } from './components/InfoPage';
 import { LyricsPage } from './components/LyricsPage';
@@ -43,13 +44,14 @@ import { SyncPage } from './components/SyncPage';
 import { TrackList } from './components/TrackList';
 import { TurntablePlayer } from './components/TurntablePlayer';
 import { UpNextStrip } from './components/UpNextStrip';
+import { WrappedPage } from './components/WrappedPage';
 
 const DAY_MS = 86_400_000;
 const PILL_LABELS = { fresh: 'Fresh Rotation', gym: 'Gym', unheard: '60+ Days Unheard' };
 const PREFS_KEY = 'brio_prefs_v1';
 const SESSION_KEY = 'brio_has_session';
 const TRACKS_CACHE_KEY = 'brio_tracks_cache_v1';
-const VALID_PAGES = new Set(['library', 'player', 'lyrics', 'settings', 'info', 'sync']);
+const VALID_PAGES = new Set(['library', 'player', 'lyrics', 'discover', 'wrapped', 'settings', 'info', 'sync']);
 const VALID_THEME_IDS = new Set([...Object.keys(THEME_PRESETS), 'custom']);
 
 function normalizeHexColor(color) {
@@ -1202,6 +1204,7 @@ export default function App() {
                 onOpenSettings={() => navigateTo('settings')}
                 onOpenInfo={() => navigateTo('info')}
                 onOpenSync={() => navigateTo('sync')}
+                onOpenDiscover={() => navigateTo('discover')}
               />
             )}
           </div>
@@ -1273,6 +1276,7 @@ export default function App() {
                     onChangePlayerView={setPlayerView}
                     onResetRotation={handleResetRotation}
                     onOpenSync={() => navigateTo('sync')}
+                    onOpenWrapped={() => navigateTo('wrapped')}
                     onOpenInfo={() => navigateTo('info')}
                     onCheckForUpdates={handleCheckForUpdates}
                     onInstallUpdate={handleInstallUpdate}
@@ -1289,6 +1293,24 @@ export default function App() {
                     onTogglePlay={handleTogglePlay}
                     onTracksUpdated={setTracks}
                     onBack={() => navigateTo('library')}
+                  />
+                )}
+
+                {activePage === 'discover' && (
+                  <DiscoverPage
+                    tracks={tracks}
+                    onBack={() => navigateTo('library')}
+                    onPlayTrack={playTrack}
+                    onQueueNext={(track) => setPlayNextQueue((prev) => [...prev, track])}
+                    onAddTrack={handleAddTrack}
+                  />
+                )}
+
+                {activePage === 'wrapped' && (
+                  <WrappedPage
+                    tracks={tracks}
+                    onBack={() => navigateTo('settings')}
+                    onPlayTrack={playTrack}
                   />
                 )}
 
@@ -1338,18 +1360,23 @@ export default function App() {
                     />
 
                     {uxState === 'ready' && authError && (
-                      <>
-                        <ErrorBanner message={authError} onRetry={() => { setAuthError(''); setRequiresYouTubeSession(false); }} />
-                        {ENABLE_YOUTUBE_SESSION_CONTROLS && requiresYouTubeSession && getRuntimePlatform() === 'capacitor' && (
-                          <button
-                            type="button"
-                            onClick={handleConnectYouTubeSession}
-                            className="skin-pill px-4 py-2 text-xs font-semibold bg-[var(--accent)] text-[#070709] cursor-pointer"
-                          >
-                            Connect YouTube Session
-                          </button>
-                        )}
-                      </>
+                      <ErrorBanner
+                        message={authError}
+                        onRetry={() => {
+                          setAuthError('');
+                          setRequiresYouTubeSession(false);
+                        }}
+                        actionLabel={
+                          ENABLE_YOUTUBE_SESSION_CONTROLS && requiresYouTubeSession && getRuntimePlatform() === 'capacitor'
+                            ? 'Connect YouTube Session'
+                            : undefined
+                        }
+                        onAction={
+                          ENABLE_YOUTUBE_SESSION_CONTROLS && requiresYouTubeSession && getRuntimePlatform() === 'capacitor'
+                            ? handleConnectYouTubeSession
+                            : undefined
+                        }
+                      />
                     )}
                     {uxState === 'loading' && <LibrarySkeleton />}
                     {uxState === 'error' && (

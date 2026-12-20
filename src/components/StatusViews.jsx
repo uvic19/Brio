@@ -42,7 +42,7 @@ export function EmptyLibraryState({ onSyncClick }) {
   );
 }
 
-export function ErrorBanner({ message, onRetry }) {
+export function ErrorBanner({ message, onRetry, actionLabel, onAction }) {
   return (
     <div
       role="alert"
@@ -57,14 +57,31 @@ export function ErrorBanner({ message, onRetry }) {
           <p className="text-xs text-[var(--text-dim)] break-words text-left">{message}</p>
         </div>
       </div>
-      <button
-        type="button"
-        onClick={onRetry}
-        className="skin-pill inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-[var(--text)] text-[#070709] cursor-pointer hover:opacity-90 transition-opacity shrink-0"
-      >
-        <RefreshCw className="w-3.5 h-3.5" />
-        Retry
-      </button>
+      <div className="flex items-center gap-2 shrink-0">
+        {onAction && actionLabel && (
+          <button
+            type="button"
+            onClick={onAction}
+            className="skin-pill inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-[var(--accent)] text-[#070709] cursor-pointer hover:opacity-90 transition-opacity"
+          >
+            {actionLabel}
+          </button>
+        )}
+        {onRetry && (
+          <button
+            type="button"
+            onClick={onRetry}
+            className={`skin-pill inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold cursor-pointer hover:opacity-90 transition-opacity ${
+              onAction && actionLabel
+                ? 'border border-white/14 bg-white/6 text-[var(--text)]'
+                : 'bg-[var(--text)] text-[#070709]'
+            }`}
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            Retry
+          </button>
+        )}
+      </div>
     </div>
   );
 }
