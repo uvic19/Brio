@@ -476,42 +476,48 @@ class BrioMediaPlugin : Plugin() {
     }
 
     @Synchronized
-    private fun advanceNativeQueue(): Pair<Boolean, String?> {
+    private fun advanceNativeQueue(onComplete: ((Boolean, String?) -> Unit)? = null) {
         lastJsPlayAt = System.currentTimeMillis()
-        val controller = mediaController
-        val nextTrack = upcomingQueue.pollFirst() ?: return false to null
-        val nextId = nextTrack.optString("videoId", "")
-        if (nextId.isEmpty()) return false to null
+        val nextTrack = upcomingQueue.pollFirst()
+        val nextId = nextTrack?.optString("videoId", "") ?: ""
+        if (nextTrack == null || nextId.isEmpty()) {
+            onComplete?.invoke(false, null)
+            return
+        }
         autoPlayedHistory.addLast(nextId)
-        val hasPrebuffered = controller != null &&
-            controller.hasNextMediaItem() &&
-            controller.getMediaItemAt(controller.currentMediaItemIndex + 1).mediaId == nextId
-        if (hasPrebuffered && controller != null) {
-            bridge.executeOnMainThread {
+        val title = nextTrack.optString("title", "Unknown Track")
+        val artist = nextTrack.optString("artist", "Unknown Artist")
+        val artwork = upgradeArtworkUrl(nextTrack.optString("artworkUrl", ""))
+
+        bridge.executeOnMainThread {
+            val controller = mediaController
+            val hasPrebuffered = controller != null &&
+                controller.hasNextMediaItem() &&
+                controller.getMediaItemAt(controller.currentMediaItemIndex + 1).mediaId == nextId
+            if (hasPrebuffered && controller != null) {
                 ContextCompat.startForegroundService(context, Intent(context, BrioPlaybackService::class.java))
                 controller.seekToNextMediaItem()
                 controller.play()
                 val event = JSObject()
                 event.put("videoId", nextId)
                 notifyListeners("trackAutoAdvanced", event)
+                prefetchNextIntoPlayer()
+                onComplete?.invoke(true, nextId)
+            } else {
+                startPlaybackInternal(nextId, null, title, artist, artwork, 0.0, true, null)
+                onComplete?.invoke(true, nextId)
             }
-            prefetchNextIntoPlayer()
-            return true to nextId
         }
-        val title = nextTrack.optString("title", "Unknown Track")
-        val artist = nextTrack.optString("artist", "Unknown Artist")
-        val artwork = upgradeArtworkUrl(nextTrack.optString("artworkUrl", ""))
-        startPlaybackInternal(nextId, null, title, artist, artwork, 0.0, true, null)
-        return true to nextId
     }
 
     @PluginMethod
     fun advanceNativeQueue(call: PluginCall) {
-        val (advanced, nextId) = advanceNativeQueue()
-        val ret = JSObject()
-        ret.put("advanced", advanced)
-        if (!nextId.isNullOrEmpty()) ret.put("videoId", nextId)
-        call.resolve(ret)
+        advanceNativeQueue { advanced, nextId ->
+            val ret = JSObject()
+            ret.put("advanced", advanced)
+            if (!nextId.isNullOrEmpty()) ret.put("videoId", nextId)
+            call.resolve(ret)
+        }
     }
 
     @PluginMethod

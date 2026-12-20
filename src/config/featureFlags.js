@@ -1,2 +1,2 @@
-// In-app YouTube session controls (stored locally in Android SharedPreferences).
-export const ENABLE_YOUTUBE_SESSION_CONTROLS = true;
+// Keep YouTube WebView session prompt hidden so users only sign in once with Google.
+export const ENABLE_YOUTUBE_SESSION_CONTROLS = false;
