@@ -1,5 +1,5 @@
-import { useEffect } from 'react';
-import { Check, Copy, FolderHeart, ListPlus, Play, Plus, Trash2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Check, ChevronRight, Copy, FolderHeart, ListPlus, Play, Plus, Trash2 } from 'lucide-react';
 
 export function TrackContextMenu({
   menu,
@@ -12,6 +12,12 @@ export function TrackContextMenu({
   onRemoveTrack,
   onToggleCollection,
 }) {
+  const [isSubmenuOpen, setIsSubmenuOpen] = useState(false);
+
+  useEffect(() => {
+    setIsSubmenuOpen(false);
+  }, [menu]);
+
   useEffect(() => {
     if (!menu) return undefined;
     const handleClose = () => onClose?.();
@@ -34,8 +40,11 @@ export function TrackContextMenu({
   const videoId = track.videoId || track.youtube_id || track.id;
   const menuWidth = 236;
   const menuHeight = 250;
-  const left = typeof window !== 'undefined' ? Math.min(x, window.innerWidth - menuWidth - 12) : x;
-  const top = typeof window !== 'undefined' ? Math.min(y, window.innerHeight - menuHeight - 12) : y;
+  const vw = typeof window !== 'undefined' ? window.innerWidth : 1200;
+  const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+  const left = Math.max(8, Math.min(x, vw - menuWidth - 12));
+  const top = Math.max(8, Math.min(y, vh - menuHeight - 12));
+  const openSubmenuLeft = left + menuWidth + 190 > vw;
 
   const handleCopyLink = () => {
     if (!videoId || typeof navigator === 'undefined' || !navigator.clipboard) return;
@@ -48,8 +57,8 @@ export function TrackContextMenu({
       role="menu"
       onClick={(e) => e.stopPropagation()}
       onContextMenu={(e) => e.preventDefault()}
-      style={{ left: Math.max(8, left), top: Math.max(8, top), width: menuWidth }}
-      className="fixed z-[120] rounded-2xl border border-white/15 bg-[#111218]/98 shadow-2xl backdrop-blur-2xl overflow-hidden py-1.5"
+      style={{ left, top, width: menuWidth }}
+      className="fixed z-[120] rounded-2xl border border-white/15 bg-[#111218]/98 shadow-2xl backdrop-blur-2xl py-1.5"
     >
       <div className="px-3.5 py-2 border-b border-white/[0.08]">
         <p className="text-xs font-semibold text-[var(--text)] truncate">{track.title}</p>
@@ -109,28 +118,53 @@ export function TrackContextMenu({
           </div>
         )}
 
-        {isInLibrary && onToggleCollection && customLibraries.map((lib) => {
-          const inCol =
-            (lib.id === 'gym' && Boolean(track.isGym)) ||
-            (Array.isArray(track.collections) && track.collections.includes(lib.id));
-          return (
+        {isInLibrary && onToggleCollection && customLibraries.length > 0 && (
+          <div
+            className="relative"
+            onMouseEnter={() => setIsSubmenuOpen(true)}
+            onMouseLeave={() => setIsSubmenuOpen(false)}
+          >
             <button
-              key={lib.id}
               type="button"
-              onClick={() => {
-                onToggleCollection(videoId, lib.id);
-                onClose?.();
-              }}
+              onClick={() => setIsSubmenuOpen((prev) => !prev)}
               className="w-full px-3.5 py-2 text-xs text-[var(--text)] hover:bg-white/[0.06] flex items-center justify-between gap-2 cursor-pointer text-left"
             >
-              <span className="flex items-center gap-2.5 truncate">
-                <FolderHeart className="w-3.5 h-3.5 text-[var(--text-dim)] shrink-0" />
-                <span className="truncate">{inCol ? `Remove from ${lib.label}` : `Add to ${lib.label}`}</span>
+              <span className="flex items-center gap-2.5">
+                <FolderHeart className="w-3.5 h-3.5 text-[var(--text-dim)]" />
+                Add to Custom Library
               </span>
-              {inCol && <Check className="w-3 h-3 text-[var(--accent)] shrink-0" />}
+              <ChevronRight className="w-3.5 h-3.5 text-[var(--text-dim)]" />
             </button>
-          );
-        })}
+
+            {isSubmenuOpen && (
+              <div
+                className={`absolute top-0 w-48 rounded-2xl border border-white/15 bg-[#111218]/98 shadow-2xl backdrop-blur-2xl py-1.5 z-[130] ${
+                  openSubmenuLeft ? 'right-full mr-1' : 'left-full ml-1'
+                }`}
+              >
+                {customLibraries.map((lib) => {
+                  const inCol =
+                    (lib.id === 'gym' && Boolean(track.isGym)) ||
+                    (Array.isArray(track.collections) && track.collections.includes(lib.id));
+                  return (
+                    <button
+                      key={lib.id}
+                      type="button"
+                      onClick={() => {
+                        onToggleCollection(videoId, lib.id);
+                        onClose?.();
+                      }}
+                      className="w-full px-3.5 py-2 text-xs text-[var(--text)] hover:bg-white/[0.06] flex items-center justify-between gap-2 cursor-pointer text-left"
+                    >
+                      <span className="truncate">{lib.label}</span>
+                      {inCol && <Check className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
 
         <button
           type="button"
@@ -145,7 +179,7 @@ export function TrackContextMenu({
           <button
             type="button"
             onClick={() => {
-              onRemoveTrack(videoId);
+              onRemoveTrack(track);
               onClose?.();
             }}
             className="w-full px-3.5 py-2 text-xs text-[var(--text-dim)] hover:text-[var(--text)] hover:bg-white/[0.06] flex items-center gap-2.5 cursor-pointer text-left border-t border-white/[0.06] mt-1 pt-2"

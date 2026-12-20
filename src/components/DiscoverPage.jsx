@@ -22,10 +22,10 @@ import { TrackArtwork } from './TrackArtwork';
 
 const MOOD_CHIPS = [
   { id: 'for_you', label: 'For You', query: '' },
-  { id: 'all', label: 'All', query: 'top hindi english hits' },
-  { id: 'upbeat', label: 'Upbeat', query: 'upbeat pop dance hits' },
-  { id: 'chill', label: 'Chill', query: 'chill lo-fi acoustic vibes' },
-  { id: 'workout', label: 'Workout', query: 'gym workout motivation bass' },
+  { id: 'all', label: 'All', query: 'trending hindi english pop hits 2026' },
+  { id: 'upbeat', label: 'Upbeat', query: 'upbeat bollywood english party hits' },
+  { id: 'chill', label: 'Chill', query: 'chill hindi lofi acoustic songs' },
+  { id: 'workout', label: 'Workout', query: 'workout gym punjabi hindi bass hits' },
 ];
 
 const YEAR_BUCKETS = [
@@ -39,7 +39,7 @@ const YEAR_BUCKETS = [
 ];
 
 const FALLBACK_ARTISTS = ['Arijit Singh', 'A.R. Rahman', 'The Weeknd', 'Pritam', 'Shreya Ghoshal', 'Diljit Dosanjh', 'Anirudh Ravichander', 'Dua Lipa'];
-const DISCOVER_CACHE_KEY = 'brio_discover_cache_v3';
+const DISCOVER_CACHE_KEY = 'brio_discover_cache_v4';
 
 function normalizeArtistKey(name) {
   return String(name || '')
@@ -132,9 +132,23 @@ export function DiscoverPage({
   }, [artistChips, activeArtist]);
 
   const seedArtistQuery = useMemo(() => {
-    const topTrack = [...tracks].sort((a, b) => (b.play_count || 0) - (a.play_count || 0))[0];
-    const primaryArtist = (topTrack?.artist || '').split(',')[0].trim();
-    return primaryArtist ? `${primaryArtist} top songs` : 'trending music hits';
+    const counts = new Map();
+    const display = new Map();
+    for (const track of tracks) {
+      const primary = (track.artist || '').split(',')[0].trim();
+      const key = normalizeArtistKey(primary);
+      if (!key || key === 'unknown artist' || key === 'various artists') continue;
+      if (!display.has(key)) display.set(key, primary);
+      counts.set(key, (counts.get(key) || 0) + (track.play_count || track.playCount || 1));
+    }
+    const topNames = [...counts.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 2)
+      .map(([key]) => display.get(key));
+    if (topNames.length > 0) {
+      return `${topNames.join(' ')} popular hit songs`;
+    }
+    return 'trending hindi english hit songs 2026';
   }, [tracks]);
 
   useEffect(() => {
@@ -165,9 +179,14 @@ export function DiscoverPage({
       try {
         const items = await searchRemoteTracks(effectiveQuery, 24);
         if (!isCancelled) {
-          setRemoteTracks(items);
+          const named = items.filter((t) => {
+            const key = normalizeArtistKey(t.artist);
+            return key && key !== 'unknown artist';
+          });
+          const cleaned = named.length >= 6 ? named : items;
+          setRemoteTracks(cleaned);
           setIsFetchingRemote(false);
-          saveDiscoverCache(effectiveQuery, items);
+          saveDiscoverCache(effectiveQuery, cleaned);
         }
       } catch (err) {
         if (!isCancelled) {
