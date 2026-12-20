@@ -161,19 +161,16 @@ class BrioMediaPlugin : Plugin() {
             }
             controller.addListener(object : Player.Listener {
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
-                    val effectiveState = when {
-                        controller.playbackState == Player.STATE_ENDED -> 0
-                        isPlaying -> 1
-                        else -> 2
-                    }
-                    emitPlaybackState(effectiveState)
+                    if (controller.playbackState == Player.STATE_ENDED) return
+                    emitPlaybackState(if (isPlaying) 1 else 2)
                 }
 
                 override fun onPlaybackStateChanged(playbackState: Int) {
                     if (playbackState == Player.STATE_ENDED) {
-                        emitPlaybackState(0)
-                        if (upcomingQueue.isNotEmpty() && !controller.hasNextMediaItem()) {
+                        if (upcomingQueue.isNotEmpty()) {
                             advanceNativeQueue()
+                        } else {
+                            emitPlaybackState(0)
                         }
                     } else if (playbackState == Player.STATE_READY && controller.isPlaying) {
                         val readyVideoId = pendingAutoAdvanceVideoId
@@ -636,7 +633,6 @@ class BrioMediaPlugin : Plugin() {
                         controller.playWhenReady = autoPlayFlag
                     }
                     call?.resolve()
-                    prefetchNextIntoPlayer()
                 }
             } catch (e: Exception) {
                 if (gen == loadGeneration.get()) {
