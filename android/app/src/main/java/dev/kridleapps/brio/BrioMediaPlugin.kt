@@ -50,15 +50,24 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
-private class BrioExtractorDownloader : Downloader() {
+private class BrioExtractorDownloader(
+    private val cookieProvider: () -> String? = { null }
+) : Downloader() {
     override fun execute(request: Request): Response {
-        val connection = (URL(request.url()).openConnection() as HttpURLConnection).apply {
+        val targetUrl = request.url()
+        val connection = (URL(targetUrl).openConnection() as HttpURLConnection).apply {
             requestMethod = request.httpMethod()
             connectTimeout = 10_000
             readTimeout = 15_000
             instanceFollowRedirects = true
             useCaches = false
             setRequestProperty("User-Agent", "Mozilla/5.0 (Android 14; Mobile) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36")
+            if (targetUrl.contains("youtube.com")) {
+                val cookies = cookieProvider()
+                if (!cookies.isNullOrEmpty()) {
+                    setRequestProperty("Cookie", cookies)
+                }
+            }
             request.headers().forEach { (name, values) ->
                 values.forEach { value -> setRequestProperty(name, value) }
             }
@@ -86,9 +95,9 @@ class BrioMediaPlugin : Plugin() {
     private object ExtractorRuntime {
         private val initialized = AtomicBoolean(false)
 
-        fun ensureInitialized() {
+        fun ensureInitialized(cookieProvider: () -> String? = { null }) {
             if (initialized.compareAndSet(false, true)) {
-                NewPipe.init(BrioExtractorDownloader())
+                NewPipe.init(BrioExtractorDownloader(cookieProvider))
             }
         }
     }
@@ -96,6 +105,7 @@ class BrioMediaPlugin : Plugin() {
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var mediaController: MediaController? = null
     private val executor = Executors.newSingleThreadExecutor()
+    private val prefetchExecutor = Executors.newSingleThreadExecutor()
     private val authExecutor = Executors.newSingleThreadExecutor()
     private val loadGeneration = AtomicInteger(0)
     private val upcomingQueue = ConcurrentLinkedDeque<JSONObject>()
@@ -392,7 +402,9 @@ class BrioMediaPlugin : Plugin() {
         if (!forceRefresh) {
             streamCache[videoId]?.takeIf { it.expiresAt > now }?.let { return it.url }
         }
-        ExtractorRuntime.ensureInitialized()
+        ExtractorRuntime.ensureInitialized {
+            sessionPrefs.getString("cookies", "")?.takeIf { it.isNotEmpty() }
+        }
         val service = NewPipe.getService("YouTube")
         val extractor = service.getStreamExtractor("https://www.youtube.com/watch?v=$videoId")
         extractor.fetchPage()
@@ -423,24 +435,82 @@ class BrioMediaPlugin : Plugin() {
         return upgraded
     }
 
-    @Synchronized
-    private fun advanceNativeQueue(): Boolean {
-        lastJsPlayAt = System.currentTimeMillis()
-        val nextTrack = upcomingQueue.pollFirst() ?: return false
+    private fun prefetchNextIntoPlayer() {
+        val nextTrack = upcomingQueue.peekFirst() ?: return
         val nextId = nextTrack.optString("videoId", "")
-        if (nextId.isEmpty()) return false
+        if (nextId.isEmpty()) return
+        val gen = loadGeneration.get()
+        prefetchExecutor.execute {
+            try {
+                if (gen != loadGeneration.get()) return@execute
+                val url = resolveNewPipeAudioUrl(nextId)
+                if (gen != loadGeneration.get()) return@execute
+                val title = nextTrack.optString("title", "Unknown Track")
+                val artist = nextTrack.optString("artist", "Unknown Artist")
+                val artwork = upgradeArtworkUrl(nextTrack.optString("artworkUrl", ""))
+                val metadata = MediaMetadata.Builder()
+                    .setTitle(title)
+                    .setArtist(artist)
+                    .apply { if (!artwork.isNullOrEmpty()) setArtworkUri(Uri.parse(artwork)) }
+                    .build()
+                val nextItem = MediaItem.Builder()
+                    .setMediaId(nextId)
+                    .setUri(url)
+                    .setMediaMetadata(metadata)
+                    .build()
+                bridge.executeOnMainThread {
+                    if (gen != loadGeneration.get()) return@executeOnMainThread
+                    val controller = mediaController ?: return@executeOnMainThread
+                    if (controller.currentMediaItem?.mediaId == nextId) return@executeOnMainThread
+                    val nextIndex = controller.currentMediaItemIndex + 1
+                    if (controller.mediaItemCount > nextIndex) {
+                        if (controller.getMediaItemAt(nextIndex).mediaId == nextId) return@executeOnMainThread
+                        controller.removeMediaItems(nextIndex, controller.mediaItemCount)
+                    }
+                    controller.addMediaItem(nextItem)
+                }
+            } catch (_: Exception) {
+                // Best-effort native pre-buffer
+            }
+        }
+    }
+
+    @Synchronized
+    private fun advanceNativeQueue(): Pair<Boolean, String?> {
+        lastJsPlayAt = System.currentTimeMillis()
+        val controller = mediaController
+        val nextTrack = upcomingQueue.pollFirst() ?: return false to null
+        val nextId = nextTrack.optString("videoId", "")
+        if (nextId.isEmpty()) return false to null
+        autoPlayedHistory.addLast(nextId)
+        val hasPrebuffered = controller != null &&
+            controller.hasNextMediaItem() &&
+            controller.getMediaItemAt(controller.currentMediaItemIndex + 1).mediaId == nextId
+        if (hasPrebuffered && controller != null) {
+            bridge.executeOnMainThread {
+                ContextCompat.startForegroundService(context, Intent(context, BrioPlaybackService::class.java))
+                controller.seekToNextMediaItem()
+                controller.play()
+                val event = JSObject()
+                event.put("videoId", nextId)
+                notifyListeners("trackAutoAdvanced", event)
+            }
+            prefetchNextIntoPlayer()
+            return true to nextId
+        }
         val title = nextTrack.optString("title", "Unknown Track")
         val artist = nextTrack.optString("artist", "Unknown Artist")
         val artwork = upgradeArtworkUrl(nextTrack.optString("artworkUrl", ""))
-        autoPlayedHistory.addLast(nextId)
         startPlaybackInternal(nextId, null, title, artist, artwork, 0.0, true, null)
-        return true
+        return true to nextId
     }
 
     @PluginMethod
     fun advanceNativeQueue(call: PluginCall) {
+        val (advanced, nextId) = advanceNativeQueue()
         val ret = JSObject()
-        ret.put("advanced", advanceNativeQueue())
+        ret.put("advanced", advanced)
+        if (!nextId.isNullOrEmpty()) ret.put("videoId", nextId)
         call.resolve(ret)
     }
 
@@ -469,6 +539,7 @@ class BrioMediaPlugin : Plugin() {
             }
         }
         call.resolve()
+        prefetchNextIntoPlayer()
     }
 
     @PluginMethod
@@ -544,24 +615,33 @@ class BrioMediaPlugin : Plugin() {
 
                 bridge.executeOnMainThread {
                     if (gen != loadGeneration.get()) return@executeOnMainThread
-                            pendingAutoAdvanceVideoId = if (call == null) videoId else null
-                            if (autoPlay) {
-                                ContextCompat.startForegroundService(context, Intent(context, BrioPlaybackService::class.java))
-                            }
+                    pendingAutoAdvanceVideoId = if (call == null) videoId else null
+                    val autoPlayFlag = currentAutoPlay
+                    if (autoPlayFlag) {
+                        ContextCompat.startForegroundService(context, Intent(context, BrioPlaybackService::class.java))
+                    }
                     val startMs = (startSeconds * 1000.0).toLong()
                     val controller = mediaController
                     if (controller == null) {
-                        pendingMediaItem = Triple(mediaItem, startMs, autoPlay)
+                        pendingMediaItem = Triple(mediaItem, startMs, autoPlayFlag)
                     } else {
                         controller.setMediaItem(mediaItem, startMs)
                         controller.prepare()
-                        controller.playWhenReady = autoPlay
+                        controller.playWhenReady = autoPlayFlag
                     }
                     call?.resolve()
+                    prefetchNextIntoPlayer()
                 }
             } catch (e: Exception) {
                 if (gen == loadGeneration.get()) {
-                    call?.reject(e.message ?: "Failed to resolve audio stream", e)
+                    if (call != null) {
+                        call.reject(e.message ?: "Failed to resolve audio stream", e)
+                    } else {
+                        val payload = JSObject()
+                        payload.put("code", 150)
+                        payload.put("message", e.message ?: "Failed to resolve audio stream")
+                        notifyListeners("playbackError", payload)
+                    }
                 }
             }
         }
@@ -577,8 +657,16 @@ class BrioMediaPlugin : Plugin() {
 
     @PluginMethod
     fun resume(call: PluginCall) {
+        currentAutoPlay = true
+        pendingMediaItem = pendingMediaItem?.let { (item, startMs, _) -> Triple(item, startMs, true) }
         bridge.executeOnMainThread {
-            mediaController?.play()
+            ContextCompat.startForegroundService(context, Intent(context, BrioPlaybackService::class.java))
+            val controller = mediaController
+            if (controller != null && (controller.currentMediaItem?.mediaId == currentVideoId || currentVideoId.isEmpty())) {
+                controller.prepare()
+                controller.playWhenReady = true
+                controller.play()
+            }
             call.resolve()
         }
     }
@@ -689,6 +777,8 @@ class BrioMediaPlugin : Plugin() {
         val authDomain = call.getString("authDomain") ?: return call.reject("Missing authDomain")
         val projectId = call.getString("projectId") ?: return call.reject("Missing projectId")
         val appId = call.getString("appId") ?: return call.reject("Missing appId")
+        val rawAccent = call.getString("accentColor") ?: "#fda4af"
+        val accentColor = if (Regex("^#[0-9a-fA-F]{6}$").matches(rawAccent)) rawAccent else "#fda4af"
 
         authExecutor.execute {
             try {
@@ -724,7 +814,7 @@ class BrioMediaPlugin : Plugin() {
                         }
 
                         if (requestLine.startsWith("GET /")) {
-                            val html = buildAuthHtml(apiKey, authDomain, projectId, appId)
+                            val html = buildAuthHtml(apiKey, authDomain, projectId, appId, accentColor)
                             val bytes = html.toByteArray(StandardCharsets.UTF_8)
                             val out = client.getOutputStream()
                             out.write(
@@ -789,7 +879,7 @@ class BrioMediaPlugin : Plugin() {
         }
     }
 
-    private fun buildAuthHtml(apiKey: String, authDomain: String, projectId: String, appId: String): String {
+    private fun buildAuthHtml(apiKey: String, authDomain: String, projectId: String, appId: String, accentColor: String): String {
         val cfg = JSONObject().apply {
             put("apiKey", apiKey)
             put("authDomain", authDomain)
@@ -809,8 +899,8 @@ class BrioMediaPlugin : Plugin() {
                 .card{max-width:360px;width:100%;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.16);border-radius:24px;padding:28px;text-align:center}
                 h1{font-size:20px;margin:0 0 8px}
                 p{font-size:13px;color:rgba(250,250,250,.7);margin:0 0 20px}
-                button{width:100%;height:46px;border-radius:999px;border:0;background:#fda4af;color:#070709;font-weight:700;font-size:14px;cursor:pointer}
-                .err{color:#fda4af;font-size:12px;margin-top:12px}
+                button{width:100%;height:46px;border-radius:999px;border:0;background:$accentColor;color:#070709;font-weight:700;font-size:14px;cursor:pointer}
+                .err{color:$accentColor;font-size:12px;margin-top:12px}
               </style>
             </head>
             <body>
@@ -861,6 +951,7 @@ class BrioMediaPlugin : Plugin() {
         } catch (_: Exception) {
         }
         executor.shutdownNow()
+        prefetchExecutor.shutdownNow()
         authExecutor.shutdownNow()
         controllerFuture?.let { MediaController.releaseFuture(it) }
         super.handleOnDestroy()

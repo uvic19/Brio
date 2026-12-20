@@ -1,2 +1,2 @@
-// Re-enable only after a supported YouTube authentication flow is available.
-export const ENABLE_YOUTUBE_SESSION_CONTROLS = false;
+// In-app YouTube session controls (stored locally in Android SharedPreferences).
+export const ENABLE_YOUTUBE_SESSION_CONTROLS = true;

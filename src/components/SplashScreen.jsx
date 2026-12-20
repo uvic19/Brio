@@ -55,13 +55,11 @@ export function SplashScreen({ onComplete }) {
                 transition={{ duration: 0.85, ease: [0.16, 1, 0.3, 1] }}
               />
             </svg>
-            <motion.img
+            <img
               src="/brio-icon-dark.png"
               alt="Brio"
               width={72}
               height={72}
-              animate={{ rotate: 360 }}
-              transition={{ duration: 3.2, ease: 'linear', repeat: Infinity }}
               className="w-[72px] h-[72px] rounded-full border border-white/15 object-cover"
             />
           </motion.div>

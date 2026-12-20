@@ -455,6 +455,11 @@ export default function App() {
           : new YouTubeWebPlayer(playerOptions);
     ytPlayerRef.current = player;
     player.setVolume(volume);
+    if (initialPrefs.activeTrackId && !initialPrefs.activeTrackId.startsWith('ytm-')) {
+      const cachedTrack = tracksRef.current.find((t) => t.videoId === initialPrefs.activeTrackId);
+      player.setTrackMeta?.(cachedTrack || null);
+      player.cue?.(initialPrefs.activeTrackId, initialPrefs.positionSec || 0);
+    }
     if (ENABLE_YOUTUBE_SESSION_CONTROLS) {
       player.getYouTubeSessionStatus?.().then((status) => setYouTubeSessionConnected(Boolean(status?.connected)));
     }
@@ -879,11 +884,18 @@ export default function App() {
       .then((result) => {
         if (result?.advanced) {
           if (playNextQueue.length > 0) setPlayNextQueue((prev) => prev.slice(1));
+          if (result.videoId) {
+            setActiveTrackId(result.videoId);
+            setPositionSec(0);
+          }
           return;
         }
         handleNextFallback();
       })
-      .catch((err) => console.error('Native next queue failed:', err));
+      .catch((err) => {
+        console.error('Native next queue failed:', err);
+        handleNextFallback();
+      });
   };
 
   const handlePrev = () => {

@@ -100,11 +100,14 @@ export async function signInWithGoogle(includeYouTubeScope = true) {
 
   if (typeof window !== 'undefined' && window.Capacitor?.isNativePlatform?.()) {
     const BrioMedia = registerPlugin('BrioMedia');
+    const accentColor =
+      getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#fda4af';
     const { idToken, accessToken } = await BrioMedia.signInViaBrowser({
       apiKey: firebaseConfig.apiKey,
       authDomain: firebaseConfig.authDomain,
       projectId: firebaseConfig.projectId,
       appId: firebaseConfig.appId,
+      accentColor,
     });
     const credential = GoogleAuthProvider.credential(idToken, accessToken || undefined);
     let result;
