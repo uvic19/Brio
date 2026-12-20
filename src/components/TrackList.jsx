@@ -24,6 +24,7 @@ export function TrackList({
   onQueueNext,
   onRemoveTrack,
   onToggleGym,
+  onTrackContextMenu,
 }) {
   const [touchStartX, setTouchStartX] = useState(null);
   const [confirmRemoveId, setConfirmRemoveId] = useState(null);
@@ -90,6 +91,7 @@ export function TrackList({
           return (
             <div
               key={track.videoId}
+              onContextMenu={(e) => onTrackContextMenu?.(e, track)}
               onTouchStart={(e) => setTouchStartX(e.changedTouches[0].clientX)}
               onTouchEnd={(e) => handleTouchEnd(track, e.changedTouches[0].clientX)}
               className={`group px-2 sm:px-3 py-2.5 rounded-[var(--radius-tile)] flex items-center gap-3 sm:gap-4 transition-colors ${

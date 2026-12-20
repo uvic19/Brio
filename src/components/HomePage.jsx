@@ -32,6 +32,7 @@ export function HomePage({
   onOpenLibrary,
   onOpenSync,
   onSelectPillAndOpenLibrary,
+  onTrackContextMenu,
 }) {
   const explorePicks = useMemo(() => {
     return [...tracks]
@@ -118,6 +119,7 @@ export function HomePage({
                     key={key}
                     type="button"
                     onClick={() => onPlayTrack?.(track)}
+                    onContextMenu={(e) => onTrackContextMenu?.(e, track)}
                     className="skin-tile p-3 text-left group hover:bg-white/[0.06] transition-colors cursor-pointer space-y-2.5"
                   >
                     <div className="relative aspect-square w-full rounded-xl overflow-hidden bg-white/6">
@@ -220,6 +222,7 @@ export function HomePage({
                     key={key}
                     type="button"
                     onClick={() => onPlayTrack?.(track)}
+                    onContextMenu={(e) => onTrackContextMenu?.(e, track)}
                     className="skin-tile p-2.5 flex items-center gap-3 hover:bg-white/[0.06] transition-colors cursor-pointer text-left group"
                   >
                     <div className="w-12 h-12 rounded-lg overflow-hidden bg-white/6 shrink-0">

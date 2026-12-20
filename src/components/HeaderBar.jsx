@@ -152,7 +152,7 @@ export function HeaderBar({
   };
 
   return (
-    <header className="shrink-0 z-30 w-full liquid-glass rounded-none border-x-0 border-t-0 px-4 sm:px-6 lg:px-8 py-2.5 sm:py-0 sm:h-16 flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-3 gap-y-2.5">
+    <header className="shrink-0 relative z-50 w-full liquid-glass rounded-none border-x-0 border-t-0 px-4 sm:px-6 lg:px-8 py-2.5 sm:py-0 sm:h-16 flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-3 gap-y-2.5">
       <button
         type="button"
         onClick={onOpenHome}
@@ -214,7 +214,7 @@ export function HeaderBar({
         )}
 
         {isSearchOpen && hasQuery && (
-          <div className="menu-popover absolute left-0 right-0 top-11 rounded-2xl max-h-[65dvh] overflow-y-auto z-40">
+          <div className="menu-popover absolute left-0 right-0 top-11 rounded-2xl max-h-[65dvh] overflow-y-auto z-[100]">
             {searchResults.length > 0 && (
               <div>
                 <p className="px-3.5 pt-2.5 pb-1 font-mono-num text-[10px] uppercase tracking-[0.1em] text-[var(--text-faint)]">

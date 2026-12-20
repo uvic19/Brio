@@ -202,6 +202,7 @@ export function SettingsPage({
                     <input
                       type="color"
                       value={customThemeColor}
+                      onInput={(e) => onChangeCustomThemeColor(e.target.value)}
                       onChange={(e) => onChangeCustomThemeColor(e.target.value)}
                       aria-label="Custom accent color"
                       className="opacity-0 absolute inset-0 w-full h-full cursor-pointer"
@@ -265,19 +266,26 @@ export function SettingsPage({
             <SettingsRow
               icon={AudioLines}
               title="Audio DSP Mode"
-              description="Optional Spatial widening, 8D orbital pan, or Live Concert hall"
+              description={
+                isWeb
+                  ? 'Requires Windows Desktop (Electron) — Web uses YouTube iframe audio'
+                  : 'Optional Spatial widening, 8D orbital pan, or Live Concert hall'
+              }
               right={
                 <div className="flex flex-wrap gap-1.5">
                   {DSP_MODES.map((mode) => (
                     <button
                       key={mode.id}
                       type="button"
+                      disabled={isWeb && mode.id !== 'off'}
                       onClick={() => onChangeDspMode(mode.id)}
-                      title={mode.description}
-                      className={`skin-pill px-3 py-1 text-xs border cursor-pointer transition-colors ${
+                      title={isWeb && mode.id !== 'off' ? 'Available on Windows Desktop (Electron)' : mode.description}
+                      className={`skin-pill px-3 py-1 text-xs border transition-colors ${
                         dspMode === mode.id
-                          ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                          : 'border-white/10 bg-white/[0.04] text-[var(--text-dim)] hover:text-[var(--text)]'
+                          ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)] cursor-pointer'
+                          : isWeb && mode.id !== 'off'
+                          ? 'border-white/8 bg-white/[0.02] text-[var(--text-faint)] cursor-not-allowed opacity-50'
+                          : 'border-white/10 bg-white/[0.04] text-[var(--text-dim)] hover:text-[var(--text)] cursor-pointer'
                       }`}
                     >
                       {mode.label}

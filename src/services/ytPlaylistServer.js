@@ -94,10 +94,10 @@ export async function fetchYouTubePlaylistTracks(playlistId, maxPages = 20, onPr
   return tracks;
 }
 
-export async function searchYouTubeTracks(query, limit = 25) {
+export async function searchYouTubeTracks(query, limit = 30) {
   const trimmed = String(query || '').trim();
   if (!trimmed) return [];
-  const safeLimit = Math.max(1, Math.min(Number(limit) || 25, 50));
+  const safeLimit = Math.max(1, Math.min(Number(limit) || 30, 60));
 
   const yt = await getClient();
   const tracks = [];
@@ -115,24 +115,35 @@ export async function searchYouTubeTracks(query, limit = 25) {
     return false;
   };
 
+  const extractMusicItems = (res) => {
+    if (!res) return [];
+    const direct = Array.isArray(res.songs?.contents) ? res.songs.contents : [];
+    const shelfItems = Array.isArray(res.contents)
+      ? res.contents.flatMap((shelf) => (Array.isArray(shelf?.contents) ? shelf.contents : [shelf]))
+      : [];
+    return [...direct, ...shelfItems];
+  };
+
   try {
-    const musicRes = await yt.music.search(trimmed, { type: 'song' });
-    const firstItems = musicRes.songs?.contents || musicRes.contents?.[0]?.contents || [];
-    const reached = appendItems(firstItems);
-    if (!reached && typeof musicRes?.getContinuation === 'function') {
+    let musicRes = await yt.music.search(trimmed, { type: 'song' });
+    let reached = appendItems(extractMusicItems(musicRes));
+    let continuations = 0;
+    while (!reached && typeof musicRes?.getContinuation === 'function' && continuations < 2) {
+      continuations += 1;
       try {
-        const nextRes = await musicRes.getContinuation();
-        const nextItems = nextRes?.songs?.contents || nextRes?.contents?.[0]?.contents || nextRes?.contents || [];
-        appendItems(nextItems);
+        musicRes = await musicRes.getContinuation();
+        const nextItems = extractMusicItems(musicRes);
+        if (nextItems.length === 0) break;
+        reached = appendItems(nextItems);
       } catch {
-        // Ignore continuation failures and keep first-page results
+        break;
       }
     }
   } catch {
     // Fallback to general YouTube search below
   }
 
-  if (tracks.length < Math.min(12, safeLimit)) {
+  if (tracks.length < safeLimit) {
     try {
       const webRes = await yt.search(trimmed, { type: 'video' });
       appendItems(webRes.videos || []);

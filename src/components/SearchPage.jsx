@@ -19,6 +19,7 @@ export function SearchPage({
   onSelectTrack,
   onQueueNext,
   onAddTrack,
+  onTrackContextMenu,
   onBack,
 }) {
   const [filter, setFilter] = useState('all');
@@ -43,7 +44,7 @@ export function SearchPage({
 
     const timer = setTimeout(async () => {
       try {
-        const items = await searchRemoteTracks(trimmedQuery, 30);
+        const items = await searchRemoteTracks(trimmedQuery, 40);
         if (!isCancelled) {
           setRemoteResults(items);
           setIsSearchingRemote(false);
@@ -78,6 +79,7 @@ export function SearchPage({
     return (
       <div
         key={`${isRemote ? 'yt' : 'lib'}-${track.videoId || track.id}`}
+        onContextMenu={(e) => onTrackContextMenu?.(e, track)}
         className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-white/[0.03] transition-colors"
       >
         <button

@@ -37,6 +37,7 @@ export function WrappedPage({
   onPlayTrack,
   onExportJson,
   onExportCsv,
+  onTrackContextMenu,
   isLoading = false,
   error = null,
   onRetry,
@@ -218,6 +219,7 @@ export function WrappedPage({
                   return (
                     <div
                       key={key}
+                      onContextMenu={(e) => onTrackContextMenu?.(e, track)}
                       className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-white/[0.03] transition-colors"
                     >
                       <div className="flex items-center gap-3 min-w-0">

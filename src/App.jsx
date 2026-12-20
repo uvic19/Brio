@@ -48,6 +48,7 @@ import { SettingsPage } from './components/SettingsPage';
 import { SplashScreen } from './components/SplashScreen';
 import { EmptyLibraryState, ErrorBanner, LibrarySkeleton } from './components/StatusViews';
 import { SyncPage } from './components/SyncPage';
+import { TrackContextMenu } from './components/TrackContextMenu';
 import { TrackList } from './components/TrackList';
 import { TurntablePlayer } from './components/TurntablePlayer';
 import { UpNextStrip } from './components/UpNextStrip';
@@ -140,6 +141,7 @@ export default function App() {
   const [playerView, setPlayerView] = useState(initialPrefs.playerView);
   const [dspMode, setDspMode] = useState(initialPrefs.dspMode);
   const [handoffDevice, setHandoffDevice] = useState(null);
+  const [contextMenu, setContextMenu] = useState(null);
   const [isVideoMode, setIsVideoMode] = useState(false);
   const [activePill, setActivePill] = useState('fresh');
   const [sortBy, setSortBy] = useState(initialPrefs.sortBy);
@@ -193,6 +195,16 @@ export default function App() {
     deviceIdRef.current = stored;
   }
   isVideoModeRef.current = isVideoMode;
+
+  const openTrackContextMenu = useCallback((event, track) => {
+    if (getRuntimePlatform() === 'capacitor' || !track) return;
+    event.preventDefault();
+    setContextMenu({
+      track,
+      x: event.clientX,
+      y: event.clientY,
+    });
+  }, []);
 
   const navigateTo = useCallback((page) => {
     const nextPage = VALID_PAGES.has(page) ? page : 'home';
@@ -334,7 +346,7 @@ export default function App() {
     if (!dspControllerRef.current) {
       dspControllerRef.current = new AudioDspController();
     }
-    const audioEl = ytPlayerRef.current?.audio;
+    const audioEl = ytPlayerRef.current?.decks?.[0] || ytPlayerRef.current?.audio;
     if (audioEl) dspControllerRef.current.attach(audioEl);
     dspControllerRef.current.setMode(dspMode);
   }, [dspMode, activeTrackId]);
@@ -1243,7 +1255,7 @@ export default function App() {
         </div>
 
         <div className="relative z-10 w-full flex-1 min-h-0 flex flex-col">
-          <div className="shrink-0">
+          <div className="shrink-0 relative z-50">
             {activePage !== 'player' && activePage !== 'lyrics' && (
               <HeaderBar
                 user={user}
@@ -1336,7 +1348,10 @@ export default function App() {
                     updateStatus={updateStatus}
                     onBack={() => navigateTo('home')}
                     onChangeTheme={setThemeId}
-                    onChangeCustomThemeColor={setCustomThemeColor}
+                    onChangeCustomThemeColor={(color) => {
+                      setCustomThemeColor(color);
+                      setThemeId('custom');
+                    }}
                     onChangePlayerView={setPlayerView}
                     onChangeDspMode={setDspMode}
                     onTakeoverHandoff={() => {
@@ -1397,6 +1412,7 @@ export default function App() {
                     onSelectTrack={playTrack}
                     onQueueNext={(track) => setPlayNextQueue((prev) => [...prev, track])}
                     onAddTrack={handleAddTrack}
+                    onTrackContextMenu={openTrackContextMenu}
                     onBack={() => navigateTo('home')}
                   />
                 )}
@@ -1408,6 +1424,7 @@ export default function App() {
                     onPlayTrack={playTrack}
                     onQueueNext={(track) => setPlayNextQueue((prev) => [...prev, track])}
                     onAddTrack={handleAddTrack}
+                    onTrackContextMenu={openTrackContextMenu}
                   />
                 )}
 
@@ -1435,6 +1452,7 @@ export default function App() {
                       setActivePill(pill);
                       navigateTo('library');
                     }}
+                    onTrackContextMenu={openTrackContextMenu}
                   />
                 )}
 
@@ -1443,6 +1461,7 @@ export default function App() {
                     tracks={tracks}
                     onBack={() => navigateTo('settings')}
                     onPlayTrack={playTrack}
+                    onTrackContextMenu={openTrackContextMenu}
                     onExportJson={() =>
                       downloadTextFile(
                         `brio-library-${new Date().toISOString().slice(0, 10)}.json`,
@@ -1549,6 +1568,7 @@ export default function App() {
                             onQueueNext={(track) => setPlayNextQueue((prev) => [...prev, track])}
                             onRemoveTrack={handleRemoveTrack}
                             onToggleGym={handleToggleGym}
+                            onTrackContextMenu={openTrackContextMenu}
                           />
                       )
                     )}
@@ -1577,6 +1597,19 @@ export default function App() {
             <BottomNav activePage={activePage} onNavigate={navigateTo} />
           </>
         )}
+        <TrackContextMenu
+          menu={contextMenu}
+          isInLibrary={Boolean(
+            contextMenu?.track &&
+              libraryIds.has(contextMenu.track.videoId || contextMenu.track.youtube_id || contextMenu.track.id),
+          )}
+          onClose={() => setContextMenu(null)}
+          onPlayTrack={playTrack}
+          onQueueNext={(track) => setPlayNextQueue((prev) => [...prev, track])}
+          onAddTrack={handleAddTrack}
+          onRemoveTrack={handleRemoveTrack}
+          onToggleGym={handleToggleGym}
+        />
       </div>
     </MotionConfig>
   );
