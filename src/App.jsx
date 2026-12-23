@@ -187,6 +187,7 @@ export default function App() {
   const isScrubbingRef = useRef(false);
   const wasPlayingBeforeScrubRef = useRef(false);
   const consecutiveErrorCountRef = useRef(0);
+  const isAutoSkippingErrorRef = useRef(false);
   const lyricsCacheRef = useRef(new Map());
   const pendingSeekRef = useRef(null);
   const isVideoModeRef = useRef(isVideoMode);
@@ -543,6 +544,7 @@ export default function App() {
         } else {
           setAuthError(`"${current?.title || 'Track'}" failed to play (${code}). Skipping to next track.`);
         }
+        isAutoSkippingErrorRef.current = true;
         handleNextRef.current?.();
       },
     };
@@ -848,9 +850,15 @@ export default function App() {
     });
   };
 
-  const playTrack = (track, recordHistory = true, updateRotationStats = isSmartRotationActive) => {
+  const playTrack = (track, recordHistory = true, updateRotationStats = isSmartRotationActive, resetErrors = true) => {
     if (!track) return;
     pendingSeekRef.current = null;
+    const shouldResetErrors = resetErrors && !isAutoSkippingErrorRef.current;
+    isAutoSkippingErrorRef.current = false;
+    if (shouldResetErrors) {
+      consecutiveErrorCountRef.current = 0;
+      setAuthError(null);
+    }
     if (recordHistory && activeTrack && activeTrack.videoId !== track.videoId) {
       historyRef.current.push(activeTrack);
     }
@@ -870,7 +878,8 @@ export default function App() {
     }
     setActiveTrackId(track.videoId);
     setPositionSec(0);
-    setIsPlaying(true);
+    // On Android native Media3, wait for STATE_READY + isPlaying before spinning the turntable
+    setIsPlaying(getRuntimePlatform() !== 'capacitor');
     if (user) {
       savePlaybackState(user.uid, { activeTrackId: track.videoId, positionSec: 0 }).catch((err) =>
         console.error('Playback sync failed:', err)
@@ -894,6 +903,14 @@ export default function App() {
       if (next) videoPlayerRef.current?.play();
       else videoPlayerRef.current?.pause();
       setIsPlaying(next);
+      return;
+    }
+    if (getRuntimePlatform() === 'capacitor' && !isPlaying && activeTrack && !activeTrack.videoId.startsWith('ytm-')) {
+      if (authError || consecutiveErrorCountRef.current > 0) {
+        playTrack(activeTrack, false, false);
+        return;
+      }
+      ytPlayerRef.current?.play();
       return;
     }
     setIsPlaying((prev) => {
@@ -1405,7 +1422,8 @@ export default function App() {
                 onPlayingChange={setIsPlaying}
                 onVideoEnded={() => {
                   setIsPlaying(false);
-                  handleNextRef.current?.();
+                  isAutoSkippingErrorRef.current = true;
+        handleNextRef.current?.();
                 }}
               />
             </div>

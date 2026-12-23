@@ -102,29 +102,42 @@ export function SettingsPage({
   const matchesQuery = (text) => !normalizedQuery || text.toLowerCase().includes(normalizedQuery);
   const platform = getRuntimePlatform();
   const isWeb = platform === 'web';
-  const updateState = updateStatus?.state || 'idle';
-  const updateBusy = updateState === 'checking' || updateState === 'downloading';
+  const updateState = updateStatus?.status || 'idle';
+  const updateBusy = updateState === 'checking' || updateState === 'downloading' || updateState === 'installing';
+  const needsManualApk =
+    platform === 'capacitor' &&
+    updateState === 'error' &&
+    typeof updateStatus?.message === 'string' &&
+    updateStatus.message.includes('different Android app version');
 
   const updateDescription =
-    updateState === 'available'
+    updateState === 'checking'
+      ? 'Checking for updates...'
+      : updateState === 'available'
       ? `Version ${updateStatus.version} is downloading...`
       : updateState === 'downloading'
       ? `Downloading update (${Math.round(updateStatus.percent || 0)}%)`
       : updateState === 'downloaded'
       ? `Version ${updateStatus.version} is ready to install.`
-      : updateState === 'up-to-date'
+      : updateState === 'installing'
+      ? 'Installing update and restarting...'
+      : updateState === 'not-available'
       ? 'You are on the latest version.'
+      : updateState === 'unsupported'
+      ? 'Automatic updates are only supported in packaged desktop or Android builds.'
       : updateState === 'error'
-      ? updateStatus.error || 'Could not check for updates.'
+      ? updateStatus.message || 'Could not check for updates.'
       : platform === 'electron'
       ? 'Check GitHub Releases for the latest Windows build'
-      : 'Check GitHub Releases for the latest Android APK';
+      : 'Check for over-the-air updates or install the latest Android APK';
 
   const updateButtonLabel =
     updateState === 'checking'
       ? 'Checking...'
       : updateState === 'downloading'
       ? 'Downloading...'
+      : updateState === 'installing'
+      ? 'Installing...'
       : updateState === 'downloaded'
       ? 'Restart & Install'
       : 'Check for updates';
@@ -452,18 +465,30 @@ export function SettingsPage({
               title="App Updates"
               description={updateDescription}
               right={
-                <button
-                  type="button"
-                  onClick={updateState === 'downloaded' ? onInstallUpdate : onCheckForUpdates}
-                  disabled={updateBusy}
-                  className={`skin-pill inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs border border-white/10 bg-white/5 ${
-                    updateBusy
-                      ? 'text-[var(--text-faint)] cursor-not-allowed'
-                      : 'text-[var(--text)] hover:bg-white/10 cursor-pointer'
-                  }`}
-                >
-                  {platform === 'electron' ? updateButtonLabel : 'Check for updates'}
-                </button>
+                <div className="flex items-center gap-2">
+                  {needsManualApk && (
+                    <a
+                      href="https://github.com/uvic19/Brio/releases/latest"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="skin-pill inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium bg-[var(--accent)] text-zinc-950 hover:opacity-90"
+                    >
+                      Download APK
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    onClick={updateState === 'downloaded' ? onInstallUpdate : onCheckForUpdates}
+                    disabled={updateBusy}
+                    className={`skin-pill inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs border border-white/10 bg-white/5 ${
+                      updateBusy
+                        ? 'text-[var(--text-faint)] cursor-not-allowed'
+                        : 'text-[var(--text)] hover:bg-white/10 cursor-pointer'
+                    }`}
+                  >
+                    {updateButtonLabel}
+                  </button>
+                </div>
               }
             />
           )}

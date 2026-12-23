@@ -2,6 +2,12 @@
 
 All notable changes to **Brio** are documented here.
 
+## [1.2.3] — 2026-12-23
+### Fixed
+- **Android Stream Extraction & Multi-Client Fallback:** Stopped mixing `music.youtube.com` WebView cookies into `NewPipeExtractor`'s `youtube.com` downloader, added automatic Innertube (`ANDROID_VR` / `ANDROID` / `IOS`) fallback in `startPlaybackInternal` and `onPlayerError`, and ensured `pendingMediaItem` explicitly calls `play()`.
+- **Turntable Spin Truthfulness & Error Counter Reset:** Stopped optimistic `isPlaying = true` on Capacitor before Media3 confirms `STATE_READY + isPlaying`, so the turntable never spins silently when a stream fails; manual Play/Next resets the consecutive error counter instead of letting it climb.
+- **In-App Update Status & Android Download CTA:** Fixed `SettingsPage` reading `updateStatus?.status` and `updateStatus?.message` (instead of `.state`/`.error`) so Electron and Android update progress, errors, and a direct **Download APK** button display properly.
+
 ## [1.2.2] — 2026-12-23
 ### Fixed
 - **Dynamic Custom Library Icons:** Removing `Gym` from Custom Libraries in Settings now hides the Gym (`Dumbbell`) icon across `TurntablePlayer`, `ClassicPlayer`, `TrackList`, and `HomePage`.

@@ -53,7 +53,8 @@ const releaseHistory = [
   ['v1.1.1', 'Playback polish', 'Touch-friendly lyrics font controls, larger phone Turntable controls, and Smart Rotation queue ordering aligned with the rotation heap on Android.'],
   ['v1.2.0', 'Public launch', 'Home overview, full-width Explore (Trending by Year & Artist, Playlists & Not in Library), dedicated Search page, Custom Libraries, Web/Electron right-click menu, Brio Wrapped + JSON/CSV export, Android widget, and Mac/iOS PWA guide.'],
   ['v1.2.1', 'Signed Android release', 'Android release keystore signing pipeline for seamless in-place APK upgrades via GitHub Releases, plus repository ignore hygiene.'],
-  ['v1.2.2', 'Current release', 'Long-press context menu on phones, dynamic Custom Library icons (no forced Gym icon), improved LRCLIB synced lyrics search fallback, and Android Media3 background service & ANR stability fixes.'],
+  ['v1.2.2', 'Mobile polish', 'Long-press context menu on phones, dynamic Custom Library icons (no forced Gym icon), improved LRCLIB synced lyrics search fallback, and Android Media3 background service & ANR stability fixes.'],
+  ['v1.2.3', 'Current release', 'Clean unauthenticated NewPipeExtractor stream extraction with Innertube fallback, truthful Android turntable spin state, and working Settings update status + Download APK link.'],
 ];
 
 function FeatureSection({ title, items }) {

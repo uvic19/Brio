@@ -56,9 +56,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
-private class BrioExtractorDownloader(
-    private val cookieProvider: () -> String? = { null }
-) : Downloader() {
+private class BrioExtractorDownloader : Downloader() {
     override fun execute(request: Request): Response {
         val targetUrl = request.url()
         val connection = (URL(targetUrl).openConnection() as HttpURLConnection).apply {
@@ -68,12 +66,6 @@ private class BrioExtractorDownloader(
             instanceFollowRedirects = true
             useCaches = false
             setRequestProperty("User-Agent", "Mozilla/5.0 (Android 14; Mobile) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36")
-            if (targetUrl.contains("youtube.com")) {
-                val cookies = cookieProvider()
-                if (!cookies.isNullOrEmpty()) {
-                    setRequestProperty("Cookie", cookies)
-                }
-            }
             request.headers().forEach { (name, values) ->
                 values.forEach { value -> setRequestProperty(name, value) }
             }
@@ -101,9 +93,9 @@ class BrioMediaPlugin : Plugin() {
     private object ExtractorRuntime {
         private val initialized = AtomicBoolean(false)
 
-        fun ensureInitialized(cookieProvider: () -> String? = { null }) {
+        fun ensureInitialized() {
             if (initialized.compareAndSet(false, true)) {
-                NewPipe.init(BrioExtractorDownloader(cookieProvider))
+                NewPipe.init(BrioExtractorDownloader())
             }
         }
     }
@@ -164,6 +156,7 @@ class BrioMediaPlugin : Plugin() {
                 controller.setMediaItem(item, startMs)
                 controller.prepare()
                 controller.playWhenReady = autoPlay
+                if (autoPlay) controller.play()
             }
             controller.addListener(object : Player.Listener {
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -227,7 +220,11 @@ class BrioMediaPlugin : Plugin() {
                         val gen = loadGeneration.get()
                         executor.execute {
                             try {
-                                val fallbackUrl = resolveNewPipeAudioUrl(vid, forceRefresh = true)
+                                val fallbackUrl = if (nextAttempt == 1) {
+                                    resolveIosAudioUrl(vid).first
+                                } else {
+                                    resolveNewPipeAudioUrl(vid, forceRefresh = true)
+                                }
                                 if (gen != loadGeneration.get()) return@execute
                                 val item = MediaItem.Builder()
                                     .setMediaId(vid)
@@ -416,9 +413,7 @@ class BrioMediaPlugin : Plugin() {
         if (!forceRefresh) {
             streamCache[videoId]?.takeIf { it.expiresAt > now }?.let { return it.url }
         }
-        ExtractorRuntime.ensureInitialized {
-            sessionPrefs.getString("cookies", "")?.takeIf { it.isNotEmpty() }
-        }
+        ExtractorRuntime.ensureInitialized()
         val service = NewPipe.getService("YouTube")
         val extractor = service.getStreamExtractor("https://www.youtube.com/watch?v=$videoId")
         extractor.fetchPage()
@@ -623,7 +618,13 @@ class BrioMediaPlugin : Plugin() {
                 val (streamUrl, attemptIdx) = if (!explicitUrl.isNullOrEmpty()) {
                     explicitUrl to 0
                 } else {
-                    resolveNewPipeAudioUrl(videoId) to 0
+                    try {
+                        resolveNewPipeAudioUrl(videoId) to 0
+                    } catch (npErr: Exception) {
+                        Log.w("BrioMedia", "NewPipe failed for $videoId, trying Innertube fallback: ${npErr.message}")
+                        if (npErr.message?.contains("LOGIN_REQUIRED", ignoreCase = true) == true) throw npErr
+                        resolveIosAudioUrl(videoId)
+                    }
                 }
                 if (gen != loadGeneration.get()) return@execute
                 currentClientAttempt = attemptIdx
