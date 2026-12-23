@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, ArrowUpDown, Dumbbell, ListPlus, Play, Sparkles, Trash2 } from 'lucide-react';
 import { formatTime } from '../utils/formatTime';
+import { createLongPressHandlers } from '../utils/longPress';
 import { PlayingBars } from './PlayingBars';
 import { TrackArtwork } from './TrackArtwork';
 
@@ -90,12 +91,21 @@ export function TrackList({
         {visibleTracks.map((track, idx) => {
           const isCurrent = track.videoId === activeTrackId;
           const isSpotlit = Boolean(track.spotlightUntil && track.spotlightUntil > Date.now());
+          const longPress = createLongPressHandlers(track, onTrackContextMenu);
           return (
             <div
               key={track.videoId}
-              onContextMenu={(e) => onTrackContextMenu?.(e, track)}
-              onTouchStart={(e) => setTouchStartX(e.changedTouches[0].clientX)}
-              onTouchEnd={(e) => handleTouchEnd(track, e.changedTouches[0].clientX)}
+              onContextMenu={longPress.onContextMenu}
+              onTouchStart={(e) => {
+                setTouchStartX(e.changedTouches[0].clientX);
+                longPress.onTouchStart?.(e);
+              }}
+              onTouchMove={longPress.onTouchMove}
+              onTouchEnd={(e) => {
+                longPress.onTouchEnd?.();
+                handleTouchEnd(track, e.changedTouches[0].clientX);
+              }}
+              onTouchCancel={longPress.onTouchCancel}
               className={`group px-2 sm:px-3 py-2.5 rounded-[var(--radius-tile)] flex items-center gap-3 sm:gap-4 transition-colors ${
                 isCurrent ? 'bg-[var(--accent-soft)]' : 'hover:bg-white/[0.04]'
               }`}
@@ -166,19 +176,21 @@ export function TrackList({
                 </div>
               ) : (
                 <div className="flex items-center gap-0.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => onToggleGym?.(track.videoId)}
-                    title={track.isGym ? 'Remove from Gym' : 'Add to Gym'}
-                    aria-label={track.isGym ? `Remove ${track.title} from Gym` : `Add ${track.title} to Gym`}
-                    className={`p-2 rounded-full hover:bg-white/8 cursor-pointer ${
-                      track.isGym
-                        ? 'text-[var(--accent)]'
-                        : 'text-[var(--text-dim)] hover:text-[var(--accent)]'
-                    }`}
-                  >
-                    <Dumbbell className="w-4 h-4" />
-                  </button>
+                  {onToggleGym && (
+                    <button
+                      type="button"
+                      onClick={() => onToggleGym(track.videoId)}
+                      title={track.isGym ? 'Remove from Gym' : 'Add to Gym'}
+                      aria-label={track.isGym ? `Remove ${track.title} from Gym` : `Add ${track.title} to Gym`}
+                      className={`p-2 rounded-full hover:bg-white/8 cursor-pointer ${
+                        track.isGym
+                          ? 'text-[var(--accent)]'
+                          : 'text-[var(--text-dim)] hover:text-[var(--accent)]'
+                      }`}
+                    >
+                      <Dumbbell className="w-4 h-4" />
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => onQueueNext(track)}
@@ -220,7 +232,8 @@ export function TrackList({
       )}
 
       <p className="font-mono-num text-[11px] text-[var(--text-faint)] pt-1">
-        ← Swipe Left: Play Next &nbsp;|&nbsp; Tap Dumbbell: Add/Remove Gym
+        ← Swipe Left: Play Next &nbsp;|&nbsp; Long-press: More options
+        {onToggleGym ? ' | Tap Dumbbell: Gym' : ''}
       </p>
     </section>
   );

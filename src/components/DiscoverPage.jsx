@@ -15,6 +15,7 @@ import {
   UserRound,
 } from 'lucide-react';
 import { searchRemotePlaylists, searchRemoteTracks } from '../services/nativeBridge';
+import { createLongPressHandlers } from '../utils/longPress';
 import { PlayingBars } from './PlayingBars';
 import { PlaylistDetailView } from './PlaylistDetailView';
 import { ErrorBanner } from './StatusViews';
@@ -398,7 +399,7 @@ export function DiscoverPage({
           return (
             <div
               key={key}
-              onContextMenu={(e) => onTrackContextMenu?.(e, track)}
+              {...createLongPressHandlers(track, onTrackContextMenu)}
               className={`skin-tile p-3 group transition-colors space-y-2.5 ${
                 isCurrent
                   ? 'bg-[var(--accent-soft)] border border-[var(--accent-border)]'
@@ -577,7 +578,7 @@ export function DiscoverPage({
                 return (
                   <div
                     key={key}
-                    onContextMenu={(e) => onTrackContextMenu?.(e, track)}
+                    {...createLongPressHandlers(track, onTrackContextMenu)}
                     className={`skin-tile p-2.5 flex items-center justify-between gap-2.5 transition-colors group ${
                       isCurrent
                         ? 'bg-[var(--accent-soft)] border border-[var(--accent-border)]'

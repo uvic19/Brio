@@ -197,8 +197,8 @@ export default function App() {
   isVideoModeRef.current = isVideoMode;
 
   const openTrackContextMenu = useCallback((event, track) => {
-    if (getRuntimePlatform() === 'capacitor' || !track) return;
-    event.preventDefault();
+    if (!track) return;
+    event.preventDefault?.();
     setContextMenu({
       track,
       x: event.clientX,
@@ -713,6 +713,7 @@ export default function App() {
 
   const queuedIds = useMemo(() => new Set(playNextQueue.map((t) => t.videoId)), [playNextQueue]);
   const libraryIds = useMemo(() => new Set(tracks.map((t) => t.videoId)), [tracks]);
+  const hasGymCollection = useMemo(() => customLibraries.some((l) => l.id === 'gym'), [customLibraries]);
   const isActiveInLibrary = Boolean(activeTrack?.videoId && libraryIds.has(activeTrack.videoId));
 
   useEffect(() => {
@@ -1362,6 +1363,7 @@ export default function App() {
             <LyricsPage
               track={activeTrack}
               status={lyricsStatus}
+              lyricsKind={lyricsKind}
               lyrics={lyricsLines}
               activeLineIndex={activeLyricIndex}
               onBack={() => navigateTo('player')}
@@ -1392,7 +1394,7 @@ export default function App() {
                 onPrev={handlePrev}
                 onNext={handleNext}
                 onToggleSpotlight={handleToggleSpotlight}
-                onToggleGym={handleToggleGym}
+                onToggleGym={hasGymCollection ? handleToggleGym : undefined}
                 onOpenLyrics={handleOpenLyrics}
                 lyricsDisabled={!hasLyricsForActiveTrack}
                 lyricsDisabledHint={lyricsDisabledHint}
@@ -1489,6 +1491,7 @@ export default function App() {
                     tracks={tracks}
                     activeTrackId={activeTrackId}
                     isPlaying={isPlaying}
+                    customLibraries={customLibraries}
                     pillCounts={pillCounts}
                     uxState={uxState}
                     authError={authError}
@@ -1628,7 +1631,7 @@ export default function App() {
                             onSelectTrack={playTrack}
                             onQueueNext={(track) => setPlayNextQueue((prev) => [...prev, track])}
                             onRemoveTrack={handleRemoveTrack}
-                            onToggleGym={handleToggleGym}
+                            onToggleGym={hasGymCollection ? handleToggleGym : undefined}
                             onTrackContextMenu={openTrackContextMenu}
                           />
                       )

@@ -327,16 +327,18 @@ export function TurntablePlayer({
                   <Plus className="w-4 h-4" />
                 </PlayerIconButton>
               )}
-              <div className="hidden sm:block">
-                <PlayerIconButton
-                  label="Toggle Gym"
-                  title="Toggle Gym"
-                  pressed={Boolean(track.isGym)}
-                  onClick={() => onToggleGym?.(track.videoId)}
-                >
-                  <Dumbbell className="w-4 h-4" />
-                </PlayerIconButton>
-              </div>
+              {onToggleGym && (
+                <div className="hidden sm:block">
+                  <PlayerIconButton
+                    label="Toggle Gym"
+                    title="Toggle Gym"
+                    pressed={Boolean(track.isGym)}
+                    onClick={() => onToggleGym(track.videoId)}
+                  >
+                    <Dumbbell className="w-4 h-4" />
+                  </PlayerIconButton>
+                </div>
+              )}
               <div className="hidden sm:block">
                 <PlayerIconButton
                   label="Spotlight 14 days"

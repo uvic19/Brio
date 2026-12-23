@@ -52,7 +52,8 @@ const releaseHistory = [
   ['v1.1.0', 'Lyrics & Video', 'Live Lyrics, Web/Electron Audio and Video Mode, trusted official-video matching, themes and custom accents, Electron updater, and Android live-update plumbing.'],
   ['v1.1.1', 'Playback polish', 'Touch-friendly lyrics font controls, larger phone Turntable controls, and Smart Rotation queue ordering aligned with the rotation heap on Android.'],
   ['v1.2.0', 'Public launch', 'Home overview, full-width Explore (Trending by Year & Artist, Playlists & Not in Library), dedicated Search page, Custom Libraries, Web/Electron right-click menu, Brio Wrapped + JSON/CSV export, Android widget, and Mac/iOS PWA guide.'],
-  ['v1.2.1', 'Current release', 'Android release keystore signing pipeline for seamless in-place APK upgrades via GitHub Releases, plus repository ignore hygiene.'],
+  ['v1.2.1', 'Signed Android release', 'Android release keystore signing pipeline for seamless in-place APK upgrades via GitHub Releases, plus repository ignore hygiene.'],
+  ['v1.2.2', 'Current release', 'Long-press context menu on phones, dynamic Custom Library icons (no forced Gym icon), improved LRCLIB synced lyrics search fallback, and Android Media3 background service & ANR stability fixes.'],
 ];
 
 function FeatureSection({ title, items }) {
@@ -124,10 +125,11 @@ export function InfoPage({ onBack, appVersion }) {
             <h2 className="font-display text-base font-bold">Quick Start: How to Use Brio</h2>
           </div>
           <ol className="space-y-2 text-xs leading-5 text-[var(--text-dim)] list-decimal pl-4">
-            <li><strong className="text-[var(--text)]">Sign in with Google</strong> so your library, play counts, and device handoff stay synced.</li>
+            <li><strong className="text-[var(--text)]">Sign in with Google</strong> so your library, play counts, custom collections, and accent theme sync across devices.</li>
             <li>Open <strong className="text-[var(--text)]">Sync &amp; Clean</strong> and paste any public/unlisted YouTube or YouTube Music playlist URL.</li>
-            <li>Hit <strong className="text-[var(--text)]">Play Fresh Rotation</strong> on Home, or filter with <strong>Fresh</strong>, <strong>Gym</strong>, and <strong>60+ Days</strong> Pills.</li>
+            <li>Hit <strong className="text-[var(--text)]">Play Fresh Rotation</strong> on Home, or filter with <strong>Fresh</strong>, <strong>60+ Days</strong>, and your custom library Pills.</li>
             <li>Use <strong className="text-[var(--text)]">Explore</strong> or <strong className="text-[var(--text)]">Search</strong> (with the <em>Not in Library</em> filter) to add new tracks in one tap.</li>
+            <li><strong className="text-[var(--text)]">Manage songs anywhere:</strong> Right-click any track (Desktop/Web) or <strong className="text-[var(--text)]">long-press (hold)</strong> on Phone to Play, Queue Next, Copy Link, or add to your Custom Libraries.</li>
           </ol>
         </div>
 

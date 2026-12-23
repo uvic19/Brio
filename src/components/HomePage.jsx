@@ -4,11 +4,13 @@ import {
   Compass,
   Dumbbell,
   Flame,
+  FolderHeart,
   Library,
   Play,
   Shuffle,
   Sparkles,
 } from 'lucide-react';
+import { createLongPressHandlers } from '../utils/longPress';
 import { EmptyLibraryState, ErrorBanner, LibrarySkeleton } from './StatusViews';
 import { PlayingBars } from './PlayingBars';
 import { TrackArtwork } from './TrackArtwork';
@@ -25,7 +27,8 @@ export function HomePage({
   tracks = [],
   activeTrackId = null,
   isPlaying = false,
-  pillCounts = { fresh: 0, gym: 0, unheard: 0 },
+  customLibraries = [],
+  pillCounts = { fresh: 0, unheard: 0 },
   uxState = 'ready',
   authError = '',
   onRetryError,
@@ -123,7 +126,7 @@ export function HomePage({
                     key={key}
                     type="button"
                     onClick={() => onPlayTrack?.(track)}
-                    onContextMenu={(e) => onTrackContextMenu?.(e, track)}
+                    {...createLongPressHandlers(track, onTrackContextMenu)}
                     className={`skin-tile p-3 text-left group transition-colors cursor-pointer space-y-2.5 ${
                       isCurrent
                         ? 'bg-[var(--accent-soft)] border border-[var(--accent-border)]'
@@ -183,7 +186,7 @@ export function HomePage({
               </span>
             </button>
 
-            <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
+            <div className={`grid gap-2.5 sm:gap-3 ${customLibraries.length > 0 ? 'grid-cols-3' : 'grid-cols-2'}`}>
               <button
                 type="button"
                 onClick={() => onSelectPillAndOpenLibrary?.('fresh')}
@@ -197,19 +200,27 @@ export function HomePage({
                 </div>
                 <Sparkles className="w-4 h-4 text-[var(--accent)] shrink-0" />
               </button>
-              <button
-                type="button"
-                onClick={() => onSelectPillAndOpenLibrary?.('gym')}
-                className="skin-tile p-3 flex items-center justify-between gap-2 hover:bg-white/[0.06] cursor-pointer text-left"
-              >
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-[var(--text)] truncate">Gym</p>
-                  <p className="text-[11px] font-mono-num text-[var(--text-dim)]">
-                    {pillCounts.gym} tracks
-                  </p>
-                </div>
-                <Dumbbell className="w-4 h-4 text-[var(--accent)] shrink-0" />
-              </button>
+              {customLibraries[0] && (
+                <button
+                  type="button"
+                  onClick={() => onSelectPillAndOpenLibrary?.(customLibraries[0].id)}
+                  className="skin-tile p-3 flex items-center justify-between gap-2 hover:bg-white/[0.06] cursor-pointer text-left"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-[var(--text)] truncate">
+                      {customLibraries[0].label}
+                    </p>
+                    <p className="text-[11px] font-mono-num text-[var(--text-dim)]">
+                      {pillCounts[customLibraries[0].id] ?? 0} tracks
+                    </p>
+                  </div>
+                  {customLibraries[0].id === 'gym' ? (
+                    <Dumbbell className="w-4 h-4 text-[var(--accent)] shrink-0" />
+                  ) : (
+                    <FolderHeart className="w-4 h-4 text-[var(--accent)] shrink-0" />
+                  )}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => onSelectPillAndOpenLibrary?.('unheard')}
@@ -234,7 +245,7 @@ export function HomePage({
                     key={key}
                     type="button"
                     onClick={() => onPlayTrack?.(track)}
-                    onContextMenu={(e) => onTrackContextMenu?.(e, track)}
+                    {...createLongPressHandlers(track, onTrackContextMenu)}
                     className={`skin-tile p-2.5 flex items-center gap-3 transition-colors cursor-pointer text-left group ${
                       isCurrent
                         ? 'bg-[var(--accent-soft)] border border-[var(--accent-border)]'

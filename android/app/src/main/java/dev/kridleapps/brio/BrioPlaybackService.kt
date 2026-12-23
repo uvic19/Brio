@@ -1,10 +1,13 @@
 package dev.kridleapps.brio
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
+import android.os.Build
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.ForwardingPlayer
@@ -43,10 +46,27 @@ class BrioPlaybackService : MediaSessionService() {
         var activePlayer: ExoPlayer? = null
         @Volatile
         var audioSessionId: Int = 0
+        @Volatile
+        var isRunning: Boolean = false
     }
 
     override fun onCreate() {
         super.onCreate()
+        isRunning = true
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val manager = getSystemService(NotificationManager::class.java)
+            if (manager?.getNotificationChannel(CHANNEL_ID) == null) {
+                val channel = NotificationChannel(
+                    CHANNEL_ID,
+                    "Brio Playback",
+                    NotificationManager.IMPORTANCE_LOW
+                ).apply {
+                    description = "Background music playback controls"
+                    setShowBadge(false)
+                }
+                manager?.createNotificationChannel(channel)
+            }
+        }
         val audioAttributes = AudioAttributes.Builder()
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .setUsage(C.USAGE_MEDIA)
@@ -168,6 +188,7 @@ class BrioPlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        isRunning = false
         onRemoteAction = null
         activePlayer = null
         notificationControllerFuture?.let { MediaController.releaseFuture(it) }

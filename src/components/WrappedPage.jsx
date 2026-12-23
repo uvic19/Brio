@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { PlayingBars } from './PlayingBars';
 import { ErrorBanner } from './StatusViews';
+import { createLongPressHandlers } from '../utils/longPress';
 import { TrackArtwork } from './TrackArtwork';
 
 const SIXTY_DAYS_MS = 60 * 24 * 60 * 60 * 1000;
@@ -298,7 +299,7 @@ export function WrappedPage({
                   return (
                     <div
                       key={key}
-                      onContextMenu={(e) => onTrackContextMenu?.(e, track)}
+                      {...createLongPressHandlers(track, onTrackContextMenu)}
                       className={`px-4 py-3 flex items-center justify-between gap-3 transition-colors ${
                         isCurrent ? 'bg-[var(--accent-soft)]' : 'hover:bg-white/[0.03]'
                       }`}
@@ -408,7 +409,7 @@ export function WrappedPage({
                   return (
                     <div
                       key={key}
-                      onContextMenu={(e) => onTrackContextMenu?.(e, track)}
+                      {...createLongPressHandlers(track, onTrackContextMenu)}
                       className={`px-4 py-3 flex items-center justify-between gap-3 transition-colors ${
                         isCurrent ? 'bg-[var(--accent-soft)]' : 'hover:bg-white/[0.03]'
                       }`}

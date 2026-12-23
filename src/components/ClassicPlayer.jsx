@@ -143,14 +143,16 @@ export function ClassicPlayer({
                     <Plus className="w-4 h-4" />
                   </PlayerIconButton>
                 )}
-                <PlayerIconButton
-                  label="Toggle Gym"
-                  title="Toggle Gym"
-                  pressed={Boolean(track.isGym)}
-                  onClick={() => onToggleGym?.(track.videoId)}
-                >
-                  <Dumbbell className="w-4 h-4" />
-                </PlayerIconButton>
+                {onToggleGym && (
+                  <PlayerIconButton
+                    label="Toggle Gym"
+                    title="Toggle Gym"
+                    pressed={Boolean(track.isGym)}
+                    onClick={() => onToggleGym(track.videoId)}
+                  >
+                    <Dumbbell className="w-4 h-4" />
+                  </PlayerIconButton>
+                )}
                 <PlayerIconButton
                   label="Spotlight 14 days"
                   title="Spotlight (14d)"

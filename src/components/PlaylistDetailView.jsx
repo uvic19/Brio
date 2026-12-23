@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ArrowLeft, Check, ListMusic, ListPlus, Play, Plus } from 'lucide-react';
 import { syncRemotePlaylist } from '../services/nativeBridge';
 import { formatTime } from '../utils/formatTime';
+import { createLongPressHandlers } from '../utils/longPress';
 import { PlayingBars } from './PlayingBars';
 import { ErrorBanner } from './StatusViews';
 import { TrackArtwork } from './TrackArtwork';
@@ -152,7 +153,7 @@ export function PlaylistDetailView({
             return (
               <div
                 key={`${track.videoId}-${idx}`}
-                onContextMenu={(e) => onTrackContextMenu?.(e, track)}
+                {...createLongPressHandlers(track, onTrackContextMenu)}
                 className={`px-4 py-3 flex items-center justify-between gap-3 transition-colors ${
                   isCurrent ? 'bg-[var(--accent-soft)]' : 'hover:bg-white/[0.03]'
                 }`}

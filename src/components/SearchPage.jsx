@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Check, ListMusic, ListPlus, Play, Plus, Search, X } from 'lucide-react';
 import { searchRemotePlaylists, searchRemoteTracks } from '../services/nativeBridge';
 import { formatTime } from '../utils/formatTime';
+import { createLongPressHandlers } from '../utils/longPress';
 import { PlayingBars } from './PlayingBars';
 import { PlaylistDetailView } from './PlaylistDetailView';
 import { ErrorBanner } from './StatusViews';
@@ -111,7 +112,7 @@ export function SearchPage({
     return (
       <div
         key={`${isRemote ? 'yt' : 'lib'}-${track.videoId || track.id}`}
-        onContextMenu={(e) => onTrackContextMenu?.(e, track)}
+        {...createLongPressHandlers(track, onTrackContextMenu)}
         className={`px-4 py-3 flex items-center justify-between gap-3 transition-colors ${
           isCurrent ? 'bg-[var(--accent-soft)]' : 'hover:bg-white/[0.03]'
         }`}

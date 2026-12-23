@@ -1,7 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Disc3, Minus, Plus, RefreshCw } from 'lucide-react';
 
-export function LyricsPage({ track, status = 'empty', lyrics = [], activeLineIndex = -1, onBack, onRetry, onSeek }) {
+export function LyricsPage({
+  track,
+  status = 'empty',
+  lyricsKind = 'empty',
+  lyrics = [],
+  activeLineIndex = -1,
+  onBack,
+  onRetry,
+  onSeek,
+}) {
   const lyricsViewportRef = useRef(null);
   const wheelStepTimeoutRef = useRef(null);
   const scrollUpdateTimeoutRef = useRef(null);
@@ -98,6 +107,14 @@ export function LyricsPage({ track, status = 'empty', lyrics = [], activeLineInd
       >
         <ArrowLeft className="w-5 h-5" />
       </button>
+
+      {status === 'ready' && lyricsKind === 'plain' && (
+        <div className="pointer-events-none absolute top-6 left-1/2 -translate-x-1/2 z-10">
+          <span className="skin-pill px-3 py-1 text-[11px] font-medium bg-white/8 border border-white/12 text-[var(--text-dim)] backdrop-blur-md whitespace-nowrap">
+            Unsynced lyrics • tap-to-seek unavailable
+          </span>
+        </div>
+      )}
 
       <div
         role="group"

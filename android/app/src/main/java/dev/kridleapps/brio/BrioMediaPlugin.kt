@@ -9,10 +9,15 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.util.Log
+import android.view.Gravity
 import android.view.ViewGroup
 import android.webkit.CookieManager
+import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import android.widget.ImageButton
+import android.widget.ProgressBar
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
@@ -48,6 +53,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.ConcurrentLinkedDeque
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 private class BrioExtractorDownloader(
@@ -107,6 +113,7 @@ class BrioMediaPlugin : Plugin() {
     private val executor = Executors.newSingleThreadExecutor()
     private val prefetchExecutor = Executors.newSingleThreadExecutor()
     private val authExecutor = Executors.newSingleThreadExecutor()
+    private val remoteActionExecutor = Executors.newSingleThreadScheduledExecutor()
     private val loadGeneration = AtomicInteger(0)
     private val upcomingQueue = ConcurrentLinkedDeque<JSONObject>()
     private val autoPlayedHistory = ConcurrentLinkedDeque<String>()
@@ -140,12 +147,11 @@ class BrioMediaPlugin : Plugin() {
             payload.put("action", action)
             notifyListeners("remoteCommand", payload)
             if (action == "next") {
-                executor.execute {
-                    Thread.sleep(350)
+                remoteActionExecutor.schedule({
                     if (lastJsPlayAt == beforeTs && upcomingQueue.isNotEmpty()) {
                         advanceNativeQueue()
                     }
-                }
+                }, 350, TimeUnit.MILLISECONDS)
             }
         }
         val sessionToken = SessionToken(context, ComponentName(context, BrioPlaybackService::class.java))
@@ -503,7 +509,13 @@ class BrioMediaPlugin : Plugin() {
                 controller.hasNextMediaItem() &&
                 controller.getMediaItemAt(controller.currentMediaItemIndex + 1).mediaId == nextId
             if (hasPrebuffered && controller != null) {
-                ContextCompat.startForegroundService(context, Intent(context, BrioPlaybackService::class.java))
+                if (!BrioPlaybackService.isRunning) {
+                    try {
+                        ContextCompat.startForegroundService(context, Intent(context, BrioPlaybackService::class.java))
+                    } catch (_: Exception) {
+                        // Service already bound by MediaController or background restriction active
+                    }
+                }
                 controller.seekToNextMediaItem()
                 controller.play()
                 val event = JSObject()
@@ -633,8 +645,12 @@ class BrioMediaPlugin : Plugin() {
                     if (gen != loadGeneration.get()) return@executeOnMainThread
                     pendingAutoAdvanceVideoId = if (call == null) videoId else null
                     val autoPlayFlag = currentAutoPlay
-                    if (autoPlayFlag) {
-                        ContextCompat.startForegroundService(context, Intent(context, BrioPlaybackService::class.java))
+                    if (autoPlayFlag && !BrioPlaybackService.isRunning) {
+                        try {
+                            ContextCompat.startForegroundService(context, Intent(context, BrioPlaybackService::class.java))
+                        } catch (_: Exception) {
+                            // MediaController binding starts the MediaSessionService safely
+                        }
                     }
                     val startMs = (startSeconds * 1000.0).toLong()
                     val controller = mediaController
@@ -675,7 +691,13 @@ class BrioMediaPlugin : Plugin() {
         currentAutoPlay = true
         pendingMediaItem = pendingMediaItem?.let { (item, startMs, _) -> Triple(item, startMs, true) }
         bridge.executeOnMainThread {
-            ContextCompat.startForegroundService(context, Intent(context, BrioPlaybackService::class.java))
+            if (!BrioPlaybackService.isRunning) {
+                try {
+                    ContextCompat.startForegroundService(context, Intent(context, BrioPlaybackService::class.java))
+                } catch (_: Exception) {
+                    // MediaController binding handles service startup
+                }
+            }
             val controller = mediaController
             if (controller != null && (controller.currentMediaItem?.mediaId == currentVideoId || currentVideoId.isEmpty())) {
                 controller.prepare()
@@ -751,14 +773,52 @@ class BrioMediaPlugin : Plugin() {
     @PluginMethod
     fun connectYouTubeSession(call: PluginCall) {
         bridge.executeOnMainThread {
-            val dialog = Dialog(activity ?: context)
-            val webView = WebView(context)
-            webView.settings.javaScriptEnabled = true
-            webView.settings.domStorageEnabled = true
-            webView.layoutParams = ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
+            val hostActivity = activity ?: run {
+                call.reject("Activity unavailable")
+                return@executeOnMainThread
+            }
+            val dialog = Dialog(hostActivity, android.R.style.Theme_DeviceDefault_NoActionBar_Fullscreen)
+            val container = FrameLayout(hostActivity)
+            val webView = WebView(hostActivity).apply {
+                setBackgroundColor(android.graphics.Color.WHITE)
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true
+                settings.userAgentString =
+                    "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+            }
+            CookieManager.getInstance().setAcceptCookie(true)
+            CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
+
+            val progressBar = ProgressBar(hostActivity, null, android.R.attr.progressBarStyleHorizontal).apply {
+                isIndeterminate = true
+                layoutParams = FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    12,
+                    Gravity.TOP
+                )
+            }
+            val closeButton = ImageButton(hostActivity).apply {
+                setImageResource(android.R.drawable.ic_menu_close_clear_cancel)
+                setBackgroundColor(0xAA000000.toInt())
+                setColorFilter(android.graphics.Color.WHITE)
+                contentDescription = "Close"
+                val size = (44 * resources.displayMetrics.density).toInt()
+                val margin = (16 * resources.displayMetrics.density).toInt()
+                layoutParams = FrameLayout.LayoutParams(size, size, Gravity.TOP or Gravity.END).apply {
+                    topMargin = margin * 2
+                    marginEnd = margin
+                }
+            }
+
+            var resolved = false
+            closeButton.setOnClickListener {
+                dialog.dismiss()
+            }
+            webView.webChromeClient = object : WebChromeClient() {
+                override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                    progressBar.visibility = if (newProgress >= 100) android.view.View.GONE else android.view.View.VISIBLE
+                }
+            }
             webView.webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView, url: String) {
                     if (!url.contains("music.youtube.com")) return
@@ -768,15 +828,24 @@ class BrioMediaPlugin : Plugin() {
                         val html = htmlJson.trim('"').replace("\\u003C", "<").replace("\\\"", "\"")
                         val visitor = Regex("visitorData\\\"?:\\\"([^\\\"]+)").find(html)?.groupValues?.getOrNull(1) ?: ""
                         sessionPrefs.edit().putString("cookies", cookies).putString("visitorData", visitor).apply()
+                        resolved = true
                         dialog.dismiss()
                         call.resolve(JSObject().apply { put("connected", true) })
                     }
                 }
             }
-            dialog.setContentView(webView)
-            dialog.setOnDismissListener { webView.destroy() }
+
+            container.addView(webView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            container.addView(progressBar)
+            container.addView(closeButton)
+            dialog.setContentView(container)
+            dialog.setOnDismissListener {
+                webView.destroy()
+                if (!resolved) {
+                    call.resolve(JSObject().apply { put("connected", false) })
+                }
+            }
             dialog.show()
-            dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             webView.loadUrl("https://music.youtube.com")
         }
     }

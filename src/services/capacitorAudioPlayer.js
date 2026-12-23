@@ -60,13 +60,7 @@ export class CapacitorAudioPlayer {
         if (this.usingFallback) return;
         const isLoginRequired = String(event?.message || '').includes('LOGIN_REQUIRED');
         if (isLoginRequired) this.onAuthRequired?.();
-        console.warn('Capacitor Media3 playbackError, trying YouTubeWebPlayer fallback:', event?.message);
-        if (this.trackMeta?.videoId) {
-          this.usingFallback = true;
-          const fb = this.ensureFallbackPlayer();
-          fb.loadAndPlay(this.trackMeta.videoId, this.currentPositionSec || 0);
-          return;
-        }
+        console.warn('Capacitor Media3 playbackError (skipping via Media3):', event?.message);
         this.onError?.(event?.code || 150);
       });
       const cmdHandle = await BrioMedia.addListener('remoteCommand', (event) => {
@@ -173,11 +167,8 @@ export class CapacitorAudioPlayer {
     } catch (err) {
       const isLoginRequired = String(err?.message || '').includes('LOGIN_REQUIRED');
       if (isLoginRequired) this.onAuthRequired?.();
-      console.warn('Native Media3 stream failed, falling back to YouTubeWebPlayer:', err?.message);
-      this.usingFallback = true;
-      const fb = this.ensureFallbackPlayer();
-      if (autoPlay) fb.loadAndPlay(videoId, startSeconds);
-      else fb.cue(videoId, startSeconds);
+      console.warn('Native Media3 stream failed (skipping track):', err?.message);
+      this.onError?.(150);
     }
   }
 

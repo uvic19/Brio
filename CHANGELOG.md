@@ -2,6 +2,13 @@
 
 All notable changes to **Brio** are documented here.
 
+## [1.2.2] — 2026-12-23
+### Fixed
+- **Dynamic Custom Library Icons:** Removing `Gym` from Custom Libraries in Settings now hides the Gym (`Dumbbell`) icon across `TurntablePlayer`, `ClassicPlayer`, `TrackList`, and `HomePage`.
+- **Phone Long-Press Context Menu:** Enabled long-press (450ms hold) on song rows and cards across mobile/Capacitor to open `TrackContextMenu` (documented in the in-app Guide).
+- **Synced Lyrics Fallback & Indicator:** Added LRCLIB `/api/search` fallback with cleaned track title and primary artist when `/api/get` returns no synced `.lrc` lines, and added an explicit *"Unsynced lyrics • tap-to-seek unavailable"* pill for plain-text lyrics.
+- **Android Background Playback, Notification & ANR Fixes:** Created the `brio_playback` notification channel explicitly in `BrioPlaybackService.onCreate()`, eliminated repeated background `startForegroundService()` calls that triggered Android 14+ foreground-service ANRs, moved remote-action delays off the stream-resolution executor onto a scheduled executor, stopped silent `WebView` fallback from killing Media3 background playback/notifications, and fixed the `connectYouTubeSession` black-screen dialog with a progress bar, close button, and third-party cookie support.
+
 ## [1.2.1] — 2026-12-20
 ### Added
 - **Android Release Signing Pipeline:** Configured `signingConfigs.release` in `android/app/build.gradle` (supporting GitHub Actions environment variables and local `android/key.properties`) and updated `.github/workflows/release.yml` to build signed `app-release.apk` artifacts from repository keystore secrets for seamless in-place APK upgrades.
