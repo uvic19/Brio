@@ -16,7 +16,7 @@ const featureGroups = [
     title: 'Playback, Crossfade & Video',
     items: [
       ['Turntable & Classic Players', 'Spinning CD artwork with outer progress ring and drag-to-seek, or compact Classic timeline mode.'],
-      ['Smooth Crossfade & SponsorBlock', 'Dual-deck hardware-scheduled crossfade (Even Fade, Silk Curve, Beat Swap) on Electron with per-device settings, plus optional SponsorBlock Non-Music Skip.'],
+      ['Smooth Crossfade & SponsorBlock', 'Dual-deck hardware-scheduled crossfade (Even Fade, Silk Curve, Beat Swap) is exclusive to Electron Desktop; Android & Web use standard transitions. SponsorBlock Non-Music Skip is optional across platforms.'],
       ['Background playback', 'Electron and Android support native/background playback and platform media controls.'],
       ['Audio-Master Video Mode', 'Web and Electron can switch to a matched official music video synced to the audio stream, with a Switch Video button to cycle candidates.'],
       ['Brio Wrapped', 'Inspect Top Tracks, Top Artists, Neglected Gems, and export JSON/CSV library backups.'],

@@ -29,7 +29,10 @@ export class CapacitorAudioPlayer {
     this.volume = 80;
     this.currentState = 2;
     this.currentPositionSec = 0;
+    this.currentDurationSec = 0;
     this.positionUpdatedAt = performance.now();
+    this.crossfade = { enabled: false, durationSec: 6, curve: 'silk' };
+    this.fadeTimer = null;
     this.trackMeta = null;
     this.usingFallback = false;
     this.fallbackPlayer = null;
@@ -50,6 +53,9 @@ export class CapacitorAudioPlayer {
         if (typeof event?.positionSec === 'number') {
           this.currentPositionSec = event.positionSec;
           this.positionUpdatedAt = performance.now();
+        }
+        if (typeof event?.durationSec === 'number' && event.durationSec > 0) {
+          this.currentDurationSec = event.durationSec;
         }
         if (this.currentState === 0) {
           this.onEnded?.();
@@ -83,6 +89,14 @@ export class CapacitorAudioPlayer {
     this.trackMeta = track || null;
   }
 
+  setCrossfadeConfig(config) {
+    this.crossfade = {
+      enabled: Boolean(config?.enabled),
+      durationSec: Number(config?.durationSec || 6),
+      curve: config?.curve || 'silk',
+    };
+  }
+
   async getYouTubeSessionStatus() {
     try {
       return await BrioMedia.getYouTubeSessionStatus();
@@ -111,6 +125,9 @@ export class CapacitorAudioPlayer {
       if (status?.videoId) {
         this.currentState = status.state ?? 2;
         this.currentPositionSec = status.positionSec ?? 0;
+        if (typeof status.durationSec === 'number' && status.durationSec > 0) {
+          this.currentDurationSec = status.durationSec;
+        }
       }
       return status;
     } catch {
@@ -152,8 +169,13 @@ export class CapacitorAudioPlayer {
   async dispatchTrack(videoId, startSeconds = 0, autoPlay = true) {
     if (!videoId || videoId.startsWith('ytm-')) return;
     try {
+      if (this.fadeTimer) {
+        clearInterval(this.fadeTimer);
+        this.fadeTimer = null;
+      }
       this.usingFallback = false;
       this.fallbackPlayer?.pause();
+      this.currentDurationSec = 0;
       await BrioMedia.playTrack({
         videoId,
         title: this.trackMeta?.title || 'Unknown Track',
@@ -161,6 +183,7 @@ export class CapacitorAudioPlayer {
         artworkUrl: this.trackMeta?.artworkUrl || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
         startSeconds: Math.max(0, startSeconds || 0),
         autoPlay,
+        crossfadeSec: this.crossfade?.enabled && autoPlay ? Number(this.crossfade.durationSec || 0) : 0,
       });
       this.currentPositionSec = Math.max(0, startSeconds || 0);
       this.positionUpdatedAt = performance.now();
@@ -212,10 +235,45 @@ export class CapacitorAudioPlayer {
   }
 
   setVolume(volume) {
+    if (this.fadeTimer) {
+      clearInterval(this.fadeTimer);
+      this.fadeTimer = null;
+    }
     const clamped = Math.max(0, Math.min(100, Math.round(volume)));
     this.volume = clamped;
     BrioMedia.setVolume({ volume: clamped / 100 }).catch(() => {});
     this.fallbackPlayer?.setVolume(clamped);
+  }
+
+  fadeToVolume(targetVol, durationMs = 1000, onComplete) {
+    if (this.usingFallback && this.fallbackPlayer?.fadeToVolume) {
+      this.fallbackPlayer.fadeToVolume(targetVol, durationMs, onComplete);
+      return;
+    }
+    if (this.fadeTimer) {
+      clearInterval(this.fadeTimer);
+      this.fadeTimer = null;
+    }
+    const startVol = this.volume;
+    const endVol = Math.max(0, Math.min(100, Math.round(targetVol)));
+    const totalMs = Math.max(50, durationMs);
+    const startedAt = performance.now();
+
+    const applyVol = (v) => {
+      const clamped = Math.max(0, Math.min(100, Math.round(v)));
+      this.volume = clamped;
+      BrioMedia.setVolume({ volume: clamped / 100 }).catch(() => {});
+    };
+
+    this.fadeTimer = setInterval(() => {
+      const progress = Math.min(1, (performance.now() - startedAt) / totalMs);
+      applyVol(startVol + (endVol - startVol) * progress);
+      if (progress >= 1) {
+        clearInterval(this.fadeTimer);
+        this.fadeTimer = null;
+        onComplete?.();
+      }
+    }, 50);
   }
 
   getCurrentTime() {

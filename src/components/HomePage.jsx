@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Compass, Flame, FolderHeart, Library, Play, RefreshCw, Shuffle, Sparkles } from 'lucide-react';
+import { ArrowLeft, Compass, Download, Flame, FolderHeart, Library, Play, RefreshCw, Shuffle, Sparkles } from 'lucide-react';
 import { fetchYtmHome } from '../services/nativeBridge';
 import { HorizontalCardShelf, MediaCard, SongGridShelf } from './ShelfPrimitives';
 import { EmptyLibraryState, ErrorBanner, LibrarySkeleton } from './StatusViews';
@@ -20,6 +20,8 @@ export function HomePage({
   pillCounts = { fresh: 0, unheard: 0 },
   uxState = 'ready',
   authError = '',
+  updateStatus = null,
+  onInstallDesktopUpdate,
   hiddenHomeSections = [],
   onRetryError,
   onPlayTrack,
@@ -134,6 +136,31 @@ export function HomePage({
 
   return (
     <div className="w-full space-y-8 pb-8">
+      {(updateStatus?.status === 'available' ||
+        updateStatus?.status === 'downloading' ||
+        updateStatus?.status === 'downloaded') && (
+        <div className="rounded-2xl border border-[var(--accent-border)] bg-[var(--accent-soft)] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Download className="w-4 h-4 text-[var(--accent)] shrink-0" />
+            <p className="text-xs sm:text-sm font-medium text-[var(--text)]">
+              {updateStatus.status === 'downloaded'
+                ? `Update ${updateStatus.version ? `v${updateStatus.version} ` : ''}ready — restart Brio to install.`
+                : updateStatus.status === 'downloading'
+                ? `Downloading Brio update${typeof updateStatus.percent === 'number' ? ` (${Math.round(updateStatus.percent)}%)` : ''}…`
+                : `New Brio update${updateStatus.version ? ` v${updateStatus.version}` : ''} is available.`}
+            </p>
+          </div>
+          {updateStatus.status === 'downloaded' && onInstallDesktopUpdate && (
+            <button
+              type="button"
+              onClick={onInstallDesktopUpdate}
+              className="skin-pill px-3.5 py-1.5 text-xs font-semibold bg-[var(--accent)] text-[#070709] cursor-pointer"
+            >
+              Restart &amp; Update
+            </button>
+          )}
+        </div>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight">

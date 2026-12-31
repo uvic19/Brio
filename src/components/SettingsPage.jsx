@@ -406,8 +406,8 @@ export function SettingsPage({
           )}
           <SettingsRow
             icon={SlidersHorizontal}
-            title="Smooth Crossfade"
-            description="Overlap song endings &amp; starts with micro-fades on Electron (Web uses YouTube IFrame)"
+            title="Smooth Crossfade (Electron Only)"
+            description="Dual-deck overlap &amp; micro-fades work in the Windows Electron app only (Android &amp; Web use standard track transitions)."
             right={
               <button
                 type="button"

@@ -692,6 +692,7 @@ export default function App() {
           : new YouTubeWebPlayer(playerOptions);
     ytPlayerRef.current = player;
     player.setVolume(volume);
+    player.setCrossfadeConfig?.(crossfadeConfigRef.current);
     if (initialPrefs.activeTrackId && !initialPrefs.activeTrackId.startsWith('ytm-')) {
       const cachedTrack = tracksRef.current.find((t) => t.videoId === initialPrefs.activeTrackId);
       player.setTrackMeta?.(cachedTrack || null);
@@ -801,14 +802,15 @@ export default function App() {
           const ytState = ytPlayerRef.current?.getPlayerState?.();
           const ytTime = ytPlayerRef.current?.getCurrentTime();
           if (ytState === 1 && typeof ytTime === 'number' && ytTime >= 0) {
-            if (!(activeTrackRef.current?.durationSec > 0)) {
-              const liveDur = ytPlayerRef.current?.getDuration?.();
-              if (Number.isFinite(liveDur) && liveDur > 0) {
-                const rounded = Math.round(liveDur);
+            const reportedDur = ytPlayerRef.current?.getDuration?.();
+            if (Number.isFinite(reportedDur) && reportedDur > 0) {
+              const rounded = Math.round(reportedDur);
+              const currentDur = activeTrackRef.current?.durationSec || 0;
+              if (!(currentDur > 0) || Math.abs(rounded - currentDur) > 2) {
                 const id = activeTrackRef.current?.videoId;
                 setExternalTrack((prev) => (prev && prev.videoId === id ? { ...prev, durationSec: rounded } : prev));
                 setTracks((prev) =>
-                  prev.some((t) => t.videoId === id && !(t.durationSec > 0))
+                  prev.some((t) => t.videoId === id && Math.abs((t.durationSec || 0) - rounded) > 2)
                     ? prev.map((t) => (t.videoId === id ? { ...t, durationSec: rounded } : t))
                     : prev,
                 );
@@ -829,7 +831,8 @@ export default function App() {
                 }
               }
 
-              const liveDur = activeTrackRef.current?.durationSec || ytPlayerRef.current?.getDuration?.() || 0;
+              const playerDur = ytPlayerRef.current?.getDuration?.() || 0;
+              const liveDur = playerDur > 0 ? playerDur : (activeTrackRef.current?.durationSec || 0);
               const cf = crossfadeConfigRef.current;
               const platformNow = getRuntimePlatform();
               const activeId = activeTrackRef.current?.videoId || '';
@@ -864,11 +867,9 @@ export default function App() {
                 crossfadeTriggeredForRef.current = activeId;
                 if (canDualDeckCrossfade) {
                   handleNextRef.current?.();
-                } else if (ytPlayerRef.current?.fadeToVolume || ytPlayerRef.current?.fallbackPlayer?.fadeToVolume) {
-                  // Single-deck IFrame (Web or Electron fallback): fade out smoothly and let onEnded advance once.
-                  const target = ytPlayerRef.current?.fadeToVolume
-                    ? ytPlayerRef.current
-                    : ytPlayerRef.current.fallbackPlayer;
+                } else if (platformNow === 'web' && ytPlayerRef.current?.fadeToVolume) {
+                  // Web YouTube IFrame: fade out smoothly and let onEnded advance once.
+                  const target = ytPlayerRef.current;
                   const restoreVol = volume;
                   target.fadeToVolume(0, cf.durationSec * 1000, () => {
                     setTimeout(() => {
@@ -1899,7 +1900,11 @@ export default function App() {
                           : ytPlayerRef.current?.getPlayingVideoId?.()
                           ? `Dual-Deck Web Audio (${crossfadeConfig.curve})`
                           : 'Dual-Deck Web Audio (ready)'
-                        : 'Web YouTube IFrame (single-deck fade)'
+                        : getRuntimePlatform() === 'capacitor'
+                        ? ytPlayerRef.current?.usingFallback
+                          ? 'YouTube IFrame Fallback'
+                          : 'Android Media3 (ExoPlayer)'
+                        : 'Web YouTube IFrame'
                     }
                     sponsorBlockEnabled={sponsorBlockEnabled}
                     onToggleSponsorBlock={(next) => {
@@ -2035,6 +2040,8 @@ export default function App() {
                     pillCounts={pillCounts}
                     uxState={uxState}
                     authError={authError}
+                    updateStatus={getRuntimePlatform() === 'electron' ? updateStatus : null}
+                    onInstallDesktopUpdate={handleInstallUpdate}
                     onRetryError={() => {
                       setAuthError('');
                       setUxState('ready');

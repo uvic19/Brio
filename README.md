@@ -53,7 +53,7 @@ Your library, play counts, custom collections, and accent preferences stay synch
 
 ### Smart Playback, Crossfade & Video
 - **Smart Rotation:** Max-Heap freshness ranking combining `lastPlayedAt` decay, `playCount`, 24-hour cooldowns, and **Spotlight (14d)** frequency boosts — with an explicit `ON`/`OFF` toggle.
-- **Dual-Deck Crossfade (Electron) & SponsorBlock:** Hardware-scheduled Web Audio crossfades (`Even Fade`, `Silk Curve`, `Beat Swap`) powered by `VISIONOS` InnerTube streaming, plus optional **SponsorBlock Non-Music Skip**.
+- **Dual-Deck Crossfade (Electron Only) & SponsorBlock:** Hardware-scheduled Web Audio crossfades (`Even Fade`, `Silk Curve`, `Beat Swap`) exclusively in the Electron Desktop app via `VISIONOS` InnerTube streaming, plus optional **SponsorBlock Non-Music Skip**.
 - **Turntable View & Classic View:** Spinning CD player with outer SVG progress ring, smooth `requestAnimationFrame` interpolation, and 2-turn rotational CD scrubbing — or switch to Classic artwork + seekbar.
 - **Multi-Source Live Lyrics & Translation:** Waterfall across Unison, BetterLyrics, BiniLyrics, LRCLIB, KuGou, QQ Music, and YouTube Music (`Syllable` / `Word` / `Line` / `Plain`), 1-to-1 per-line **Translation**, **Snap to Live**, and `±250ms` timing offset.
 - **Audio-Master Video Mode (Web & Electron):** Switch seamlessly to a matched official music video synced to the audio stream, with a **Switch Video** button to cycle candidates.

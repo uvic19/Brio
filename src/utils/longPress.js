@@ -1,4 +1,4 @@
-export function createLongPressHandlers(track, onOpenContextMenu, delayMs = 450) {
+export function createLongPressHandlers(track, onOpenContextMenu, delayMs = 1200) {
   if (!onOpenContextMenu || !track) return {};
   let timer = 0;
   let startX = 0;

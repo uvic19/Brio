@@ -161,6 +161,7 @@ class BrioMediaPlugin : Plugin() {
             controller.addListener(object : Player.Listener {
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
                     if (controller.playbackState == Player.STATE_ENDED) return
+                    if (!isPlaying && controller.playbackState == Player.STATE_BUFFERING && controller.playWhenReady) return
                     emitPlaybackState(if (isPlaying) 1 else 2)
                     BrioWidgetProvider.saveStateAndRefresh(
                         context,
@@ -215,16 +216,12 @@ class BrioMediaPlugin : Plugin() {
                 override fun onPlayerError(error: PlaybackException) {
                     val vid = currentVideoId
                     val nextAttempt = currentClientAttempt + 1
-                    if (vid.isNotEmpty() && nextAttempt <= 2) {
+                    if (vid.isNotEmpty() && nextAttempt <= 1) {
                         currentClientAttempt = nextAttempt
                         val gen = loadGeneration.get()
                         executor.execute {
                             try {
-                                val fallbackUrl = if (nextAttempt == 1) {
-                                    resolveIosAudioUrl(vid).first
-                                } else {
-                                    resolveNewPipeAudioUrl(vid, forceRefresh = true)
-                                }
+                                val fallbackUrl = resolveNewPipeAudioUrl(vid, forceRefresh = true)
                                 if (gen != loadGeneration.get()) return@execute
                                 val item = MediaItem.Builder()
                                     .setMediaId(vid)
@@ -282,7 +279,45 @@ class BrioMediaPlugin : Plugin() {
         notifyListeners("playbackState", payload)
     }
 
+    @Volatile
+    private var cachedVisitorData: String = ""
+    @Volatile
+    private var visitorExpiresAt: Long = 0L
+
+    private fun getVisitorData(userAgent: String): String {
+        val now = System.currentTimeMillis()
+        if (cachedVisitorData.isNotEmpty() && visitorExpiresAt > now) return cachedVisitorData
+        return try {
+            val endpoint = URL("https://www.youtube.com/youtubei/v1/visitor_id?prettyPrint=false")
+            val conn = (endpoint.openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 4000
+                readTimeout = 5000
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("User-Agent", userAgent)
+            }
+            val body = """{"context":{"client":{"clientName":"WEB","clientVersion":"2.20250101.00.00"}}}"""
+            OutputStreamWriter(conn.outputStream).use { it.write(body) }
+            val text = BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }
+            val v = JSONObject(text).optJSONObject("responseContext")?.optString("visitorData", "") ?: ""
+            if (v.isNotEmpty()) {
+                cachedVisitorData = v
+                visitorExpiresAt = now + 6L * 60L * 60L * 1000L
+            }
+            v
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
     private fun fetchClientAudioUrl(videoId: String, clientName: String, clientVersion: String, userAgent: String, extraClient: JSONObject): String {
+        val visitorData = getVisitorData(userAgent)
+        val clientIdHeader = when (clientName) {
+            "VISIONOS" -> "101"
+            "ANDROID_VR" -> "28"
+            else -> "5"
+        }
         val endpoint = URL("https://www.youtube.com/youtubei/v1/player?prettyPrint=false")
         val conn = (endpoint.openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
@@ -291,20 +326,19 @@ class BrioMediaPlugin : Plugin() {
             doOutput = true
             setRequestProperty("Content-Type", "application/json")
             setRequestProperty("User-Agent", userAgent)
+            setRequestProperty("X-YouTube-Client-Name", clientIdHeader)
+            setRequestProperty("X-YouTube-Client-Version", clientVersion)
+            if (visitorData.isNotEmpty()) setRequestProperty("X-Goog-Visitor-Id", visitorData)
         }
 
-        // Do not mix Music WebView cookies/visitor data into the mobile player
-        // request. YouTube rejects that client/credential combination with 400
-        // INVALID_ARGUMENT. The WebView session is still used by the web player.
-        // The Innertube host validates XD3 against these headers. Keep them aligned
-        // with the endpoint host or every client is rejected with HTTP 400.
         conn.setRequestProperty("Origin", "https://www.youtube.com")
         conn.setRequestProperty("X-Origin", "https://www.youtube.com")
         val clientObj = JSONObject().apply {
             put("clientName", clientName)
             put("clientVersion", clientVersion)
             put("hl", "en")
-            put("gl", "IN")
+            put("gl", "US")
+            if (visitorData.isNotEmpty()) put("visitorData", visitorData)
             val keys = extraClient.keys()
             while (keys.hasNext()) {
                 val k = keys.next()
@@ -343,9 +377,14 @@ class BrioMediaPlugin : Plugin() {
             if (mime.contains("ec-3") || mime.contains("ac-3")) continue
             if (url.contains(".m3u8") || url.contains("hls_playlist")) continue
             val bitrate = fmt.optInt("bitrate", 0)
-            // Prefer standard AAC (mp4a.40.2) or Opus for maximum Android hardware decoder compatibility
-            val codecBonus = if (mime.contains("mp4a.40.2") || mime.contains("opus")) 1_000_000 else 0
-            val score = codecBonus + bitrate
+            val itag = fmt.optInt("itag", 0)
+            // Prefer AAC-LC itag 140 (avoids 1 MiB byte-range cutoffs) then Opus 251.
+            val itagBonus = when (itag) {
+                140 -> 2_000_000
+                251 -> 1_500_000
+                else -> if (mime.contains("mp4a.40.2") || mime.contains("opus")) 1_000_000 else 0
+            }
+            val score = itagBonus + bitrate
             if (score > bestScore) {
                 bestScore = score
                 bestUrl = url
@@ -358,6 +397,18 @@ class BrioMediaPlugin : Plugin() {
         return when (attempt) {
             0 -> fetchClientAudioUrl(
                 videoId,
+                "VISIONOS",
+                "1.02",
+                "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15",
+                JSONObject().apply {
+                    put("deviceMake", "Apple")
+                    put("deviceModel", "RealityDevice17,1")
+                    put("osName", "visionOS")
+                    put("osVersion", "26.5.23O471")
+                }
+            )
+            1 -> fetchClientAudioUrl(
+                videoId,
                 "ANDROID_VR",
                 "1.60.19",
                 "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
@@ -367,17 +418,6 @@ class BrioMediaPlugin : Plugin() {
                     put("androidSdkVersion", 32)
                     put("osName", "Android")
                     put("osVersion", "12L")
-                }
-            )
-            1 -> fetchClientAudioUrl(
-                videoId,
-                "ANDROID",
-                "21.03.36",
-                "com.google.android.youtube/21.03.36 (Linux; U; Android 14; en_US) gzip",
-                JSONObject().apply {
-                    put("androidSdkVersion", 34)
-                    put("osName", "Android")
-                    put("osVersion", "14")
                 }
             )
             else -> fetchClientAudioUrl(
@@ -591,7 +631,8 @@ class BrioMediaPlugin : Plugin() {
         val artworkUrl = upgradeArtworkUrl(call.getString("artworkUrl"))
         val startSeconds = call.getDouble("startSeconds") ?: 0.0
         val autoPlay = call.getBoolean("autoPlay") ?: true
-        startPlaybackInternal(videoId, explicitUrl, title, artist, artworkUrl, startSeconds, autoPlay, call)
+        val crossfadeMs = ((call.getDouble("crossfadeSec") ?: 0.0) * 1000.0).toLong().coerceAtLeast(0L)
+        startPlaybackInternal(videoId, explicitUrl, title, artist, artworkUrl, startSeconds, autoPlay, call, crossfadeMs)
     }
 
     private fun startPlaybackInternal(
@@ -602,7 +643,8 @@ class BrioMediaPlugin : Plugin() {
         artworkUrl: String?,
         startSeconds: Double,
         autoPlay: Boolean,
-        call: PluginCall?
+        call: PluginCall?,
+        crossfadeMs: Long = 0L
     ) {
         val gen = loadGeneration.incrementAndGet()
         currentVideoId = videoId
@@ -619,11 +661,11 @@ class BrioMediaPlugin : Plugin() {
                     explicitUrl to 0
                 } else {
                     try {
-                        resolveNewPipeAudioUrl(videoId) to 0
-                    } catch (npErr: Exception) {
-                        Log.w("BrioMedia", "NewPipe failed for $videoId, trying Innertube fallback: ${npErr.message}")
-                        if (npErr.message?.contains("LOGIN_REQUIRED", ignoreCase = true) == true) throw npErr
                         resolveIosAudioUrl(videoId)
+                    } catch (innertubeErr: Exception) {
+                        Log.w("BrioMedia", "Innertube fast path failed for $videoId, trying NewPipe: ${innertubeErr.message}")
+                        if (innertubeErr.message?.contains("LOGIN_REQUIRED", ignoreCase = true) == true) throw innertubeErr
+                        resolveNewPipeAudioUrl(videoId) to 0
                     }
                 }
                 if (gen != loadGeneration.get()) return@execute
@@ -655,8 +697,11 @@ class BrioMediaPlugin : Plugin() {
                     }
                     val startMs = (startSeconds * 1000.0).toLong()
                     val controller = mediaController
+                    val service = BrioPlaybackService.instance
                     if (controller == null) {
                         pendingMediaItem = Triple(mediaItem, startMs, autoPlayFlag)
+                    } else if (service != null) {
+                        service.crossfadeTo(mediaItem, startMs, autoPlayFlag, crossfadeMs)
                     } else {
                         controller.setMediaItem(mediaItem, startMs)
                         controller.prepare()
@@ -722,6 +767,7 @@ class BrioMediaPlugin : Plugin() {
     fun setVolume(call: PluginCall) {
         val vol = (call.getDouble("volume") ?: 1.0).toFloat().coerceIn(0f, 1f)
         bridge.executeOnMainThread {
+            BrioPlaybackService.instance?.setUserVolume(vol)
             mediaController?.volume = vol
             call.resolve()
         }
