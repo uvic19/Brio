@@ -75,6 +75,7 @@ function parseResponsiveItem(renderer, fallbackArtists = []) {
     renderer.playlistItemData?.videoId ||
     renderer.overlay?.musicItemThumbnailOverlayRenderer?.content?.musicPlayButtonRenderer?.playNavigationEndpoint?.watchEndpoint?.videoId ||
     '';
+  const setVideoId = renderer.playlistItemData?.playlistSetVideoId || null;
   const cols = renderer.flexColumns || [];
   const titleRun = cols[0]?.musicResponsiveListItemFlexColumnRenderer?.text;
   const subRun = cols[1]?.musicResponsiveListItemFlexColumnRenderer?.text;
@@ -115,6 +116,7 @@ function parseResponsiveItem(renderer, fallbackArtists = []) {
     return {
       kind: 'song',
       videoId,
+      setVideoId,
       title,
       artist,
       artistLinks,
@@ -191,6 +193,25 @@ function parseSectionList(sections = []) {
   for (const sec of sections) {
     const carousel = sec?.musicCarouselShelfRenderer;
     const listShelf = sec?.musicShelfRenderer;
+    const grid = sec?.gridRenderer;
+    if (grid) {
+      const title = extractText(grid.header?.gridHeaderRenderer?.title) || 'Featured';
+      const items = (grid.items || [])
+        .map((c) => (c.musicTwoRowItemRenderer ? parseTwoRowItem(c.musicTwoRowItemRenderer) : null))
+        .filter(Boolean);
+      if (items.length > 0) {
+        shelves.push({
+          id: `${title}-${shelves.length}`.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+          title,
+          strapline: '',
+          type: 'cards',
+          speedDial: false,
+          moreBrowseId: null,
+          items,
+        });
+      }
+      continue;
+    }
     if (carousel) {
       const header = carousel.header?.musicCarouselShelfBasicHeaderRenderer;
       const title = extractText(header?.title);
@@ -249,6 +270,99 @@ export function parseHomeResponse(json) {
     .filter(Boolean);
   const shelves = parseSectionList(root?.contents || []);
   return { chips, shelves };
+}
+
+export function parseNewReleasesResponse(json) {
+  const sections =
+    json?.contents?.singleColumnBrowseResultsRenderer?.tabs?.[0]?.tabRenderer?.content?.sectionListRenderer?.contents || [];
+  const items = [];
+  for (const sec of sections) {
+    const grid = sec?.gridRenderer?.items || [];
+    const carousel = sec?.musicCarouselShelfRenderer?.contents || [];
+    for (const c of [...grid, ...carousel]) {
+      const parsed = c?.musicTwoRowItemRenderer ? parseTwoRowItem(c.musicTwoRowItemRenderer) : null;
+      if (parsed) items.push(parsed);
+    }
+  }
+  return items;
+}
+
+export function parseChartsResponse(json) {
+  const mutations = json?.frameworkUpdates?.entityBatchUpdate?.mutations || [];
+  const countries = mutations
+    .map((m) => m?.payload?.musicFormBooleanChoice)
+    .filter((c) => c?.opaqueToken)
+    .map((c) => ({ code: c.opaqueToken, selected: Boolean(c.selected) }));
+
+  const sections =
+    json?.contents?.singleColumnBrowseResultsRenderer?.tabs?.[0]?.tabRenderer?.content?.sectionListRenderer?.contents || [];
+  const topSongs = [];
+  const charts = [];
+  const topArtists = [];
+
+  for (const sec of sections) {
+    const items =
+      sec?.musicCarouselShelfRenderer?.contents ||
+      sec?.musicShelfRenderer?.contents ||
+      [];
+    for (const item of items) {
+      if (item?.musicTwoRowItemRenderer) {
+        const card = parseTwoRowItem(item.musicTwoRowItemRenderer);
+        if (card?.kind === 'artist') topArtists.push(card);
+        else if (card) charts.push(card);
+      } else if (item?.musicResponsiveListItemRenderer) {
+        const parsed = parseResponsiveItem(item.musicResponsiveListItemRenderer);
+        if (parsed?.kind === 'artist') {
+          topArtists.push(parsed);
+        } else if (parsed?.kind === 'song' && topSongs.length < 100) {
+          topSongs.push(parsed);
+        }
+      }
+    }
+  }
+
+  return { topSongs, charts, topArtists, countries };
+}
+
+export function parseSearchFirstArtistId(json) {
+  const sections =
+    json?.contents?.tabbedSearchResultsRenderer?.tabs?.[0]?.tabRenderer?.content?.sectionListRenderer?.contents || [];
+  for (const sec of sections) {
+    const contents = sec?.musicShelfRenderer?.contents || [];
+    for (const c of contents) {
+      const id = c?.musicResponsiveListItemRenderer?.navigationEndpoint?.browseEndpoint?.browseId;
+      if (id && id.startsWith('UC')) return id;
+    }
+  }
+  return null;
+}
+
+export function parseMoodsGridResponse(json) {
+  const sections =
+    json?.contents?.singleColumnBrowseResultsRenderer?.tabs?.[0]?.tabRenderer?.content?.sectionListRenderer?.contents || [];
+  const moodGroups = [];
+  for (const sec of sections) {
+    const grid = sec?.gridRenderer;
+    if (!grid) continue;
+    const title = extractText(grid.header?.gridHeaderRenderer?.title);
+    const moods = (grid.items || [])
+      .map((item) => {
+        const btn = item?.musicNavigationButtonRenderer;
+        if (!btn) return null;
+        const colorInt = btn.solid?.leftStripeColor || 0xfffda4af;
+        const hex = `#${(colorInt >>> 0).toString(16).padStart(8, '0').slice(2)}`;
+        return {
+          title: extractText(btn.buttonText),
+          color: hex,
+          params: btn.clickCommand?.browseEndpoint?.params || '',
+        };
+      })
+      .filter((m) => m && m.params);
+    if (title && moods.length > 0) {
+      moodGroups.push({ title, moods });
+    }
+  }
+  return moodGroups;
 }
 
 export function parseExploreResponse(json) {
@@ -336,7 +450,14 @@ export function parseArtistResponse(json, browseId) {
 }
 
 export function parseAlbumResponse(json, browseId) {
+  const twoCol = json?.contents?.twoColumnBrowseResultsRenderer;
+  const twoColHeader =
+    twoCol?.tabs?.[0]?.tabRenderer?.content?.sectionListRenderer?.contents?.find(
+      (c) => c?.musicResponsiveHeaderRenderer || c?.musicEditablePlaylistDetailHeaderRenderer,
+    );
   const header =
+    twoColHeader?.musicResponsiveHeaderRenderer ||
+    twoColHeader?.musicEditablePlaylistDetailHeaderRenderer?.header?.musicResponsiveHeaderRenderer ||
     json?.header?.musicResponsiveHeaderRenderer ||
     json?.header?.musicDetailHeaderRenderer ||
     {};
@@ -349,7 +470,6 @@ export function parseAlbumResponse(json, browseId) {
     header.buttons?.find((b) => b?.musicPlayButtonRenderer)?.musicPlayButtonRenderer?.playNavigationEndpoint?.watchEndpoint?.playlistId ||
     (browseId?.startsWith('VL') ? browseId.slice(2) : null);
 
-  const twoCol = json?.contents?.twoColumnBrowseResultsRenderer;
   const secondarySections =
     twoCol?.secondaryContents?.sectionListRenderer?.contents ||
     json?.contents?.singleColumnBrowseResultsRenderer?.tabs?.[0]?.tabRenderer?.content?.sectionListRenderer?.contents ||
@@ -381,6 +501,22 @@ export function parseAlbumResponse(json, browseId) {
     playlistId,
     tracks,
   };
+}
+
+export function parseUserPlaylistsResponse(json) {
+  const sections =
+    json?.contents?.singleColumnBrowseResultsRenderer?.tabs?.[0]?.tabRenderer?.content?.sectionListRenderer?.contents || [];
+  const playlists = [];
+  for (const sec of sections) {
+    const items = sec?.gridRenderer?.items || sec?.musicCarouselShelfRenderer?.contents || [];
+    for (const c of items) {
+      const card = c?.musicTwoRowItemRenderer ? parseTwoRowItem(c.musicTwoRowItemRenderer) : null;
+      if (!card || !card.playlistId) continue;
+      if (card.browseId === 'FEmusic_liked_playlists' || card.playlistId === 'SE') continue;
+      playlists.push(card);
+    }
+  }
+  return playlists;
 }
 
 export function parseMoodResponse(json) {

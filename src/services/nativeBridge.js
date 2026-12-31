@@ -158,6 +158,10 @@ async function fetchWebBrowse(kind, opts = {}) {
   if (opts.params) qs.set('params', opts.params);
   if (opts.browseId) qs.set('browseId', opts.browseId);
   const res = await fetch(`${getApiBaseUrl()}/api/yt-browse?${qs.toString()}`);
+  const contentType = res.headers.get('content-type') || '';
+  if (!contentType.includes('application/json')) {
+    throw new Error(`Browse ${kind} returned non-JSON response (${res.status}).`);
+  }
   const payload = await res.json();
   if (!res.ok) throw new Error(payload?.error || `Browse ${kind} failed.`);
   return payload;
@@ -198,6 +202,27 @@ export async function fetchYtmMood(opts = {}) {
   return fetchWebBrowse('mood', opts);
 }
 
+const artistIdCache = new Map();
+export async function resolveYtmArtistId(artistName) {
+  const primary = String(artistName || '').split(',')[0].split('&')[0].trim();
+  if (!primary || /^unknown artist$/i.test(primary)) return null;
+  const key = primary.toLowerCase();
+  if (artistIdCache.has(key)) return artistIdCache.get(key);
+
+  let browseId = null;
+  if (typeof window !== 'undefined' && window.brioDesktop?.searchYtmArtistId) {
+    browseId = await window.brioDesktop.searchYtmArtistId(primary);
+  } else {
+    const res = await fetch(`${getApiBaseUrl()}/api/yt-browse?kind=search_artist&q=${encodeURIComponent(primary)}`);
+    if (res.ok) {
+      const payload = await res.json();
+      browseId = payload?.browseId || null;
+    }
+  }
+  if (browseId) artistIdCache.set(key, browseId);
+  return browseId;
+}
+
 export async function fetchYtmVideoCounterpart(videoId) {
   if (typeof window !== 'undefined' && window.brioDesktop?.fetchYtmVideoCounterpart) {
     return window.brioDesktop.fetchYtmVideoCounterpart(videoId);
@@ -210,4 +235,39 @@ export async function toggleYtmSubscribe(channelId, subscribe = true) {
     return window.brioDesktop.toggleYtmSubscribe({ channelId, subscribe });
   }
   throw new Error('Subscribing to artists requires Electron or Android.');
+}
+
+export async function fetchYtmUserPlaylists() {
+  if (typeof window !== 'undefined' && window.brioDesktop?.fetchYtmPlaylists) {
+    return window.brioDesktop.fetchYtmPlaylists();
+  }
+  return [];
+}
+
+export async function fetchYtmPlaylistDetail(browseId) {
+  if (typeof window !== 'undefined' && window.brioDesktop?.fetchYtmPlaylistDetail) {
+    return window.brioDesktop.fetchYtmPlaylistDetail(browseId);
+  }
+  return null;
+}
+
+export async function createYtmPlaylist(title, privacyStatus = 'PRIVATE') {
+  if (typeof window !== 'undefined' && window.brioDesktop?.createYtmPlaylist) {
+    return window.brioDesktop.createYtmPlaylist({ title, privacyStatus });
+  }
+  throw new Error('Creating YouTube Music playlists requires Electron or Android.');
+}
+
+export async function addToYtmPlaylist(playlistId, videoId) {
+  if (typeof window !== 'undefined' && window.brioDesktop?.addToYtmPlaylist) {
+    return window.brioDesktop.addToYtmPlaylist({ playlistId, videoId });
+  }
+  throw new Error('Editing YouTube Music playlists requires Electron or Android.');
+}
+
+export async function removeFromYtmPlaylist(playlistId, videoId, setVideoId = null) {
+  if (typeof window !== 'undefined' && window.brioDesktop?.removeFromYtmPlaylist) {
+    return window.brioDesktop.removeFromYtmPlaylist({ playlistId, videoId, setVideoId });
+  }
+  throw new Error('Editing YouTube Music playlists requires Electron or Android.');
 }

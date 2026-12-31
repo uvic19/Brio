@@ -522,39 +522,72 @@ ipcMain.handle('brio:ytm-connect', () => {
 
 ipcMain.handle('brio:ytm-home', async (_event, { params = null, hl = 'en', gl = 'US' } = {}) => {
   const parser = await ytmClient.getParser();
+  const clientGl = gl === 'ZZ' ? 'US' : gl;
   const body = { browseId: 'FEmusic_home' };
   if (params) body.params = params;
-  const json = await ytmClient.callWebRemix('browse', body, { hl, gl });
+  const json = await ytmClient.callWebRemix('browse', body, { hl, gl: clientGl });
   return parser.parseHomeResponse(json);
 });
 
 ipcMain.handle('brio:ytm-explore', async (_event, { hl = 'en', gl = 'US' } = {}) => {
   const parser = await ytmClient.getParser();
-  const json = await ytmClient.callWebRemix('browse', { browseId: 'FEmusic_explore' }, { hl, gl });
-  return parser.parseExploreResponse(json);
+  const clientGl = gl === 'ZZ' ? 'US' : gl;
+  const [exploreJson, newRelJson, chartsJson, moodsJson] = await Promise.all([
+    ytmClient.callWebRemix('browse', { browseId: 'FEmusic_explore' }, { hl, gl: clientGl }),
+    ytmClient.callWebRemix('browse', { browseId: 'FEmusic_new_releases_albums' }, { hl, gl: clientGl }),
+    ytmClient.callWebRemix(
+      'browse',
+      {
+        browseId: 'FEmusic_charts',
+        params: 'sgYPRkVtdXNpY19leHBsb3Jl',
+        formData: { selectedValues: [gl] },
+      },
+      { hl, gl: clientGl },
+    ),
+    ytmClient.callWebRemix('browse', { browseId: 'FEmusic_moods_and_genres' }, { hl, gl: clientGl }),
+  ]);
+  const newReleases = parser.parseNewReleasesResponse(newRelJson);
+  const { topSongs: chartSongs, charts, topArtists, countries } = parser.parseChartsResponse(chartsJson);
+  const exploreFallback = parser.parseExploreResponse(exploreJson);
+  const topSongs = chartSongs.length > 0 ? chartSongs : exploreFallback.topSongs;
+  const moodGroups = parser.parseMoodsGridResponse(moodsJson);
+  return { newReleases, topSongs, charts, topArtists, countries, moodGroups };
+});
+
+ipcMain.handle('brio:ytm-search-artist', async (_event, query) => {
+  if (!query) return null;
+  const parser = await ytmClient.getParser();
+  const json = await ytmClient.callWebRemix('search', {
+    query: String(query),
+    params: 'EgWKAQIgAWoKEAkQChADEAUQBA%3D%3D',
+  });
+  return parser.parseSearchFirstArtistId(json);
 });
 
 ipcMain.handle('brio:ytm-artist', async (_event, { browseId, hl = 'en', gl = 'US' } = {}) => {
   if (!browseId) throw new Error('browseId is required');
   const parser = await ytmClient.getParser();
-  const json = await ytmClient.callWebRemix('browse', { browseId }, { hl, gl });
+  const clientGl = gl === 'ZZ' ? 'US' : gl;
+  const json = await ytmClient.callWebRemix('browse', { browseId }, { hl, gl: clientGl });
   return parser.parseArtistResponse(json, browseId);
 });
 
 ipcMain.handle('brio:ytm-album', async (_event, { browseId, hl = 'en', gl = 'US' } = {}) => {
   if (!browseId) throw new Error('browseId is required');
   const parser = await ytmClient.getParser();
-  const json = await ytmClient.callWebRemix('browse', { browseId }, { hl, gl });
+  const clientGl = gl === 'ZZ' ? 'US' : gl;
+  const json = await ytmClient.callWebRemix('browse', { browseId }, { hl, gl: clientGl });
   return parser.parseAlbumResponse(json, browseId);
 });
 
 ipcMain.handle('brio:ytm-mood', async (_event, { params, hl = 'en', gl = 'US' } = {}) => {
   if (!params) throw new Error('params is required');
   const parser = await ytmClient.getParser();
+  const clientGl = gl === 'ZZ' ? 'US' : gl;
   const json = await ytmClient.callWebRemix(
     'browse',
     { browseId: 'FEmusic_moods_and_genres_category', params },
-    { hl, gl },
+    { hl, gl: clientGl },
   );
   return parser.parseMoodResponse(json);
 });
@@ -571,6 +604,49 @@ ipcMain.handle('brio:ytm-subscribe', async (_event, { channelId, subscribe = tru
   const endpoint = subscribe ? 'subscription/subscribe' : 'subscription/unsubscribe';
   await ytmClient.callWebRemix(endpoint, { channelIds: [channelId] });
   return { subscribed: Boolean(subscribe) };
+});
+
+ipcMain.handle('brio:ytm-playlists', async () => {
+  if (!ytmClient.loadSavedSession()) return [];
+  const parser = await ytmClient.getParser();
+  const json = await ytmClient.callWebRemix('browse', { browseId: 'FEmusic_liked_playlists' });
+  return parser.parseUserPlaylistsResponse(json);
+});
+
+ipcMain.handle('brio:ytm-playlist-detail', async (_event, browseId) => {
+  if (!browseId) throw new Error('browseId is required');
+  const normalized = browseId.startsWith('VL') || browseId === 'LM' ? browseId : `VL${browseId}`;
+  const parser = await ytmClient.getParser();
+  const json = await ytmClient.callWebRemix('browse', { browseId: normalized });
+  return parser.parseAlbumResponse(json, normalized);
+});
+
+ipcMain.handle('brio:ytm-playlist-create', async (_event, { title, privacyStatus = 'PRIVATE' } = {}) => {
+  if (!title?.trim()) throw new Error('Playlist title is required');
+  const res = await ytmClient.callWebRemix('playlist/create', {
+    title: title.trim(),
+    description: '',
+    privacyStatus,
+  });
+  return { playlistId: res?.playlistId || null };
+});
+
+ipcMain.handle('brio:ytm-playlist-add', async (_event, { playlistId, videoId } = {}) => {
+  if (!playlistId || !videoId) throw new Error('playlistId and videoId are required');
+  await ytmClient.callWebRemix('browse/edit_playlist', {
+    playlistId,
+    actions: [{ action: 'ACTION_ADD_VIDEO', addedVideoId: videoId }],
+  });
+  return { ok: true };
+});
+
+ipcMain.handle('brio:ytm-playlist-remove', async (_event, { playlistId, videoId, setVideoId } = {}) => {
+  if (!playlistId || !videoId) throw new Error('playlistId and videoId are required');
+  const action = setVideoId
+    ? { action: 'ACTION_REMOVE_VIDEO', removedVideoId: videoId, setVideoId }
+    : { action: 'ACTION_REMOVE_VIDEO_BY_VIDEO_ID', removedVideoId: videoId };
+  await ytmClient.callWebRemix('browse/edit_playlist', { playlistId, actions: [action] });
+  return { ok: true };
 });
 
 ipcMain.on('brio:update-tray-title', (_event, title) => {

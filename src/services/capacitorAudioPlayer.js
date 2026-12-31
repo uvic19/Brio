@@ -228,6 +228,13 @@ export class CapacitorAudioPlayer {
     return this.currentPositionSec;
   }
 
+  getDuration() {
+    if (this.usingFallback && this.fallbackPlayer) {
+      return this.fallbackPlayer.getDuration?.() || 0;
+    }
+    return Number.isFinite(this.currentDurationSec) && this.currentDurationSec > 0 ? this.currentDurationSec : 0;
+  }
+
   getPlayerState() {
     if (this.usingFallback && this.fallbackPlayer) {
       return this.fallbackPlayer.getPlayerState();

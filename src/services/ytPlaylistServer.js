@@ -22,8 +22,10 @@ function mapPlaylistItem(item) {
   const videoId = item.id || item.video_id;
   if (!videoId) return null;
   const artist =
-    item.artists?.map((a) => a.name).join(', ') ||
+    item.artists?.map((a) => a.name).filter(Boolean).join(', ') ||
+    item.authors?.map((a) => a.name).filter(Boolean).join(', ') ||
     item.author?.name ||
+    item.flex_columns?.[1]?.title?.text?.split('•')[0]?.trim() ||
     'Unknown Artist';
   const durationSec = item.duration?.seconds || Number(item.length_seconds) || 0;
   const album =

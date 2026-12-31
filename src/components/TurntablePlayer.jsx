@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { ChevronDown, Disc3, Dumbbell, MicVocal, Pause, Play, Plus, SkipBack, SkipForward, Sparkles, Video } from 'lucide-react';
 import { getRuntimePlatform } from '../services/nativeBridge';
 import { formatTime } from '../utils/formatTime';
+import { ArtistLinks } from './ArtistLinks';
 import { PlayerIconButton } from './PlayerIconButton';
 import { TrackArtwork } from './TrackArtwork';
 import { VolumeControl } from './VolumeControl';
@@ -35,6 +36,7 @@ export function TurntablePlayer({
   onToggleSpotlight,
   onToggleGym,
   onOpenLyrics,
+  onOpenArtist,
   lyricsDisabled,
   lyricsDisabledHint,
   onRetryLyrics,
@@ -312,7 +314,14 @@ export function TurntablePlayer({
         {!isVideoMode && (
           <div className="min-w-0 text-center mb-5">
             <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight line-clamp-2">{track.title}</h1>
-            <p className="text-sm text-[var(--text-dim)] truncate mt-0.5">{track.artist}</p>
+            <p className="text-sm text-[var(--text-dim)] truncate mt-0.5">
+              <ArtistLinks
+                artist={track.artist}
+                artistLinks={track.artistLinks}
+                onOpenArtist={onOpenArtist}
+                asButtons
+              />
+            </p>
             <p className="font-mono-num text-xs text-[var(--text-faint)] mt-1">
               {formatTime(isScrubbing ? scrubPreviewSec : positionSec)} / {formatTime(track.durationSec)}
             </p>

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   BarChart3,
   BookOpen,
@@ -32,8 +33,16 @@ export function SidebarNav({
   onToggleCollapse,
   onNavigate,
   customLibraries = [],
+  ytmPlaylists = [],
+  youtubeSessionConnected = false,
   onSelectCollection,
+  onDropTrackToCollection,
+  onSelectYtmPlaylist,
+  onDropTrackToYtmPlaylist,
+  onCreateYtmPlaylist,
 }) {
+  const [isCreatingPl, setIsCreatingPl] = useState(false);
+  const [newPlTitle, setNewPlTitle] = useState('');
   const renderNavItem = (item) => {
     const { id, label } = item;
     const NavIcon = item.icon;
@@ -120,10 +129,113 @@ export function SidebarNav({
                   key={lib.id}
                   type="button"
                   onClick={() => onSelectCollection?.(lib.id)}
+                  onDragOver={(e) => {
+                    if (e.dataTransfer?.types?.includes('application/x-brio-track')) {
+                      e.preventDefault();
+                    }
+                  }}
+                  onDrop={(e) => {
+                    const raw = e.dataTransfer?.getData('application/x-brio-track');
+                    if (!raw) return;
+                    e.preventDefault();
+                    try {
+                      const track = JSON.parse(raw);
+                      onDropTrackToCollection?.(lib.id, track);
+                    } catch {
+                      // Ignore malformed drag payload
+                    }
+                  }}
                   className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-[var(--text-dim)] hover:text-[var(--text)] hover:bg-white/[0.05] transition-colors cursor-pointer text-left"
                 >
                   <FolderHeart className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
                   <span className="truncate">{lib.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {!isCollapsed && (youtubeSessionConnected || ytmPlaylists.length > 0) && (
+          <div className="border-t border-white/[0.06] pt-3 space-y-1.5">
+            <div className="px-3 flex items-center justify-between">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--text-faint)]">
+                YouTube Music
+              </p>
+              {onCreateYtmPlaylist && (
+                <button
+                  type="button"
+                  onClick={() => setIsCreatingPl((prev) => !prev)}
+                  title="New YouTube Music playlist"
+                  className="text-[11px] font-semibold text-[var(--accent)] hover:opacity-80 cursor-pointer"
+                >
+                  {isCreatingPl ? 'Cancel' : '+ New'}
+                </button>
+              )}
+            </div>
+            {isCreatingPl && (
+              <div className="px-2 pb-1 flex items-center gap-1.5">
+                <input
+                  type="text"
+                  value={newPlTitle}
+                  onChange={(e) => setNewPlTitle(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && newPlTitle.trim()) {
+                      onCreateYtmPlaylist?.(newPlTitle.trim());
+                      setNewPlTitle('');
+                      setIsCreatingPl(false);
+                    }
+                  }}
+                  placeholder="Playlist name..."
+                  className="flex-1 min-w-0 rounded-lg bg-white/[0.06] border border-white/12 px-2 py-1 text-xs text-[var(--text)] focus:outline-none focus:border-[var(--accent-border)]"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!newPlTitle.trim()) return;
+                    onCreateYtmPlaylist?.(newPlTitle.trim());
+                    setNewPlTitle('');
+                    setIsCreatingPl(false);
+                  }}
+                  className="px-2 py-1 rounded-lg bg-[var(--accent)] text-[#070709] text-[11px] font-semibold cursor-pointer"
+                >
+                  Add
+                </button>
+              </div>
+            )}
+            <div className="space-y-0.5">
+              {ytmPlaylists.map((pl) => (
+                <button
+                  key={pl.browseId || pl.playlistId}
+                  type="button"
+                  onClick={() => onSelectYtmPlaylist?.(pl)}
+                  onDragOver={(e) => {
+                    if (e.dataTransfer?.types?.includes('application/x-brio-track')) {
+                      e.preventDefault();
+                    }
+                  }}
+                  onDrop={(e) => {
+                    const raw = e.dataTransfer?.getData('application/x-brio-track');
+                    if (!raw) return;
+                    e.preventDefault();
+                    try {
+                      const track = JSON.parse(raw);
+                      onDropTrackToYtmPlaylist?.(pl, track);
+                    } catch {
+                      // Ignore malformed drag payload
+                    }
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl text-xs text-[var(--text-dim)] hover:text-[var(--text)] hover:bg-white/[0.05] transition-colors cursor-pointer text-left"
+                >
+                  {pl.artworkUrl ? (
+                    <img
+                      src={pl.artworkUrl}
+                      alt=""
+                      referrerPolicy="no-referrer"
+                      className="w-5 h-5 rounded object-cover shrink-0 bg-white/10"
+                    />
+                  ) : (
+                    <FolderHeart className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
+                  )}
+                  <span className="truncate">{pl.title}</span>
                 </button>
               ))}
             </div>

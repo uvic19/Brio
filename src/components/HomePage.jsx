@@ -1,19 +1,8 @@
-import { useMemo } from 'react';
-import {
-  ChevronRight,
-  Compass,
-  Dumbbell,
-  Flame,
-  FolderHeart,
-  Library,
-  Play,
-  Shuffle,
-  Sparkles,
-} from 'lucide-react';
-import { createLongPressHandlers } from '../utils/longPress';
+import { useEffect, useMemo, useState } from 'react';
+import { ArrowLeft, Compass, Flame, FolderHeart, Library, Play, RefreshCw, Shuffle, Sparkles } from 'lucide-react';
+import { fetchYtmHome } from '../services/nativeBridge';
+import { HorizontalCardShelf, MediaCard, SongGridShelf } from './ShelfPrimitives';
 import { EmptyLibraryState, ErrorBanner, LibrarySkeleton } from './StatusViews';
-import { PlayingBars } from './PlayingBars';
-import { TrackArtwork } from './TrackArtwork';
 
 function getGreeting() {
   const hour = new Date().getHours();
@@ -31,8 +20,13 @@ export function HomePage({
   pillCounts = { fresh: 0, unheard: 0 },
   uxState = 'ready',
   authError = '',
+  hiddenHomeSections = [],
   onRetryError,
   onPlayTrack,
+  onPlayQueue,
+  onAddTrack,
+  onOpenItem,
+  onOpenArtist,
   onStartFreshRotation,
   onOpenDiscover,
   onOpenLibrary,
@@ -40,22 +34,106 @@ export function HomePage({
   onSelectPillAndOpenLibrary,
   onTrackContextMenu,
 }) {
-  const explorePicks = useMemo(() => {
+  const [ytmHome, setYtmHome] = useState({ chips: [], shelves: [] });
+  const [selectedChipParams, setSelectedChipParams] = useState(null);
+  const [isRefreshingHome, setIsRefreshingHome] = useState(false);
+  const [showAllReplay, setShowAllReplay] = useState(false);
+
+  const loadYtmHome = (params = selectedChipParams) => {
+    setIsRefreshingHome(true);
+    fetchYtmHome({ params })
+      .then((data) => {
+        if (data?.shelves?.length || data?.chips?.length) {
+          setYtmHome(data);
+        }
+      })
+      .catch(() => {
+        // Stale-while-revalidate: keep local library shelves visible
+      })
+      .finally(() => setIsRefreshingHome(false));
+  };
+
+  useEffect(() => {
+    loadYtmHome(selectedChipParams);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedChipParams]);
+
+  const libraryIds = useMemo(
+    () => new Set(tracks.map((t) => t.videoId || t.youtube_id || t.id)),
+    [tracks],
+  );
+
+  const replayCards = useMemo(() => {
     return [...tracks]
-      .sort((a, b) => (b.play_count || 0) - (a.play_count || 0))
-      .slice(0, 8);
+      .sort((a, b) => (b.last_played_at || b.lastPlayedAt || 0) - (a.last_played_at || a.lastPlayedAt || 0))
+      .slice(0, 16)
+      .map((t) => ({ ...t, kind: 'song' }));
   }, [tracks]);
 
-  const libraryPicks = useMemo(() => {
+  const smartPickTracks = useMemo(() => {
     return [...tracks]
-      .sort((a, b) => (b.last_played_at || 0) - (a.last_played_at || 0))
-      .slice(0, 8);
+      .sort((a, b) => (b.play_count || b.playCount || 0) - (a.play_count || a.playCount || 0))
+      .slice(0, 16)
+      .map((t) => ({ ...t, kind: 'song' }));
   }, [tracks]);
+
+  const hiddenSet = useMemo(() => new Set(hiddenHomeSections), [hiddenHomeSections]);
+  const visibleYtmShelves = useMemo(
+    () => (ytmHome.shelves || []).filter((s) => !hiddenSet.has(s.title)),
+    [hiddenSet, ytmHome.shelves],
+  );
 
   const firstName = user?.displayName ? user.displayName.split(' ')[0] : '';
 
+  if (showAllReplay) {
+    return (
+      <div className="w-full space-y-6 pb-8">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setShowAllReplay(false)}
+              aria-label="Back to Home"
+              className="w-9 h-9 rounded-full bg-white/6 border border-white/14 grid place-items-center text-[var(--text-dim)] hover:text-[var(--text)] cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+            <div>
+              <h1 className="font-display text-xl sm:text-2xl font-bold tracking-tight">Replay Deck</h1>
+              <p className="text-xs text-[var(--text-dim)]">Recently played from your library</p>
+            </div>
+          </div>
+          {replayCards.length > 0 && (
+            <button
+              type="button"
+              onClick={() => onPlayQueue?.([...replayCards].sort(() => Math.random() - 0.5), 0)}
+              className="skin-pill inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold bg-[var(--accent)] text-[#070709] cursor-pointer"
+            >
+              <Shuffle className="w-3.5 h-3.5" />
+              Shuffle
+            </button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6 gap-3.5">
+          {replayCards.map((item) => (
+            <MediaCard
+              key={item.videoId}
+              item={item}
+              isCurrent={Boolean(activeTrackId && item.videoId === activeTrackId)}
+              isPlaying={isPlaying}
+              onOpenItem={onOpenItem || onPlayTrack}
+              onOpenArtist={onOpenArtist}
+              onContextMenu={onTrackContextMenu}
+            />
+          ))}
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="w-full space-y-8 pb-6">
+    <div className="w-full space-y-8 pb-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight">
@@ -63,21 +141,57 @@ export function HomePage({
             {firstName ? `, ${firstName}` : ''}
           </h1>
           <p className="text-xs sm:text-sm text-[var(--text-dim)] mt-0.5">
-            Jump into Explore picks or your personal Smart Rotation library
+            Replay Deck, Smart Picks &amp; personalized shelves
           </p>
         </div>
 
-        {tracks.length > 0 && (
+        <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={onStartFreshRotation}
-            className="skin-pill inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold bg-[var(--accent)] text-[#070709] cursor-pointer hover:opacity-90"
+            onClick={() => loadYtmHome(selectedChipParams)}
+            aria-label="Refresh Home feed"
+            title="Refresh Home"
+            className="w-9 h-9 rounded-full bg-white/[0.06] border border-white/12 grid place-items-center text-[var(--text-dim)] hover:text-[var(--text)] cursor-pointer"
           >
-            <Shuffle className="w-3.5 h-3.5" />
-            Play Fresh Rotation
+            <RefreshCw className={`w-4 h-4 ${isRefreshingHome ? 'animate-spin text-[var(--accent)]' : ''}`} />
           </button>
-        )}
+
+          {tracks.length > 0 && (
+            <button
+              type="button"
+              onClick={onStartFreshRotation}
+              className="skin-pill inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold bg-[var(--accent)] text-[#070709] cursor-pointer hover:opacity-90"
+            >
+              <Shuffle className="w-3.5 h-3.5" />
+              Play Fresh Rotation
+            </button>
+          )}
+        </div>
       </div>
+
+      {ytmHome.chips?.length > 0 && (
+        <div className="flex items-center gap-2 flex-wrap">
+          {ytmHome.chips.map((chip) => {
+            const isSelected = selectedChipParams === chip.params && Boolean(chip.params);
+            return (
+              <button
+                key={chip.label}
+                type="button"
+                onClick={() =>
+                  setSelectedChipParams((prev) => (prev === chip.params ? null : chip.params))
+                }
+                className={`skin-pill px-3.5 py-1.5 text-xs font-medium border transition-colors cursor-pointer ${
+                  isSelected
+                    ? 'bg-[var(--accent)] text-[#070709] border-[var(--accent)] font-semibold'
+                    : 'bg-white/[0.05] border-white/12 text-[var(--text-dim)] hover:text-[var(--text)] hover:bg-white/10'
+                }`}
+              >
+                {chip.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {uxState === 'error' && (
         <ErrorBanner
@@ -86,192 +200,145 @@ export function HomePage({
         />
       )}
 
-      {uxState === 'loading' ? (
+      {uxState === 'loading' && visibleYtmShelves.length === 0 ? (
         <LibrarySkeleton />
-      ) : uxState === 'empty' || tracks.length === 0 ? (
+      ) : uxState === 'empty' && tracks.length === 0 && visibleYtmShelves.length === 0 ? (
         <EmptyLibraryState onSyncClick={onOpenSync} />
       ) : (
         <>
-          <section className="space-y-3.5">
-            <button
-              type="button"
-              onClick={onOpenDiscover}
-              className="w-full flex items-center justify-between gap-3 group cursor-pointer text-left"
-            >
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-[var(--accent-soft)] border border-[var(--accent-border)] text-[var(--accent)] grid place-items-center">
-                  <Compass className="w-4 h-4" />
-                </div>
-                <div>
-                  <h2 className="font-display text-lg sm:text-xl font-bold tracking-tight group-hover:text-[var(--accent)] transition-colors">
-                    Explore
-                  </h2>
-                  <p className="text-xs text-[var(--text-dim)]">
-                    For You &amp; YouTube Music discovery
-                  </p>
-                </div>
-              </div>
-              <span className="inline-flex items-center gap-1 text-xs font-medium text-[var(--text-dim)] group-hover:text-[var(--accent)] transition-colors">
-                See all
-                <ChevronRight className="w-4 h-4" />
-              </span>
-            </button>
+          {replayCards.length > 0 && (
+            <HorizontalCardShelf
+              title="Replay Deck"
+              strapline="Your Library"
+              twoRows
+              items={replayCards}
+              activeTrackId={activeTrackId}
+              isPlaying={isPlaying}
+              onOpenItem={onOpenItem || onPlayTrack}
+              onOpenArtist={onOpenArtist}
+              onContextMenu={onTrackContextMenu}
+              actions={[
+                {
+                  label: 'Shuffle',
+                  icon: <Shuffle className="w-3.5 h-3.5" />,
+                  onClick: () =>
+                    onPlayQueue?.([...replayCards].sort(() => Math.random() - 0.5), 0),
+                },
+                {
+                  label: 'View All',
+                  onClick: () => setShowAllReplay(true),
+                },
+              ]}
+            />
+          )}
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6 gap-3.5">
-              {explorePicks.slice(0, 6).map((track) => {
-                const key = track.videoId || track.youtube_id || track.id;
-                const isCurrent = Boolean(activeTrackId && key === activeTrackId);
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => onPlayTrack?.(track)}
-                    {...createLongPressHandlers(track, onTrackContextMenu)}
-                    className={`skin-tile p-3 text-left group transition-colors cursor-pointer space-y-2.5 ${
-                      isCurrent
-                        ? 'bg-[var(--accent-soft)] border border-[var(--accent-border)]'
-                        : 'hover:bg-white/[0.06]'
-                    }`}
-                  >
-                    <div className="relative aspect-square w-full rounded-xl overflow-hidden bg-white/6">
-                      <TrackArtwork
-                        videoId={track.videoId}
-                        src={track.artworkUrl || track.cover_url}
-                        alt={track.title}
-                        width={240}
-                        height={240}
-                        className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
-                      />
-                      <span className="w-9 h-9 rounded-full bg-[var(--accent)] text-[#070709] grid place-items-center shadow-lg absolute bottom-2 right-2 opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
-                        <Play className="w-4 h-4 fill-current ml-0.5" />
-                      </span>
-                    </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center justify-between gap-1.5">
-                        <p className={`text-sm font-semibold truncate ${isCurrent ? 'text-[var(--accent)]' : 'text-[var(--text)]'}`}>
-                          {track.title}
-                        </p>
-                        {isCurrent && <PlayingBars isPlaying={isPlaying} />}
-                      </div>
-                      <p className="text-xs text-[var(--text-dim)] truncate">{track.artist}</p>
-                    </div>
-                  </button>
-                );
-              })}
+          {visibleYtmShelves.map((shelf) =>
+            shelf.type === 'songs' ? (
+              <SongGridShelf
+                key={shelf.id}
+                title={shelf.title}
+                strapline={shelf.strapline}
+                tracks={shelf.items}
+                rows={4}
+                activeTrackId={activeTrackId}
+                isPlaying={isPlaying}
+                libraryIds={libraryIds}
+                onPlayTrack={onPlayTrack}
+                onAddTrack={onAddTrack}
+                onOpenArtist={onOpenArtist}
+                onContextMenu={onTrackContextMenu}
+                actions={[
+                  {
+                    label: 'Play All',
+                    icon: <Play className="w-3 h-3 fill-current" />,
+                    onClick: () => onPlayQueue?.(shelf.items, 0),
+                  },
+                ]}
+              />
+            ) : (
+              <HorizontalCardShelf
+                key={shelf.id}
+                title={shelf.title}
+                strapline={shelf.strapline}
+                twoRows={shelf.speedDial}
+                items={shelf.items}
+                activeTrackId={activeTrackId}
+                isPlaying={isPlaying}
+                onOpenItem={onOpenItem || onPlayTrack}
+                onOpenArtist={onOpenArtist}
+                onContextMenu={onTrackContextMenu}
+              />
+            ),
+          )}
+
+          {smartPickTracks.length > 0 && (
+            <SongGridShelf
+              title="Smart Picks"
+              strapline="Most Played &amp; Rotation Favorites"
+              tracks={smartPickTracks}
+              rows={4}
+              activeTrackId={activeTrackId}
+              isPlaying={isPlaying}
+              libraryIds={libraryIds}
+              onPlayTrack={onPlayTrack}
+              onAddTrack={onAddTrack}
+              onOpenArtist={onOpenArtist}
+              onContextMenu={onTrackContextMenu}
+              actions={[
+                {
+                  label: 'Play All',
+                  icon: <Play className="w-3 h-3 fill-current" />,
+                  onClick: () => onPlayQueue?.(smartPickTracks, 0),
+                },
+                {
+                  label: 'Library',
+                  icon: <Library className="w-3.5 h-3.5" />,
+                  onClick: onOpenLibrary,
+                },
+              ]}
+            />
+          )}
+
+          <section className="space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="font-display text-lg font-bold tracking-tight">Quick Pills</h2>
+              <button
+                type="button"
+                onClick={onOpenDiscover}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-dim)] hover:text-[var(--accent)] cursor-pointer"
+              >
+                <Compass className="w-3.5 h-3.5" />
+                <span>Open Explore</span>
+              </button>
             </div>
-          </section>
-
-          <section className="space-y-4">
-            <button
-              type="button"
-              onClick={onOpenLibrary}
-              className="w-full flex items-center justify-between gap-3 group cursor-pointer text-left"
-            >
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-white/[0.06] border border-white/12 text-[var(--text)] grid place-items-center">
-                  <Library className="w-4 h-4" />
-                </div>
-                <div>
-                  <h2 className="font-display text-lg sm:text-xl font-bold tracking-tight group-hover:text-[var(--accent)] transition-colors">
-                    Your Library
-                  </h2>
-                  <p className="text-xs text-[var(--text-dim)] font-mono-num">
-                    {tracks.length} synced tracks
-                  </p>
-                </div>
-              </div>
-              <span className="inline-flex items-center gap-1 text-xs font-medium text-[var(--text-dim)] group-hover:text-[var(--accent)] transition-colors">
-                Open Library
-                <ChevronRight className="w-4 h-4" />
-              </span>
-            </button>
-
-            <div className={`grid gap-2.5 sm:gap-3 ${customLibraries.length > 0 ? 'grid-cols-3' : 'grid-cols-2'}`}>
+            <div className="flex flex-wrap gap-2.5">
               <button
                 type="button"
                 onClick={() => onSelectPillAndOpenLibrary?.('fresh')}
-                className="skin-tile p-3 flex items-center justify-between gap-2 hover:bg-white/[0.06] cursor-pointer text-left"
+                className="skin-pill px-4 py-2 text-xs font-medium bg-white/[0.05] border border-white/12 hover:border-[var(--accent-border)] hover:text-[var(--accent)] cursor-pointer inline-flex items-center gap-2"
               >
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-[var(--text)] truncate">Fresh</p>
-                  <p className="text-[11px] font-mono-num text-[var(--text-dim)]">
-                    {pillCounts.fresh} tracks
-                  </p>
-                </div>
-                <Sparkles className="w-4 h-4 text-[var(--accent)] shrink-0" />
+                <Sparkles className="w-3.5 h-3.5 text-[var(--accent)]" />
+                Fresh ({pillCounts.fresh})
               </button>
-              {customLibraries[0] && (
-                <button
-                  type="button"
-                  onClick={() => onSelectPillAndOpenLibrary?.(customLibraries[0].id)}
-                  className="skin-tile p-3 flex items-center justify-between gap-2 hover:bg-white/[0.06] cursor-pointer text-left"
-                >
-                  <div className="min-w-0">
-                    <p className="text-xs font-semibold text-[var(--text)] truncate">
-                      {customLibraries[0].label}
-                    </p>
-                    <p className="text-[11px] font-mono-num text-[var(--text-dim)]">
-                      {pillCounts[customLibraries[0].id] ?? 0} tracks
-                    </p>
-                  </div>
-                  {customLibraries[0].id === 'gym' ? (
-                    <Dumbbell className="w-4 h-4 text-[var(--accent)] shrink-0" />
-                  ) : (
-                    <FolderHeart className="w-4 h-4 text-[var(--accent)] shrink-0" />
-                  )}
-                </button>
-              )}
               <button
                 type="button"
                 onClick={() => onSelectPillAndOpenLibrary?.('unheard')}
-                className="skin-tile p-3 flex items-center justify-between gap-2 hover:bg-white/[0.06] cursor-pointer text-left"
+                className="skin-pill px-4 py-2 text-xs font-medium bg-white/[0.05] border border-white/12 hover:border-[var(--accent-border)] hover:text-[var(--accent)] cursor-pointer inline-flex items-center gap-2"
               >
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-[var(--text)] truncate">60+ Days</p>
-                  <p className="text-[11px] font-mono-num text-[var(--text-dim)]">
-                    {pillCounts.unheard} tracks
-                  </p>
-                </div>
-                <Flame className="w-4 h-4 text-[var(--accent)] shrink-0" />
+                <Flame className="w-3.5 h-3.5 text-[var(--accent)]" />
+                60+ Days Unheard ({pillCounts.unheard})
               </button>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-              {libraryPicks.map((track) => {
-                const key = track.videoId || track.youtube_id || track.id;
-                const isCurrent = Boolean(activeTrackId && key === activeTrackId);
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => onPlayTrack?.(track)}
-                    {...createLongPressHandlers(track, onTrackContextMenu)}
-                    className={`skin-tile p-2.5 flex items-center gap-3 transition-colors cursor-pointer text-left group ${
-                      isCurrent
-                        ? 'bg-[var(--accent-soft)] border border-[var(--accent-border)]'
-                        : 'hover:bg-white/[0.06]'
-                    }`}
-                  >
-                    <div className="w-12 h-12 rounded-lg overflow-hidden bg-white/6 shrink-0">
-                      <TrackArtwork
-                        videoId={track.videoId}
-                        src={track.artworkUrl || track.cover_url}
-                        alt={track.title}
-                        width={48}
-                        height={48}
-                        className="w-full h-full object-cover"
-                      />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className={`text-sm font-medium truncate transition-colors ${isCurrent ? 'text-[var(--accent)]' : 'text-[var(--text)] group-hover:text-[var(--accent)]'}`}>
-                        {track.title}
-                      </p>
-                      <p className="text-xs text-[var(--text-dim)] truncate">{track.artist}</p>
-                    </div>
-                    {isCurrent && <PlayingBars isPlaying={isPlaying} />}
-                  </button>
-                );
-              })}
+              {customLibraries.map((lib) => (
+                <button
+                  key={lib.id}
+                  type="button"
+                  onClick={() => onSelectPillAndOpenLibrary?.(lib.id)}
+                  className="skin-pill px-4 py-2 text-xs font-medium bg-white/[0.05] border border-white/12 hover:border-[var(--accent-border)] hover:text-[var(--accent)] cursor-pointer inline-flex items-center gap-2"
+                >
+                  <FolderHeart className="w-3.5 h-3.5 text-[var(--accent)]" />
+                  {lib.label}
+                </button>
+              ))}
             </div>
           </section>
         </>

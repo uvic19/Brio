@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { ChevronUp, Pause, Play, Plus, SkipBack, SkipForward } from 'lucide-react';
 import { formatTime } from '../utils/formatTime';
+import { ArtistLinks } from './ArtistLinks';
 import { TrackArtwork } from './TrackArtwork';
 import { VolumeControl } from './VolumeControl';
 
@@ -18,6 +19,7 @@ export function MiniPlayer({
   onPrev,
   onNext,
   onExpand,
+  onOpenArtist,
 }) {
   const barRef = useRef(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -79,7 +81,12 @@ export function MiniPlayer({
               {track.title}
             </p>
             <p className="text-xs text-[var(--text-dim)] truncate">
-              {track.artist} ·{' '}
+              <ArtistLinks
+                artist={track.artist}
+                artistLinks={track.artistLinks}
+                onOpenArtist={onOpenArtist}
+              />{' '}
+              ·{' '}
               <span className="font-mono-num">
                 {formatTime(positionSec)} / {formatTime(track.durationSec)}
               </span>

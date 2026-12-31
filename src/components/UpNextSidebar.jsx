@@ -1,4 +1,5 @@
-import { ListMusic, PanelRightClose, Play, Trash2, X } from 'lucide-react';
+import { useState } from 'react';
+import { GripVertical, ListMusic, PanelRightClose, Play, Trash2, X } from 'lucide-react';
 import { TrackArtwork } from './TrackArtwork';
 
 export function UpNextSidebar({
@@ -8,9 +9,11 @@ export function UpNextSidebar({
   onClose,
   onRemove,
   onClear,
+  onReorder,
   onPlayTrack,
   onOpenExplore,
 }) {
+  const [dragIdx, setDragIdx] = useState(null);
   if (!isOpen) return null;
 
   return (
@@ -106,8 +109,25 @@ export function UpNextSidebar({
               {queue.map((track, idx) => (
                 <div
                   key={`${track.videoId}-${idx}`}
-                  className="group flex items-center gap-2 p-2 rounded-xl hover:bg-white/[0.05] transition-colors"
+                  draggable={Boolean(onReorder)}
+                  onDragStart={() => setDragIdx(idx)}
+                  onDragOver={(e) => {
+                    if (dragIdx !== null) e.preventDefault();
+                  }}
+                  onDrop={() => {
+                    if (dragIdx !== null && dragIdx !== idx) {
+                      onReorder?.(dragIdx, idx);
+                    }
+                    setDragIdx(null);
+                  }}
+                  onDragEnd={() => setDragIdx(null)}
+                  className={`group flex items-center gap-2 p-2 rounded-xl hover:bg-white/[0.05] transition-colors ${
+                    dragIdx === idx ? 'opacity-45' : ''
+                  }`}
                 >
+                  {onReorder && (
+                    <GripVertical className="w-3.5 h-3.5 text-[var(--text-faint)] opacity-0 group-hover:opacity-100 cursor-grab shrink-0" />
+                  )}
                   <button
                     type="button"
                     onClick={() => onPlayTrack(track, idx)}

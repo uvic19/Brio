@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, ArrowUpDown, Dumbbell, ListPlus, Play, Sparkles, Trash2 } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { AlertTriangle, ArrowUpDown, Dumbbell, ListPlus, Play, Search, Sparkles, Trash2 } from 'lucide-react';
 import { formatTime } from '../utils/formatTime';
 import { createLongPressHandlers } from '../utils/longPress';
+import { ArtistLinks } from './ArtistLinks';
 import { PlayingBars } from './PlayingBars';
 import { TrackArtwork } from './TrackArtwork';
 
@@ -27,16 +28,29 @@ export function TrackList({
   onQueueNext,
   onRemoveTrack,
   onToggleGym,
+  onOpenArtist,
   onTrackContextMenu,
 }) {
   const [touchStartX, setTouchStartX] = useState(null);
   const [confirmRemoveId, setConfirmRemoveId] = useState(null);
+  const [listFilter, setListFilter] = useState('');
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const sentinelRef = useRef(null);
 
+  const filteredTracks = useMemo(() => {
+    const q = listFilter.trim().toLowerCase();
+    if (!q) return tracks;
+    return tracks.filter(
+      (t) =>
+        t.title?.toLowerCase().includes(q) ||
+        t.artist?.toLowerCase().includes(q) ||
+        t.album?.toLowerCase().includes(q),
+    );
+  }, [listFilter, tracks]);
+
   useEffect(() => {
     setVisibleCount(PAGE_SIZE);
-  }, [tracks.length, sortBy]);
+  }, [filteredTracks.length, sortBy]);
 
   useEffect(() => {
     const node = sentinelRef.current;
@@ -60,14 +74,29 @@ export function TrackList({
     if (deltaX < -60) onQueueNext(track);
   };
 
-  const visibleTracks = tracks.slice(0, visibleCount);
+  const visibleTracks = filteredTracks.slice(0, visibleCount);
 
   return (
     <section className="space-y-3" aria-label="Library tracks">
       <div className="flex items-center justify-between gap-2 flex-wrap">
-        <span className="font-mono-num text-[11px] uppercase tracking-[0.12em] text-[var(--text-dim)]">
-          Playlist Songs
-        </span>
+        <div className="flex items-center gap-3 flex-wrap">
+          <span className="font-mono-num text-[11px] uppercase tracking-[0.12em] text-[var(--text-dim)]">
+            Playlist Songs ({filteredTracks.length})
+          </span>
+          {tracks.length >= 12 && (
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-[var(--text-faint)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="search"
+                value={listFilter}
+                onChange={(e) => setListFilter(e.target.value)}
+                placeholder="Find in list..."
+                aria-label="Find in list"
+                className="skin-pill bg-white/[0.04] border border-white/10 pl-8 pr-3 py-1 text-xs text-[var(--text)] placeholder:text-[var(--text-faint)] focus:outline-none focus:border-[var(--accent-border)] w-44 sm:w-56"
+              />
+            </div>
+          )}
+        </div>
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
           <ArrowUpDown className="w-3.5 h-3.5 text-[var(--text-faint)] shrink-0" />
           {SORT_OPTIONS.map((opt) => (
@@ -95,6 +124,10 @@ export function TrackList({
           return (
             <div
               key={track.videoId}
+              draggable
+              onDragStart={(e) => {
+                e.dataTransfer?.setData('application/x-brio-track', JSON.stringify(track));
+              }}
               onContextMenu={longPress.onContextMenu}
               onTouchStart={(e) => {
                 setTouchStartX(e.changedTouches[0].clientX);
@@ -140,7 +173,13 @@ export function TrackList({
                     {isSpotlit && <Sparkles className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />}
                     {track.isDeadLink && <AlertTriangle className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />}
                   </div>
-                  <p className="text-xs text-[var(--text-dim)] truncate">{track.artist}</p>
+                  <p className="text-xs text-[var(--text-dim)] truncate">
+                    <ArtistLinks
+                      artist={track.artist}
+                      artistLinks={track.artistLinks}
+                      onOpenArtist={onOpenArtist}
+                    />
+                  </p>
                 </div>
               </button>
 
@@ -219,14 +258,14 @@ export function TrackList({
         })}
       </div>
 
-      {visibleCount < tracks.length && (
+      {visibleCount < filteredTracks.length && (
         <div ref={sentinelRef} className="py-4 text-center">
           <button
             type="button"
-            onClick={() => setVisibleCount((prev) => Math.min(tracks.length, prev + PAGE_SIZE))}
+            onClick={() => setVisibleCount((prev) => Math.min(filteredTracks.length, prev + PAGE_SIZE))}
             className="skin-pill px-4 py-1.5 text-xs bg-white/8 text-[var(--text-dim)] hover:text-[var(--text)] cursor-pointer"
           >
-            Load more ({tracks.length - visibleCount} remaining)
+            Load more ({filteredTracks.length - visibleCount} remaining)
           </button>
         </div>
       )}

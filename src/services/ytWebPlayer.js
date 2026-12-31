@@ -215,6 +215,12 @@ export class YouTubeWebPlayer {
     return this.player.getCurrentTime();
   }
 
+  getDuration() {
+    if (!this.isReady || !this.player?.getDuration) return 0;
+    const dur = this.player.getDuration();
+    return Number.isFinite(dur) && dur > 0 ? dur : 0;
+  }
+
   destroy() {
     this.isDestroyed = true;
     this.player?.destroy?.();

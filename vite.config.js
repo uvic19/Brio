@@ -10,6 +10,7 @@ import {
   searchYouTubeVideoForTrack,
   searchYouTubeTracks,
 } from './src/services/ytPlaylistServer.js';
+import { handler as ytBrowseHandler } from './netlify/functions/yt-browse.mjs';
 
 const packageVersion = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version;
 
@@ -27,6 +28,21 @@ function brioDevMiddleware() {
         ) {
           req.url = '/app/index.html';
           next();
+          return;
+        }
+
+        if (req.url?.startsWith('/api/yt-browse')) {
+          const reqUrl = new URL(req.url, 'http://localhost');
+          const queryStringParameters = Object.fromEntries(reqUrl.searchParams.entries());
+          const result = await ytBrowseHandler({
+            httpMethod: req.method || 'GET',
+            queryStringParameters,
+          });
+          res.statusCode = result.statusCode || 200;
+          for (const [k, v] of Object.entries(result.headers || {})) {
+            res.setHeader(k, v);
+          }
+          res.end(result.body || '');
           return;
         }
 

@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Check, ListMusic, ListPlus, Play, Plus } from 'lucide-react';
-import { syncRemotePlaylist } from '../services/nativeBridge';
+import { ArrowLeft, Check, ListMusic, ListPlus, Play, Plus, Trash2 } from 'lucide-react';
+import { fetchYtmPlaylistDetail, syncRemotePlaylist } from '../services/nativeBridge';
 import { formatTime } from '../utils/formatTime';
 import { createLongPressHandlers } from '../utils/longPress';
+import { ArtistLinks } from './ArtistLinks';
 import { PlayingBars } from './PlayingBars';
 import { ErrorBanner } from './StatusViews';
 import { TrackArtwork } from './TrackArtwork';
@@ -17,9 +18,12 @@ export function PlaylistDetailView({
   onQueueNext,
   onAddTrack,
   onImportTracks,
+  onOpenArtist,
+  onRemoveFromYtmPlaylist,
   onTrackContextMenu,
 }) {
   const [tracks, setTracks] = useState([]);
+  const [detailMeta, setDetailMeta] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
   const [retryCount, setRetryCount] = useState(0);
@@ -32,7 +36,14 @@ export function PlaylistDetailView({
     setError('');
     setImportedAll(false);
 
-    syncRemotePlaylist(playlist.playlistId)
+    const load = playlist?.isYtmAccountPlaylist
+      ? fetchYtmPlaylistDetail(playlist.browseId || playlist.playlistId).then((d) => {
+          if (!isCancelled && d) setDetailMeta(d);
+          return d?.tracks || [];
+        })
+      : syncRemotePlaylist(playlist.playlistId);
+
+    load
       .then((items) => {
         if (!isCancelled) {
           setTracks(items || []);
@@ -67,6 +78,9 @@ export function PlaylistDetailView({
     setImportedAll(true);
   };
 
+  const resolvedArtwork = detailMeta?.artworkUrl || playlist?.artworkUrl || tracks[0]?.artworkUrl || '';
+  const authorLabel = playlist?.author || playlist?.subtitle || detailMeta?.subtitle || '';
+
   return (
     <section className="w-full space-y-6 pb-10">
       <div className="flex items-center gap-3">
@@ -84,8 +98,14 @@ export function PlaylistDetailView({
       <div className="skin-tile p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
         <div className="flex items-center gap-4 min-w-0">
           <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl overflow-hidden bg-white/8 shrink-0">
-            {playlist.artworkUrl ? (
-              <img src={playlist.artworkUrl} alt="" className="w-full h-full object-cover" />
+            {resolvedArtwork ? (
+              <TrackArtwork
+                src={resolvedArtwork}
+                alt={playlist.title}
+                width={160}
+                height={160}
+                className="w-full h-full object-cover"
+              />
             ) : (
               <div className="w-full h-full grid place-items-center text-[var(--accent)]">
                 <ListMusic className="w-8 h-8" />
@@ -97,7 +117,7 @@ export function PlaylistDetailView({
               {playlist.title}
             </h1>
             <p className="text-xs sm:text-sm text-[var(--text-dim)] truncate">
-              {playlist.author} •{' '}
+              {authorLabel ? `${authorLabel} • ` : ''}
               <span className="font-mono-num">
                 {isLoading ? 'Loading tracks...' : `${tracks.length} tracks`}
               </span>
@@ -180,7 +200,13 @@ export function PlaylistDetailView({
                     <p className={`text-sm font-medium truncate ${isCurrent ? 'text-[var(--accent)]' : 'text-[var(--text)] group-hover:text-[var(--accent)]'}`}>
                       {track.title}
                     </p>
-                    <p className="text-xs text-[var(--text-dim)] truncate">{track.artist}</p>
+                    <p className="text-xs text-[var(--text-dim)] truncate">
+                      <ArtistLinks
+                        artist={track.artist}
+                        artistLinks={track.artistLinks}
+                        onOpenArtist={onOpenArtist}
+                      />
+                    </p>
                   </div>
                 </button>
 
@@ -212,6 +238,19 @@ export function PlaylistDetailView({
                     {isAdded ? <Check className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
                     {isAdded ? 'In Library' : 'Add'}
                   </button>
+                  {playlist?.isYtmAccountPlaylist && onRemoveFromYtmPlaylist && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await onRemoveFromYtmPlaylist(playlist.playlistId, track);
+                        setTracks((prev) => prev.filter((t, i) => !(t.videoId === track.videoId && i === idx)));
+                      }}
+                      title="Remove from YouTube Music playlist"
+                      className="p-2 rounded-full text-[var(--text-dim)] hover:text-[var(--text)] hover:bg-white/10 cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
                 </div>
               </div>
             );

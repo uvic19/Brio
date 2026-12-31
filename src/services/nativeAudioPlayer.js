@@ -200,6 +200,14 @@ export class NativeAudioPlayer {
     return this.activeDeck.currentTime || 0;
   }
 
+  getDuration() {
+    if (this.usingFallback && this.fallbackPlayer) {
+      return this.fallbackPlayer.getDuration?.() || 0;
+    }
+    const dur = this.activeDeck.duration;
+    return Number.isFinite(dur) && dur > 0 ? dur : 0;
+  }
+
   getPlayerState() {
     if (this.usingFallback && this.fallbackPlayer) {
       return this.fallbackPlayer.getPlayerState();

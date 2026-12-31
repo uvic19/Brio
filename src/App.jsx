@@ -25,10 +25,15 @@ import {
 import { downloadTextFile, serializeLibraryCsv, serializeLibraryJson } from './services/wrappedExport';
 import { CapacitorAudioPlayer } from './services/capacitorAudioPlayer';
 import {
+  addToYtmPlaylist,
   connectYouTubeMusic,
+  createYtmPlaylist,
   disconnectYouTubeMusic,
+  fetchYtmUserPlaylists,
   getRuntimePlatform,
   getYouTubeSessionStatus,
+  removeFromYtmPlaylist,
+  resolveYtmArtistId,
   updateDesktopTray,
 } from './services/nativeBridge';
 import { NativeAudioPlayer } from './services/nativeAudioPlayer';
@@ -37,6 +42,8 @@ import { InvertedSearchIndex } from './services/searchIndex';
 import { SmartRotationHeap, isTrackEligible } from './services/smartRotation';
 import { YouTubeWebPlayer } from './services/ytWebPlayer';
 import { extractPosterTint } from './utils/posterTint';
+import { AlbumPage } from './components/AlbumPage';
+import { ArtistPage } from './components/ArtistPage';
 import { AuthGate } from './components/AuthGate';
 import { BottomNav } from './components/BottomNav';
 import { BrowserOAuthBridge } from './components/BrowserOAuthBridge';
@@ -50,12 +57,14 @@ import { InfoPage } from './components/InfoPage';
 import { LyricsPage } from './components/LyricsPage';
 import { MiniPlayer } from './components/MiniPlayer';
 import { PillsBar } from './components/PillsBar';
+import { PlaylistDetailView } from './components/PlaylistDetailView';
 import { SearchPage } from './components/SearchPage';
 import { SettingsPage } from './components/SettingsPage';
 import { SidebarNav } from './components/SidebarNav';
 import { SplashScreen } from './components/SplashScreen';
 import { EmptyLibraryState, ErrorBanner, LibrarySkeleton } from './components/StatusViews';
 import { SyncPage } from './components/SyncPage';
+import { ToastUndo } from './components/ToastUndo';
 import { TrackContextMenu } from './components/TrackContextMenu';
 import { TrackList } from './components/TrackList';
 import { TurntablePlayer } from './components/TurntablePlayer';
@@ -69,7 +78,7 @@ const PREFS_KEY = 'brio_prefs_v1';
 const DEFAULT_CUSTOM_LIBRARIES = [{ id: 'gym', label: 'Gym' }];
 const SESSION_KEY = 'brio_has_session';
 const TRACKS_CACHE_KEY = 'brio_tracks_cache_v1';
-const VALID_PAGES = new Set(['home', 'library', 'search', 'player', 'lyrics', 'discover', 'wrapped', 'settings', 'info', 'sync']);
+const VALID_PAGES = new Set(['home', 'library', 'search', 'player', 'lyrics', 'discover', 'artist', 'album', 'ytm-playlist', 'wrapped', 'settings', 'info', 'sync']);
 const VALID_THEME_IDS = new Set([...Object.keys(THEME_PRESETS), 'custom']);
 
 function normalizeHexColor(color) {
@@ -189,6 +198,20 @@ export default function App() {
   );
   const [isPaletteOpen, setIsPaletteOpen] = useState(false);
   const [settingsInitialTab, setSettingsInitialTab] = useState('themes');
+  const [selectedArtistId, setSelectedArtistId] = useState(null);
+  const [selectedAlbumId, setSelectedAlbumId] = useState(null);
+  const [selectedYtmPlaylist, setSelectedYtmPlaylist] = useState(null);
+  const [ytmPlaylists, setYtmPlaylists] = useState([]);
+  const [hiddenArtists, setHiddenArtists] = useState(() => {
+    try {
+      const parsed = JSON.parse(localStorage.getItem('brio_hidden_artists') || '[]');
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+  const [toastUndo, setToastUndo] = useState(null);
+  const toastTimerRef = useRef(null);
 
   const historyRef = useRef(new RingBuffer(50));
   const activePageRef = useRef(activePage);
@@ -590,6 +613,16 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (getRuntimePlatform() !== 'electron' || !youtubeSessionConnected) {
+      setYtmPlaylists([]);
+      return;
+    }
+    fetchYtmUserPlaylists()
+      .then((list) => setYtmPlaylists(Array.isArray(list) ? list : []))
+      .catch(() => setYtmPlaylists([]));
+  }, [youtubeSessionConnected]);
+
+  useEffect(() => {
     if (!ENABLE_YOUTUBE_SESSION_CONTROLS || !user || getRuntimePlatform() !== 'capacitor') return undefined;
     let isCancelled = false;
     ytPlayerRef.current?.getYouTubeSessionStatus?.().then((status) => {
@@ -672,6 +705,19 @@ export default function App() {
           const ytState = ytPlayerRef.current?.getPlayerState?.();
           const ytTime = ytPlayerRef.current?.getCurrentTime();
           if (ytState === 1 && typeof ytTime === 'number' && ytTime >= 0) {
+            if (!(activeTrackRef.current?.durationSec > 0)) {
+              const liveDur = ytPlayerRef.current?.getDuration?.();
+              if (Number.isFinite(liveDur) && liveDur > 0) {
+                const rounded = Math.round(liveDur);
+                const id = activeTrackRef.current?.videoId;
+                setExternalTrack((prev) => (prev && prev.videoId === id ? { ...prev, durationSec: rounded } : prev));
+                setTracks((prev) =>
+                  prev.some((t) => t.videoId === id && !(t.durationSec > 0))
+                    ? prev.map((t) => (t.videoId === id ? { ...t, durationSec: rounded } : t))
+                    : prev,
+                );
+              }
+            }
             const pendingSeek = pendingSeekRef.current;
             if (shouldHoldPendingSeek(pendingSeek, ytTime, now)) {
               setPositionSec(pendingSeek.targetSec);
@@ -1217,17 +1263,146 @@ export default function App() {
     });
   };
 
+  const dismissToastUndo = useCallback(() => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+    setToastUndo((prev) => {
+      prev?.onCommit?.();
+      return null;
+    });
+  }, []);
+
+  const showToastUndo = useCallback(
+    (message, onUndo, onCommit) => {
+      dismissToastUndo();
+      setToastUndo({ message, onUndo, onCommit });
+      toastTimerRef.current = setTimeout(() => {
+        toastTimerRef.current = null;
+        setToastUndo((prev) => {
+          prev?.onCommit?.();
+          return null;
+        });
+      }, 5000);
+    },
+    [dismissToastUndo],
+  );
+
+  const handleUndoAction = useCallback(() => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+    setToastUndo((prev) => {
+      prev?.onUndo?.();
+      return null;
+    });
+  }, []);
+
+  useEffect(() => {
+    const onUndoKey = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && toastUndo) {
+        const tag = e.target?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || e.target?.isContentEditable) return;
+        e.preventDefault();
+        handleUndoAction();
+      }
+    };
+    window.addEventListener('keydown', onUndoKey);
+    return () => window.removeEventListener('keydown', onUndoKey);
+  }, [handleUndoAction, toastUndo]);
+
   const handleRemoveTrack = (track) => {
     if (!track?.videoId) return;
-    setTracks((prev) => {
-      const next = prev.filter((t) => t.videoId !== track.videoId);
-      persistLibrarySnapshot(next);
-      return next;
-    });
+    const prevTracks = tracks;
+    const nextTracks = prevTracks.filter((t) => t.videoId !== track.videoId);
+    setTracks(nextTracks);
     setPlayNextQueue((prev) => prev.filter((t) => t.videoId !== track.videoId));
     if (activeTrackId === track.videoId) {
       handleNext();
     }
+    showToastUndo(
+      `Removed "${track.title}"`,
+      () => setTracks(prevTracks),
+      () => persistLibrarySnapshot(nextTracks),
+    );
+  };
+
+  const handleClearUpNext = () => {
+    if (playNextQueue.length === 0) return;
+    const snapshot = playNextQueue;
+    setPlayNextQueue([]);
+    showToastUndo(
+      `Cleared ${snapshot.length} queued track${snapshot.length === 1 ? '' : 's'}`,
+      () => setPlayNextQueue(snapshot),
+    );
+  };
+
+  const handlePlayQueue = (list = [], startIdx = 0) => {
+    if (!Array.isArray(list) || list.length === 0) return;
+    const safeIdx = Math.max(0, Math.min(list.length - 1, startIdx));
+    const target = list[safeIdx];
+    const upcoming = list.slice(safeIdx + 1);
+    setPlayNextQueue(upcoming);
+    playTrack(target);
+  };
+
+  const handleOpenArtist = async (target) => {
+    if (!target) return;
+    if (typeof target === 'string' && target.startsWith('UC')) {
+      setSelectedArtistId(target);
+      navigateTo('artist');
+      return;
+    }
+    const linkedId = typeof target === 'object' ? target.artistLinks?.find((a) => a.id)?.id : null;
+    if (linkedId) {
+      setSelectedArtistId(linkedId);
+      navigateTo('artist');
+      return;
+    }
+    const artistName = typeof target === 'string' ? target : target.artist;
+    if (!artistName) return;
+    try {
+      const resolvedId = await resolveYtmArtistId(artistName);
+      if (resolvedId) {
+        setSelectedArtistId(resolvedId);
+        navigateTo('artist');
+      }
+    } catch {
+      // Ignore transient artist lookup failures
+    }
+  };
+
+  const handleOpenAlbum = (browseId) => {
+    if (!browseId) return;
+    setSelectedAlbumId(browseId);
+    navigateTo('album');
+  };
+
+  const handleOpenBrowseItem = (item) => {
+    if (!item) return;
+    if (item.kind === 'artist' && item.browseId) {
+      handleOpenArtist(item.browseId);
+      return;
+    }
+    if (item.kind === 'album' && item.browseId) {
+      handleOpenAlbum(item.browseId);
+      return;
+    }
+    if (item.videoId) {
+      playTrack(item);
+    }
+  };
+
+  const handleToggleHideArtist = (artistId) => {
+    if (!artistId) return;
+    setHiddenArtists((prev) => {
+      const exists = prev.includes(artistId);
+      const next = exists ? prev.filter((id) => id !== artistId) : [...prev, artistId];
+      localStorage.setItem('brio_hidden_artists', JSON.stringify(next));
+      return next;
+    });
   };
 
   const handleResetRotation = () => {
@@ -1454,6 +1629,7 @@ export default function App() {
                 onToggleSpotlight={handleToggleSpotlight}
                 onToggleGym={hasGymCollection ? handleToggleGym : undefined}
                 onOpenLyrics={handleOpenLyrics}
+                onOpenArtist={handleOpenArtist}
                 lyricsDisabled={!hasLyricsForActiveTrack}
                 lyricsDisabledHint={lyricsDisabledHint}
                 onRetryLyrics={handleRetryLyrics}
@@ -1482,9 +1658,37 @@ export default function App() {
                 }}
                 onNavigate={navigateTo}
                 customLibraries={customLibraries}
+                ytmPlaylists={ytmPlaylists}
+                youtubeSessionConnected={youtubeSessionConnected}
                 onSelectCollection={(collectionId) => {
                   setActivePill(collectionId);
                   navigateTo('library');
+                }}
+                onDropTrackToCollection={(collectionId, track) => {
+                  if (!track?.videoId) return;
+                  handleToggleCollection(track, collectionId);
+                }}
+                onSelectYtmPlaylist={(pl) => {
+                  setSelectedYtmPlaylist({ ...pl, isYtmAccountPlaylist: true });
+                  navigateTo('ytm-playlist');
+                }}
+                onDropTrackToYtmPlaylist={async (pl, track) => {
+                  if (!pl?.playlistId || !track?.videoId) return;
+                  try {
+                    await addToYtmPlaylist(pl.playlistId, track.videoId);
+                  } catch {
+                    // Ignore transient write failures
+                  }
+                }}
+                onCreateYtmPlaylist={async (title) => {
+                  if (!title?.trim()) return;
+                  try {
+                    await createYtmPlaylist(title.trim());
+                    const refreshed = await fetchYtmUserPlaylists();
+                    setYtmPlaylists(Array.isArray(refreshed) ? refreshed : []);
+                  } catch {
+                    // Ignore transient create failures
+                  }
                 }}
               />
               <main className="flex-1 min-w-0 min-h-0 overflow-y-auto px-4 sm:px-6 lg:px-8 py-6">
@@ -1556,10 +1760,62 @@ export default function App() {
                     isPlaying={isPlaying}
                     onBack={() => navigateTo('home')}
                     onPlayTrack={playTrack}
+                    onPlayQueue={handlePlayQueue}
                     onQueueNext={(track) => setPlayNextQueue((prev) => [...prev, track])}
                     onAddTrack={handleAddTrack}
                     onImportTracks={handleImportTracks}
+                    onOpenItem={handleOpenBrowseItem}
+                    onOpenArtist={handleOpenArtist}
                     onTrackContextMenu={openTrackContextMenu}
+                  />
+                )}
+
+                {activePage === 'artist' && (
+                  <ArtistPage
+                    browseId={selectedArtistId}
+                    activeTrackId={activeTrackId}
+                    isPlaying={isPlaying}
+                    isHidden={hiddenArtists.includes(selectedArtistId)}
+                    youtubeSessionConnected={youtubeSessionConnected}
+                    onBack={() => navigateTo('discover')}
+                    onPlayTrack={playTrack}
+                    onPlayQueue={handlePlayQueue}
+                    onOpenItem={handleOpenBrowseItem}
+                    onOpenArtist={handleOpenArtist}
+                    onToggleHideArtist={handleToggleHideArtist}
+                    onContextMenu={openTrackContextMenu}
+                  />
+                )}
+
+                {activePage === 'album' && (
+                  <AlbumPage
+                    browseId={selectedAlbumId}
+                    activeTrackId={activeTrackId}
+                    isPlaying={isPlaying}
+                    libraryIds={libraryIds}
+                    onBack={() => navigateTo('discover')}
+                    onPlayQueue={handlePlayQueue}
+                    onImportTracks={handleImportTracks}
+                    onAddTrack={handleAddTrack}
+                    onOpenArtist={handleOpenArtist}
+                  />
+                )}
+
+                {activePage === 'ytm-playlist' && selectedYtmPlaylist && (
+                  <PlaylistDetailView
+                    playlist={selectedYtmPlaylist}
+                    libraryIds={libraryIds}
+                    activeTrackId={activeTrackId}
+                    isPlaying={isPlaying}
+                    onBack={() => navigateTo('home')}
+                    onPlayTrack={playTrack}
+                    onQueueNext={(track) => setPlayNextQueue((prev) => [...prev, track])}
+                    onAddTrack={handleAddTrack}
+                    onImportTracks={handleImportTracks}
+                    onOpenArtist={handleOpenArtist}
+                    onRemoveFromYtmPlaylist={async (playlistId, track) => {
+                      await removeFromYtmPlaylist(playlistId, track.videoId, track.setVideoId);
+                    }}
                   />
                 )}
 
@@ -1578,6 +1834,10 @@ export default function App() {
                       setUxState('ready');
                     }}
                     onPlayTrack={playTrack}
+                    onPlayQueue={handlePlayQueue}
+                    onAddTrack={handleAddTrack}
+                    onOpenItem={handleOpenBrowseItem}
+                    onOpenArtist={handleOpenArtist}
                     onStartFreshRotation={() => {
                       setIsSmartRotationActive(true);
                       const topTrack = rotationHeap.peek() || filteredTracks[0];
@@ -1659,7 +1919,7 @@ export default function App() {
                         onRemove={(removeIdx) =>
                           setPlayNextQueue((prev) => prev.filter((_, idx) => idx !== removeIdx))
                         }
-                        onClear={() => setPlayNextQueue([])}
+                        onClear={handleClearUpNext}
                         onPlayTrack={(track, idx) => {
                           setPlayNextQueue((prev) => prev.filter((_, i) => i !== idx));
                           playTrack(track);
@@ -1712,6 +1972,7 @@ export default function App() {
                             onQueueNext={(track) => setPlayNextQueue((prev) => [...prev, track])}
                             onRemoveTrack={handleRemoveTrack}
                             onToggleGym={hasGymCollection ? handleToggleGym : undefined}
+                            onOpenArtist={handleOpenArtist}
                             onTrackContextMenu={openTrackContextMenu}
                           />
                       )
@@ -1730,7 +1991,15 @@ export default function App() {
                 onRemove={(removeIdx) =>
                   setPlayNextQueue((prev) => prev.filter((_, idx) => idx !== removeIdx))
                 }
-                onClear={() => setPlayNextQueue([])}
+                onClear={handleClearUpNext}
+                onReorder={(fromIdx, toIdx) => {
+                  setPlayNextQueue((prev) => {
+                    const next = [...prev];
+                    const [moved] = next.splice(fromIdx, 1);
+                    if (moved) next.splice(toIdx, 0, moved);
+                    return next;
+                  });
+                }}
                 onPlayTrack={(track, idx) => {
                   setPlayNextQueue((prev) => prev.filter((_, i) => i !== idx));
                   playTrack(track);
@@ -1756,10 +2025,16 @@ export default function App() {
               onPrev={handlePrev}
               onNext={handleNext}
               onExpand={() => navigateTo('player')}
+              onOpenArtist={handleOpenArtist}
             />
             <BottomNav activePage={activePage} onNavigate={navigateTo} />
           </>
         )}
+        <ToastUndo
+          toast={toastUndo}
+          onUndo={handleUndoAction}
+          onDismiss={dismissToastUndo}
+        />
         <CommandPalette
           isOpen={isPaletteOpen}
           onClose={() => setIsPaletteOpen(false)}
