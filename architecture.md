@@ -67,8 +67,9 @@ flowchart TB
 - **Session boundary:** The legacy in-app YouTube WebView session capture is not used by the NewPipe playback path, and its UI is hidden pending a supported authenticated use. Do not mix those cookies into native playback requests.
 
 ### 3.2 Windows Desktop (Electron)
-- **In-Process `youtubei.js`:** Runs YouTube Music playlist delta-sync, search, and stream deciphering (`Platform.shim.eval`) locally without a separate sidecar binary, paired with the native `<audio>` engine (`NativeAudioPlayer`).
-- **System Integration:** Keyboard shortcuts, `localhost:41731` Auth-compatible server, and dynamic Windows System Tray CD icon + playback controls (`tray.setImage` + Tray context menu).
+- **InnerTube & Stream Proxy (`ytmClient.cjs` + `main.cjs`):** Resolves unciphered audio streams via `VISIONOS` (with `IOS_PRODUCER` fallback) and proxies byte ranges through a local `127.0.0.1` HTTP `Range` server into dual-deck Web Audio (`NativeAudioPlayer`) for hardware-scheduled crossfades (`Even Fade`, `Silk Curve`, `Beat Swap`).
+- **YouTube Music (`WEB_REMIX`):** Connects once via `BrowserWindow` + `safeStorage` for personal playlists, Explore, Artist/Album pages, and official video counterpart matching.
+- **System Integration:** Keyboard shortcuts, `localhost:41731` Auth-compatible server, per-device `device-settings.json`, and dynamic Windows System Tray CD icon + playback controls (`tray.setImage` + Tray context menu).
 
 ---
 

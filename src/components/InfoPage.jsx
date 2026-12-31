@@ -4,29 +4,30 @@ const featureGroups = [
   {
     title: 'Library and discovery',
     items: [
-      ['YouTube Music import', 'Import a YouTube Music playlist into your Brio library and keep track identity, artwork, artist, album, and duration.'],
-      ['Explore & Dedicated Search', 'Browse Trending by Year (2026–90s), Spotlight by Artist, and search both your library and YouTube Music with a Not in Library filter.'],
-      ['Smart Rotation', 'Ranks eligible tracks using play history, recency, decay, cooldowns, Spotlight, and Gym state.'],
-      ['Pills', 'Fresh, Gym, and 60+ Days Unheard are quick filters for focused listening.'],
-      ['Up Next and Previous', 'Queue upcoming tracks and move through a bounded previous-track history.'],
+      ['YouTube Music Connect & Sync', 'Connect your YouTube Music account once in Settings to browse your personal playlists, or paste any public/unlisted playlist in Sync & Clean.'],
+      ['Home, Explore & Dedicated Search', 'Browse Replay Deck, Smart Picks, New Releases, Country Charts, Top Artists, Vibes & Moments, Sounds & Genres, plus Artist & Album pages.'],
+      ['Smart Rotation', 'Ranks eligible tracks using play history, recency, decay, cooldowns, Spotlight (14d), and Custom Libraries.'],
+      ['Pills & Command Palette', 'Fresh, Custom Libraries, and 60+ Days Unheard filter your queue; press Ctrl+K / Cmd+K anywhere to jump to songs, artists, or actions.'],
+      ['Collapsible Sidebars & Up Next', 'Collapse the left navigation or open the right Up Next drawer with drag-to-reorder and Toast Undo (Ctrl+Z).'],
       ['Sync & Clean', 'Synchronize library data, resolve duplicates, and identify dead links.'],
     ],
   },
   {
-    title: 'Playback & Insights',
+    title: 'Playback, Crossfade & Video',
     items: [
       ['Turntable & Classic Players', 'Spinning CD artwork with outer progress ring and drag-to-seek, or compact Classic timeline mode.'],
+      ['Smooth Crossfade & SponsorBlock', 'Dual-deck hardware-scheduled crossfade (Even Fade, Silk Curve, Beat Swap) on Electron with per-device settings, plus optional SponsorBlock Non-Music Skip.'],
       ['Background playback', 'Electron and Android support native/background playback and platform media controls.'],
-      ['Audio / Video Mode', 'Web and Electron can switch from audio to a matched official music video at the synchronized position.'],
+      ['Audio-Master Video Mode', 'Web and Electron can switch to a matched official music video synced to the audio stream, with a Switch Video button to cycle candidates.'],
       ['Brio Wrapped', 'Inspect Top Tracks, Top Artists, Neglected Gems, and export JSON/CSV library backups.'],
     ],
   },
   {
-    title: 'Lyrics',
+    title: 'Lyrics & Translation',
     items: [
-      ['Live Lyrics', 'Open the full-screen lyrics page from the player. Synced lines follow playback, timed lines can seek, and scrolling lets you browse without interrupting playback.'],
-      ['Font size', 'The Aa control expands on hover or focus to adjust lyric size.'],
-      ['Availability states', 'Lyrics show loading, retry, empty, and error states. LRCLIB is the current provider.'],
+      ['Multi-Source Live Lyrics', 'Waterfall across Unison, BetterLyrics, BiniLyrics, LRCLIB, KuGou, QQ Music, and YouTube Music with Syllable, Word, Line, and Plain modes.'],
+      ['Line-by-Line Translation & Snap to Live', 'Enable Translation in Settings to see translated lines beneath each lyric, scroll freely without losing playback, and tap Snap to Live or adjust ±250ms timing offset.'],
+      ['Font size & states', 'The Aa control adjusts lyric size; loading, retry, empty, and error states are handled cleanly.'],
     ],
   },
   {
@@ -54,7 +55,8 @@ const releaseHistory = [
   ['v1.2.0', 'Public launch', 'Home overview, full-width Explore (Trending by Year & Artist, Playlists & Not in Library), dedicated Search page, Custom Libraries, Web/Electron right-click menu, Brio Wrapped + JSON/CSV export, Android widget, and Mac/iOS PWA guide.'],
   ['v1.2.1', 'Signed Android release', 'Android release keystore signing pipeline for seamless in-place APK upgrades via GitHub Releases, plus repository ignore hygiene.'],
   ['v1.2.2', 'Mobile polish', 'Long-press context menu on phones, dynamic Custom Library icons (no forced Gym icon), improved LRCLIB synced lyrics search fallback, and Android Media3 background service & ANR stability fixes.'],
-  ['v1.2.3', 'Current release', 'Clean unauthenticated NewPipeExtractor stream extraction with Innertube fallback, truthful Android turntable spin state, and working Settings update status + Download APK link.'],
+  ['v2.0.0', 'Current release', 'Collapsible sidebars, Ctrl+K Command Palette, one-time YouTube Music Connect, full Explore/Charts/Artist/Album pages, dual-deck Electron Crossfade with visionOS streaming, SponsorBlock, Audio-Master Video Mode switcher, multi-source Live Lyrics with line-by-line Translation, and per-device Settings.'],
+  ['v1.2.3', 'Stream & UI truth', 'Clean unauthenticated NewPipeExtractor stream extraction with Innertube fallback, truthful Android turntable spin state, and working Settings update status + Download APK link.'],
 ];
 
 function FeatureSection({ title, items }) {
@@ -89,7 +91,7 @@ export function InfoPage({ onBack, appVersion }) {
           <p className="font-mono-num text-[10px] uppercase tracking-[0.14em] text-[var(--text-faint)]">Brio Guide</p>
           <h1 className="font-display text-2xl font-bold tracking-tight">How Brio works</h1>
         </div>
-        <span className="font-mono-num text-xs text-[var(--accent)]">v{appVersion || '1.2.0'}</span>
+        <span className="font-mono-num text-xs text-[var(--accent)]">v{appVersion || '2.0.0'}</span>
       </div>
 
       <div className="rounded-2xl border border-[var(--accent-border)] bg-[var(--accent-soft)] p-5 sm:p-6 space-y-3">

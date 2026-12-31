@@ -3,7 +3,7 @@
   <p><strong>A minimal, dark-themed, cross-platform personal music player powered by Smart Rotation and your YouTube Music playlists.</strong></p>
 
   <p>
-    <a href="https://github.com/uvic19/Brio/releases"><img src="https://img.shields.io/badge/version-v1.2.1-6EE7B7?style=flat-square" alt="Version v1.2.1" /></a>
+    <a href="https://github.com/uvic19/Brio/releases"><img src="https://img.shields.io/badge/version-v2.0.0-6EE7B7?style=flat-square" alt="Version v2.0.0" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue?style=flat-square" alt="License GPLv3" /></a>
     <img src="https://img.shields.io/badge/platforms-Android%20%7C%20Windows%20%7C%20Web%20%7C%20PWA-18181b?style=flat-square" alt="Platforms" />
     <img src="https://img.shields.io/badge/stack-React%20%C2%B7%20Vite%20%C2%B7%20Capacitor%20%C2%B7%20Electron%20%C2%B7%20Firebase-18181b?style=flat-square" alt="Stack" />
@@ -11,7 +11,7 @@
 
   <p>
     <a href="https://brio.kridleapps.dev">Website</a> •
-    <a href="#features-v121">Features</a> •
+    <a href="#features-v200">Features</a> •
     <a href="#platform-support-matrix">Platforms</a> •
     <a href="#installation--downloads">Downloads</a> •
     <a href="#local-development-bring-your-own-firebase">Local Setup</a> •
@@ -31,7 +31,7 @@ Your library, play counts, custom collections, and accent preferences stay synch
 
 ## Table of Contents
 
-- [Features (`v1.2.1`)](#features-v121)
+- [Features (`v2.0.0`)](#features-v200)
 - [Platform Support Matrix](#platform-support-matrix)
 - [Installation & Downloads](#installation--downloads)
 - [Migrating from Spotify or Apple Music](#migrating-from-spotify-or-apple-music)
@@ -44,20 +44,19 @@ Your library, play counts, custom collections, and accent preferences stay synch
 
 ---
 
-## Features (`v1.2.1`)
+## Features (`v2.0.0`)
 
 ### Discovery, Search & Playlists
-- **Home Overview:** Clean landing view with quick **Explore** shelves, **Play Fresh Rotation** CTA, and **Your Library** shortcut cards.
-- **Full-Width Explore:** Browse **Quick Picks**, **Trending by Year** (`2026`–`90s`), **Spotlight by Artist** (seeded from your top library artists + fresh picks), **Playlists & Mixes**, and a **Not in Library** filter pill.
-- **Dedicated Search Page:** Search both your synced library (`< 1ms` Inverted Token Index) and public YouTube Music tracks & playlists, with **All**, **Not in Library**, **In Library**, and **Playlists** filters.
-- **Playlist Viewer:** Click any discovered playlist to inspect its full tracklist, **Play All**, queue tracks, or **Import Playlist** into your library in one tap.
+- **Home Overview & Sidebars:** Collapsible left navigation, collapsible right **Up Next** drawer with drag-to-reorder, `Ctrl+K` **Command Palette**, and **Home** (`Replay Deck`, `Smart Picks`, Mood chips).
+- **Full-Width Explore & Artist/Album Pages:** Browse **New Releases**, **Top Songs**, **Country Charts**, **Top Artists**, **Vibes & Moments**, and **Sounds & Genres**, with dedicated **Artist** and **Album** pages.
+- **YouTube Music Connect:** Connect your YouTube Music account once in Settings to access your personal YouTube Music playlists alongside public playlist import.
 
-### Smart Playback & Players
-- **Smart Rotation:** Max-Heap freshness ranking combining `lastPlayedAt` decay, `playCount`, 24-hour cooldowns, and **Spotlight (14d)** frequency boosts — with an explicit `ON`/`OFF` toggle for normal shuffle.
-- **Editable Custom Libraries:** Create, rename, or remove personal library pills (e.g., *Gym*, *Drive*, *Focus*) in Settings and tag tracks via the Library or right-click menu.
+### Smart Playback, Crossfade & Video
+- **Smart Rotation:** Max-Heap freshness ranking combining `lastPlayedAt` decay, `playCount`, 24-hour cooldowns, and **Spotlight (14d)** frequency boosts — with an explicit `ON`/`OFF` toggle.
+- **Dual-Deck Crossfade (Electron) & SponsorBlock:** Hardware-scheduled Web Audio crossfades (`Even Fade`, `Silk Curve`, `Beat Swap`) powered by `VISIONOS` InnerTube streaming, plus optional **SponsorBlock Non-Music Skip**.
 - **Turntable View & Classic View:** Spinning CD player with outer SVG progress ring, smooth `requestAnimationFrame` interpolation, and 2-turn rotational CD scrubbing — or switch to Classic artwork + seekbar.
-- **Live Lyrics:** Time-synced `.lrc` lyrics via LRCLIB with $O(\log L)$ Binary Search tracking, click-any-line to seek, and expandable `Aa` font controls.
-- **Video Mode (Web & Electron):** Switch seamlessly from audio to a matched official music video at the synchronized playback timestamp.
+- **Multi-Source Live Lyrics & Translation:** Waterfall across Unison, BetterLyrics, BiniLyrics, LRCLIB, KuGou, QQ Music, and YouTube Music (`Syllable` / `Word` / `Line` / `Plain`), 1-to-1 per-line **Translation**, **Snap to Live**, and `±250ms` timing offset.
+- **Audio-Master Video Mode (Web & Electron):** Switch seamlessly to a matched official music video synced to the audio stream, with a **Switch Video** button to cycle candidates.
 
 ### Insights, Sync & Native Polish
 - **Brio Wrapped & Backup Export:** `#1 Soundscape` hero card, **Top 5 Tracks** and **Top 5 Artists** leaderboards, **60+ Days Neglected Gems**, and portable **JSON / CSV** library exports.
@@ -83,7 +82,7 @@ Your library, play counts, custom collections, and accent preferences stay synch
 ## Installation & Downloads
 
 - **Web App:** Open [brio.kridleapps.dev/app](https://brio.kridleapps.dev/app) in any modern browser.
-- **Windows & Android Binaries:** Download `Brio-Setup-1.2.1.exe` (Windows) or the signed release APK `Brio-v1.2.1.apk` (Android) from [GitHub Releases](https://github.com/uvic19/Brio/releases).
+- **Windows & Android Binaries:** Download `Brio-Setup-2.0.0.exe` (Windows) or the signed release APK `Brio-v2.0.0.apk` (Android) from [GitHub Releases](https://github.com/uvic19/Brio/releases).
 - **Mac (Safari 17+):** Open `brio.kridleapps.dev/app` → **File → Add to Dock…** (or click **Install App** in Chrome/Edge/Arc).
 - **iPhone / iPad (Safari):** Open `brio.kridleapps.dev/app` → **Share → Add to Home Screen**.
 
