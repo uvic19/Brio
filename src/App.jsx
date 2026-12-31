@@ -24,7 +24,13 @@ import {
 } from './services/firebase';
 import { downloadTextFile, serializeLibraryCsv, serializeLibraryJson } from './services/wrappedExport';
 import { CapacitorAudioPlayer } from './services/capacitorAudioPlayer';
-import { getRuntimePlatform, updateDesktopTray } from './services/nativeBridge';
+import {
+  connectYouTubeMusic,
+  disconnectYouTubeMusic,
+  getRuntimePlatform,
+  getYouTubeSessionStatus,
+  updateDesktopTray,
+} from './services/nativeBridge';
 import { NativeAudioPlayer } from './services/nativeAudioPlayer';
 import { RingBuffer } from './services/ringBuffer';
 import { InvertedSearchIndex } from './services/searchIndex';
@@ -573,7 +579,11 @@ export default function App() {
       player.cue?.(initialPrefs.activeTrackId, initialPrefs.positionSec || 0);
     }
     if (ENABLE_YOUTUBE_SESSION_CONTROLS) {
-      player.getYouTubeSessionStatus?.().then((status) => setYouTubeSessionConnected(Boolean(status?.connected)));
+      if (getRuntimePlatform() === 'electron') {
+        getYouTubeSessionStatus().then((status) => setYouTubeSessionConnected(Boolean(status?.connected)));
+      } else {
+        player.getYouTubeSessionStatus?.().then((status) => setYouTubeSessionConnected(Boolean(status?.connected)));
+      }
     }
     return () => player.destroy();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1235,8 +1245,13 @@ export default function App() {
 
   const handleConnectYouTubeSession = async () => {
     try {
-      await ytPlayerRef.current?.connectYouTubeSession?.();
-      setYouTubeSessionConnected(true);
+      if (getRuntimePlatform() === 'electron') {
+        const result = await connectYouTubeMusic();
+        setYouTubeSessionConnected(Boolean(result?.connected));
+      } else {
+        await ytPlayerRef.current?.connectYouTubeSession?.();
+        setYouTubeSessionConnected(true);
+      }
       setRequiresYouTubeSession(false);
       setAuthError('');
     } catch (err) {
@@ -1245,7 +1260,11 @@ export default function App() {
   };
 
   const handleClearYouTubeSession = async () => {
-    await ytPlayerRef.current?.clearYouTubeSession?.();
+    if (getRuntimePlatform() === 'electron') {
+      await disconnectYouTubeMusic();
+    } else {
+      await ytPlayerRef.current?.clearYouTubeSession?.();
+    }
     setYouTubeSessionConnected(false);
   };
 

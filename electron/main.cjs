@@ -2,8 +2,9 @@ const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 const { Readable } = require('node:stream');
-const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, shell } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, session, shell } = require('electron');
 const { autoUpdater } = require('electron-updater');
+const ytmClient = require('./ytmClient.cjs');
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -316,6 +317,16 @@ async function resolveDirectAudioStream(videoId) {
     return cached;
   }
 
+  try {
+    const vrEntry = await ytmClient.resolveAndroidVrAudioStream(videoId);
+    if (vrEntry?.url) {
+      streamCache.set(videoId, vrEntry);
+      return vrEntry;
+    }
+  } catch {
+    // Fall back to youtubei.js below
+  }
+
   const yt = await getInnertube();
   const clients = ['IOS', 'ANDROID', 'TV', 'WEB'];
   let lastError = null;
@@ -435,6 +446,131 @@ ipcMain.handle('brio:resolve-stream', async (_event, videoId) => {
     url: `http://127.0.0.1:${port}/stream?v=${encodeURIComponent(videoId)}`,
     expiresInSec: 21600,
   };
+});
+
+ipcMain.handle('brio:ytm-status', () => ({
+  connected: Boolean(ytmClient.loadSavedSession()),
+}));
+
+ipcMain.handle('brio:ytm-disconnect', async () => {
+  ytmClient.clearSavedSession();
+  try {
+    await session.fromPartition('persist:brio-ytm').clearStorageData({ storages: ['cookies'] });
+  } catch {
+    // Ignore cookie clear errors
+  }
+  return { connected: false };
+});
+
+ipcMain.handle('brio:ytm-connect', () => {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const loginWin = new BrowserWindow({
+      width: 480,
+      height: 700,
+      parent: mainWindow || undefined,
+      modal: false,
+      title: 'Connect YouTube Music — Brio',
+      autoHideMenuBar: true,
+      backgroundColor: '#070709',
+      webPreferences: {
+        partition: 'persist:brio-ytm',
+        nodeIntegration: false,
+        contextIsolation: true,
+      },
+    });
+
+    const finish = (fn, val) => {
+      if (settled) return;
+      settled = true;
+      if (!loginWin.isDestroyed()) loginWin.close();
+      fn(val);
+    };
+
+    const tryCaptureCookies = async (urlStr) => {
+      if (settled || !urlStr?.startsWith('https://music.youtube.com')) return;
+      try {
+        const cookies = await loginWin.webContents.session.cookies.get({ url: 'https://music.youtube.com' });
+        const sapisid =
+          cookies.find((c) => c.name === 'SAPISID')?.value ||
+          cookies.find((c) => c.name === '__Secure-3PAPISID')?.value;
+        if (!sapisid) return;
+        const cookieHeader = cookies.map((c) => `${c.name}=${c.value}`).join('; ');
+        ytmClient.saveSession({ cookie: cookieHeader, sapisid });
+        finish(resolve, { connected: true });
+      } catch (err) {
+        finish(reject, err);
+      }
+    };
+
+    loginWin.webContents.on('did-navigate', (_e, url) => tryCaptureCookies(url));
+    loginWin.webContents.on('did-finish-load', () => {
+      tryCaptureCookies(loginWin.webContents.getURL());
+    });
+    loginWin.on('closed', () => {
+      if (!settled) {
+        settled = true;
+        resolve({ connected: Boolean(ytmClient.loadSavedSession()), cancelled: true });
+      }
+    });
+
+    loginWin.loadURL(
+      'https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fmusic.youtube.com%2F',
+    );
+  });
+});
+
+ipcMain.handle('brio:ytm-home', async (_event, { params = null, hl = 'en', gl = 'US' } = {}) => {
+  const parser = await ytmClient.getParser();
+  const body = { browseId: 'FEmusic_home' };
+  if (params) body.params = params;
+  const json = await ytmClient.callWebRemix('browse', body, { hl, gl });
+  return parser.parseHomeResponse(json);
+});
+
+ipcMain.handle('brio:ytm-explore', async (_event, { hl = 'en', gl = 'US' } = {}) => {
+  const parser = await ytmClient.getParser();
+  const json = await ytmClient.callWebRemix('browse', { browseId: 'FEmusic_explore' }, { hl, gl });
+  return parser.parseExploreResponse(json);
+});
+
+ipcMain.handle('brio:ytm-artist', async (_event, { browseId, hl = 'en', gl = 'US' } = {}) => {
+  if (!browseId) throw new Error('browseId is required');
+  const parser = await ytmClient.getParser();
+  const json = await ytmClient.callWebRemix('browse', { browseId }, { hl, gl });
+  return parser.parseArtistResponse(json, browseId);
+});
+
+ipcMain.handle('brio:ytm-album', async (_event, { browseId, hl = 'en', gl = 'US' } = {}) => {
+  if (!browseId) throw new Error('browseId is required');
+  const parser = await ytmClient.getParser();
+  const json = await ytmClient.callWebRemix('browse', { browseId }, { hl, gl });
+  return parser.parseAlbumResponse(json, browseId);
+});
+
+ipcMain.handle('brio:ytm-mood', async (_event, { params, hl = 'en', gl = 'US' } = {}) => {
+  if (!params) throw new Error('params is required');
+  const parser = await ytmClient.getParser();
+  const json = await ytmClient.callWebRemix(
+    'browse',
+    { browseId: 'FEmusic_moods_and_genres_category', params },
+    { hl, gl },
+  );
+  return parser.parseMoodResponse(json);
+});
+
+ipcMain.handle('brio:ytm-video-counterpart', async (_event, videoId) => {
+  if (!videoId) return null;
+  const parser = await ytmClient.getParser();
+  const json = await ytmClient.callWebRemix('next', { videoId, isAudioOnly: true });
+  return parser.parseNextVideoCounterpart(json);
+});
+
+ipcMain.handle('brio:ytm-subscribe', async (_event, { channelId, subscribe = true } = {}) => {
+  if (!channelId) throw new Error('channelId is required');
+  const endpoint = subscribe ? 'subscription/subscribe' : 'subscription/unsubscribe';
+  await ytmClient.callWebRemix(endpoint, { channelIds: [channelId] });
+  return { subscribed: Boolean(subscribe) };
 });
 
 ipcMain.on('brio:update-tray-title', (_event, title) => {
