@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Compass, Home, Library, ListPlus, LogIn, LogOut, Play, Plus, RefreshCw, Search, Settings, X } from 'lucide-react';
+import { Check, Command, ListMusic, ListPlus, LogIn, LogOut, Play, Plus, Search, X } from 'lucide-react';
 import { searchRemoteTracks } from '../services/nativeBridge';
 import { formatTime } from '../utils/formatTime';
 import { TrackArtwork } from './TrackArtwork';
@@ -18,13 +18,12 @@ export function HeaderBar({
   onAddTrack,
   onSignIn,
   onSignOut,
-  onOpenSettings,
-  onOpenSync,
   onOpenHome,
-  onOpenDiscover,
-  onOpenLibrary,
   onOpenSearch,
-  activePage,
+  onOpenCommandPalette,
+  isUpNextOpen = false,
+  upNextCount = 0,
+  onToggleUpNext,
 }) {
   const [failedAvatarUrl, setFailedAvatarUrl] = useState(null);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -152,24 +151,25 @@ export function HeaderBar({
   };
 
   return (
-    <header className="shrink-0 relative z-50 w-full liquid-glass rounded-none border-x-0 border-t-0 px-4 sm:px-6 lg:px-8 py-2.5 sm:py-0 sm:h-16 flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-3 gap-y-2.5">
+    <header className="shrink-0 relative z-50 w-full liquid-glass rounded-none border-x-0 border-t-0 px-4 sm:px-6 lg:px-8 py-2.5 sm:py-0 sm:h-14 flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-3 gap-y-2.5">
       <button
         type="button"
         onClick={onOpenHome}
         aria-label="Go to Home"
-        className="order-1 flex items-center gap-3 shrink-0 cursor-pointer hover:opacity-90 transition-opacity"
+        className="order-1 md:hidden flex items-center gap-2.5 shrink-0 cursor-pointer hover:opacity-90 transition-opacity"
       >
         <img
-          src="/brio-icon-dark.png"
+          src={`${import.meta.env.BASE_URL}brio-icon-dark.png`}
           alt="Brio icon"
-          width={32}
-          height={32}
-          className="w-8 h-8 rounded-lg object-cover"
+          width={28}
+          height={28}
+          className="w-7 h-7 rounded-lg object-cover"
         />
-        <span className="font-display text-xl font-bold tracking-[-0.02em]">Brio</span>
+        <span className="font-display text-lg font-bold tracking-[-0.02em]">Brio</span>
       </button>
 
-      <div ref={searchWrapRef} className="order-3 basis-full sm:order-2 sm:basis-auto relative sm:flex-1 sm:max-w-md sm:mx-2">
+      <div ref={searchWrapRef} className="order-3 basis-full sm:order-2 sm:basis-auto relative sm:flex-1 sm:max-w-lg flex items-center gap-2">
+        <div className="relative flex-1">
         <Search className="w-4 h-4 text-[var(--text-dim)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
         <input
           type="text"
@@ -210,6 +210,20 @@ export function HeaderBar({
             className="absolute right-1.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent-border)] grid place-items-center cursor-pointer hover:opacity-90"
           >
             <Search className="w-3 h-3" />
+          </button>
+        )}
+        </div>
+
+        {onOpenCommandPalette && (
+          <button
+            type="button"
+            onClick={onOpenCommandPalette}
+            title="Command Palette (Ctrl+K)"
+            aria-label="Open Command Palette"
+            className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-2 rounded-full border border-white/12 bg-white/[0.04] text-[11px] font-mono-num text-[var(--text-dim)] hover:text-[var(--text)] hover:bg-white/[0.08] cursor-pointer shrink-0"
+          >
+            <Command className="w-3 h-3" />
+            <span>K</span>
           </button>
         )}
 
@@ -301,77 +315,27 @@ export function HeaderBar({
           </button>
         )}
 
-        {onOpenHome && (
+        {onToggleUpNext && (
           <button
             type="button"
-            onClick={onOpenHome}
-            aria-label="Home"
-            title="Home"
-            className={`hidden sm:grid w-9 h-9 rounded-full border place-items-center cursor-pointer transition-colors ${
-              activePage === 'home'
+            onClick={onToggleUpNext}
+            aria-label={isUpNextOpen ? 'Hide Up Next sidebar' : 'Show Up Next sidebar'}
+            title={isUpNextOpen ? 'Hide Up Next' : 'Show Up Next'}
+            className={`hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs cursor-pointer transition-colors ${
+              isUpNextOpen
                 ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
                 : 'bg-white/6 border-white/14 text-[var(--text-dim)] hover:text-[var(--text)]'
             }`}
           >
-            <Home className="w-4 h-4" />
+            <ListMusic className="w-3.5 h-3.5" />
+            <span>Up Next</span>
+            {upNextCount > 0 && (
+              <span className="font-mono-num text-[10px] px-1.5 py-0.5 rounded-full bg-[var(--accent)] text-[#070709] font-bold leading-none">
+                {upNextCount}
+              </span>
+            )}
           </button>
         )}
-
-        {onOpenDiscover && (
-          <button
-            type="button"
-            onClick={onOpenDiscover}
-            aria-label="Open Explore"
-            title="Explore"
-            className={`hidden sm:grid w-9 h-9 rounded-full border place-items-center cursor-pointer transition-colors ${
-              activePage === 'discover'
-                ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                : 'bg-white/6 border-white/14 text-[var(--text-dim)] hover:text-[var(--text)]'
-            }`}
-          >
-            <Compass className="w-4 h-4" />
-          </button>
-        )}
-
-        {onOpenLibrary && (
-          <button
-            type="button"
-            onClick={onOpenLibrary}
-            aria-label="Open Library"
-            title="Library"
-            className={`hidden sm:grid w-9 h-9 rounded-full border place-items-center cursor-pointer transition-colors ${
-              activePage === 'library'
-                ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                : 'bg-white/6 border-white/14 text-[var(--text-dim)] hover:text-[var(--text)]'
-            }`}
-          >
-            <Library className="w-4 h-4" />
-          </button>
-        )}
-
-        <button
-          type="button"
-          onClick={onOpenSync}
-          aria-label="Sync and clean"
-          title="Sync & Clean"
-          className="hidden sm:grid w-9 h-9 rounded-full bg-white/6 border border-white/14 text-[var(--text-dim)] hover:text-[var(--text)] place-items-center cursor-pointer"
-        >
-          <RefreshCw className="w-4 h-4" />
-        </button>
-
-        <button
-          type="button"
-          onClick={onOpenSettings}
-          aria-label="Open settings"
-          title="Settings"
-          className={`hidden sm:grid w-9 h-9 rounded-full border place-items-center cursor-pointer transition-colors ${
-            activePage === 'settings'
-              ? 'border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]'
-              : 'bg-white/6 border-white/14 text-[var(--text-dim)] hover:text-[var(--text)]'
-          }`}
-        >
-          <Settings className="w-4 h-4" />
-        </button>
       </div>
     </header>
   );

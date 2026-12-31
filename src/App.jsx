@@ -35,6 +35,7 @@ import { AuthGate } from './components/AuthGate';
 import { BottomNav } from './components/BottomNav';
 import { BrowserOAuthBridge } from './components/BrowserOAuthBridge';
 import { ClassicPlayer } from './components/ClassicPlayer';
+import { CommandPalette } from './components/CommandPalette';
 import { DesktopWindowBar } from './components/DesktopWindowBar';
 import { DiscoverPage } from './components/DiscoverPage';
 import { HeaderBar } from './components/HeaderBar';
@@ -45,12 +46,14 @@ import { MiniPlayer } from './components/MiniPlayer';
 import { PillsBar } from './components/PillsBar';
 import { SearchPage } from './components/SearchPage';
 import { SettingsPage } from './components/SettingsPage';
+import { SidebarNav } from './components/SidebarNav';
 import { SplashScreen } from './components/SplashScreen';
 import { EmptyLibraryState, ErrorBanner, LibrarySkeleton } from './components/StatusViews';
 import { SyncPage } from './components/SyncPage';
 import { TrackContextMenu } from './components/TrackContextMenu';
 import { TrackList } from './components/TrackList';
 import { TurntablePlayer } from './components/TurntablePlayer';
+import { UpNextSidebar } from './components/UpNextSidebar';
 import { UpNextStrip } from './components/UpNextStrip';
 import { WrappedPage } from './components/WrappedPage';
 
@@ -172,6 +175,14 @@ export default function App() {
   const [lyricsTrackKey, setLyricsTrackKey] = useState('');
   const [lyricsRetryCount, setLyricsRetryCount] = useState(0);
   const [updateStatus, setUpdateStatus] = useState({ status: 'idle' });
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(
+    () => localStorage.getItem('brio_sidebar_collapsed') === '1',
+  );
+  const [isUpNextOpen, setIsUpNextOpen] = useState(
+    () => localStorage.getItem('brio_upnext_open') === '1',
+  );
+  const [isPaletteOpen, setIsPaletteOpen] = useState(false);
+  const [settingsInitialTab, setSettingsInitialTab] = useState('themes');
 
   const historyRef = useRef(new RingBuffer(50));
   const activePageRef = useRef(activePage);
@@ -1064,6 +1075,12 @@ export default function App() {
 
   useEffect(() => {
     const onKeyDown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setIsPaletteOpen((prev) => !prev);
+        return;
+      }
+
       const tag = e.target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || e.target?.isContentEditable) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -1365,13 +1382,18 @@ export default function App() {
                 onAddTrack={handleAddTrack}
                 onSignIn={handleSignIn}
                 onSignOut={handleSignOut}
-                onOpenSettings={() => navigateTo('settings')}
-                onOpenSync={() => navigateTo('sync')}
                 onOpenHome={() => navigateTo('home')}
-                onOpenDiscover={() => navigateTo('discover')}
-                onOpenLibrary={() => navigateTo('library')}
                 onOpenSearch={() => navigateTo('search')}
-                activePage={activePage}
+                onOpenCommandPalette={() => setIsPaletteOpen(true)}
+                isUpNextOpen={isUpNextOpen}
+                upNextCount={playNextQueue.length}
+                onToggleUpNext={() => {
+                  setIsUpNextOpen((prev) => {
+                    const next = !prev;
+                    localStorage.setItem('brio_upnext_open', next ? '1' : '0');
+                    return next;
+                  });
+                }}
               />
             )}
           </div>
@@ -1428,10 +1450,29 @@ export default function App() {
               />
             </div>
           ) : (
-            <main className="flex-1 min-h-0 overflow-y-auto w-full px-4 sm:px-6 lg:px-8 py-6">
+            <div className="flex-1 min-h-0 flex">
+              <SidebarNav
+                activePage={activePage}
+                isCollapsed={isSidebarCollapsed}
+                onToggleCollapse={() => {
+                  setIsSidebarCollapsed((prev) => {
+                    const next = !prev;
+                    localStorage.setItem('brio_sidebar_collapsed', next ? '1' : '0');
+                    return next;
+                  });
+                }}
+                onNavigate={navigateTo}
+                customLibraries={customLibraries}
+                onSelectCollection={(collectionId) => {
+                  setActivePill(collectionId);
+                  navigateTo('library');
+                }}
+              />
+              <main className="flex-1 min-w-0 min-h-0 overflow-y-auto px-4 sm:px-6 lg:px-8 py-6">
                 {activePage === 'settings' && (
                   <SettingsPage
                     appVersion={import.meta.env.VITE_APP_VERSION}
+                    initialTab={settingsInitialTab}
                     youtubeSessionConnected={youtubeSessionConnected}
                     onConnectYouTubeSession={handleConnectYouTubeSession}
                     onClearYouTubeSession={handleClearYouTubeSession}
@@ -1593,17 +1634,19 @@ export default function App() {
                       }}
                     />
 
-                    <UpNextStrip
-                      queue={playNextQueue}
-                      onRemove={(removeIdx) =>
-                        setPlayNextQueue((prev) => prev.filter((_, idx) => idx !== removeIdx))
-                      }
-                      onClear={() => setPlayNextQueue([])}
-                      onPlayTrack={(track, idx) => {
-                        setPlayNextQueue((prev) => prev.filter((_, i) => i !== idx));
-                        playTrack(track);
-                      }}
-                    />
+                    <div className="md:hidden">
+                      <UpNextStrip
+                        queue={playNextQueue}
+                        onRemove={(removeIdx) =>
+                          setPlayNextQueue((prev) => prev.filter((_, idx) => idx !== removeIdx))
+                        }
+                        onClear={() => setPlayNextQueue([])}
+                        onPlayTrack={(track, idx) => {
+                          setPlayNextQueue((prev) => prev.filter((_, i) => i !== idx));
+                          playTrack(track);
+                        }}
+                      />
+                    </div>
 
                     {uxState === 'ready' && authError && (
                       <ErrorBanner
@@ -1657,6 +1700,25 @@ export default function App() {
                   </div>
                 )}
               </main>
+              <UpNextSidebar
+                isOpen={isUpNextOpen}
+                activeTrack={activeTrack}
+                queue={playNextQueue}
+                onClose={() => {
+                  setIsUpNextOpen(false);
+                  localStorage.setItem('brio_upnext_open', '0');
+                }}
+                onRemove={(removeIdx) =>
+                  setPlayNextQueue((prev) => prev.filter((_, idx) => idx !== removeIdx))
+                }
+                onClear={() => setPlayNextQueue([])}
+                onPlayTrack={(track, idx) => {
+                  setPlayNextQueue((prev) => prev.filter((_, i) => i !== idx));
+                  playTrack(track);
+                }}
+                onOpenExplore={() => navigateTo('discover')}
+              />
+            </div>
           )}
         </div>
 
@@ -1679,6 +1741,37 @@ export default function App() {
             <BottomNav activePage={activePage} onNavigate={navigateTo} />
           </>
         )}
+        <CommandPalette
+          isOpen={isPaletteOpen}
+          onClose={() => setIsPaletteOpen(false)}
+          tracks={tracks}
+          customLibraries={customLibraries}
+          hasActiveTrack={Boolean(activeTrack)}
+          isPlaying={isPlaying}
+          playerView={playerView}
+          onNavigate={navigateTo}
+          onOpenSettingsTab={(tabId) => {
+            setSettingsInitialTab(tabId);
+            navigateTo('settings');
+          }}
+          onSelectCollection={(collectionId) => {
+            setActivePill(collectionId);
+            navigateTo('library');
+          }}
+          onPlayTrack={playTrack}
+          onTogglePlay={handleTogglePlay}
+          onNext={handleNext}
+          onToggleUpNext={() => {
+            setIsUpNextOpen((prev) => {
+              const next = !prev;
+              localStorage.setItem('brio_upnext_open', next ? '1' : '0');
+              return next;
+            });
+          }}
+          onTogglePlayerView={() =>
+            setPlayerView((prev) => (prev === 'turntable' ? 'classic' : 'turntable'))
+          }
+        />
         <TrackContextMenu
           menu={contextMenu}
           isInLibrary={Boolean(
