@@ -337,6 +337,49 @@ export function parseSearchFirstArtistId(json) {
   return null;
 }
 
+export function parseSearchVideoCandidates(json, targetTitle = '', targetDurationSec = 0) {
+  const sections =
+    json?.contents?.tabbedSearchResultsRenderer?.tabs?.[0]?.tabRenderer?.content?.sectionListRenderer?.contents || [];
+  const normTarget = String(targetTitle || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const bannedPattern = /\b(lyric|lyrics|status|ringtone|teaser|trailer|shorts|8d audio|slowed|reverb)\b/i;
+
+  const scored = [];
+  const seen = new Set();
+
+  for (const sec of sections) {
+    const contents = sec?.musicShelfRenderer?.contents || [];
+    for (const c of contents.slice(0, 10)) {
+      const item = parseResponsiveItem(c?.musicResponsiveListItemRenderer);
+      if (!item?.videoId || seen.has(item.videoId)) continue;
+      seen.add(item.videoId);
+
+      // Reject short clips/teasers (< 45s) unless the song itself is short
+      if (item.durationSec > 0 && item.durationSec < 45 && !(targetDurationSec > 0 && targetDurationSec < 50)) {
+        continue;
+      }
+
+      let score = 0;
+      const titleStr = String(item.title || '');
+      const normItem = titleStr.toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (normTarget && (normItem.includes(normTarget) || normTarget.includes(normItem))) score += 30;
+      if (!bannedPattern.test(titleStr)) score += 20;
+      if (targetDurationSec > 0 && item.durationSec > 0) {
+        const diff = Math.abs(item.durationSec - targetDurationSec);
+        if (diff <= 15) score += 25;
+        else if (diff <= 45) score += 10;
+        else if (diff > 90) score -= 20;
+      }
+      scored.push({ videoId: item.videoId, score });
+    }
+  }
+
+  return scored.sort((a, b) => b.score - a.score).map((s) => s.videoId);
+}
+
+export function parseSearchFirstVideoId(json, targetTitle = '', targetDurationSec = 0) {
+  return parseSearchVideoCandidates(json, targetTitle, targetDurationSec)[0] || null;
+}
+
 export function parseMoodsGridResponse(json) {
   const sections =
     json?.contents?.singleColumnBrowseResultsRenderer?.tabs?.[0]?.tabRenderer?.content?.sectionListRenderer?.contents || [];

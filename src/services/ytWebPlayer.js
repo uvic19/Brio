@@ -205,6 +205,31 @@ export class YouTubeWebPlayer {
     }
   }
 
+  fadeToVolume(targetVol, durationMs = 600, onDone) {
+    if (this.fadeTimer) {
+      clearInterval(this.fadeTimer);
+      this.fadeTimer = null;
+    }
+    if (!this.isReady || !this.player?.setVolume) {
+      onDone?.();
+      return;
+    }
+    const startVol = typeof this.player.getVolume === 'function' ? this.player.getVolume() : this.volume;
+    const steps = Math.max(4, Math.round(durationMs / 50));
+    let step = 0;
+    this.fadeTimer = setInterval(() => {
+      step += 1;
+      const t = Math.min(1, step / steps);
+      const next = Math.round(startVol + (targetVol - startVol) * t);
+      this.player?.setVolume?.(Math.max(0, Math.min(100, next)));
+      if (t >= 1) {
+        clearInterval(this.fadeTimer);
+        this.fadeTimer = null;
+        onDone?.();
+      }
+    }, 50);
+  }
+
   getPlayerState() {
     if (!this.isReady || !this.player?.getPlayerState) return -1;
     return this.player.getPlayerState();

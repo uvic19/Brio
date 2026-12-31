@@ -223,9 +223,34 @@ export async function resolveYtmArtistId(artistName) {
   return browseId;
 }
 
-export async function fetchYtmVideoCounterpart(videoId) {
+export async function fetchYtmVideoCounterpart(trackOrId) {
+  const payload =
+    typeof trackOrId === 'string'
+      ? { videoId: trackOrId, title: '', artist: '', durationSec: 0 }
+      : {
+          videoId: trackOrId?.videoId || '',
+          title: trackOrId?.title || '',
+          artist: trackOrId?.artist || '',
+          durationSec: trackOrId?.durationSec || 0,
+        };
+  if (!payload.videoId) return [];
   if (typeof window !== 'undefined' && window.brioDesktop?.fetchYtmVideoCounterpart) {
-    return window.brioDesktop.fetchYtmVideoCounterpart(videoId);
+    const res = await window.brioDesktop.fetchYtmVideoCounterpart(payload);
+    return Array.isArray(res) ? res : res ? [res] : [];
+  }
+  return [];
+}
+
+export async function loadDesktopDeviceSettings() {
+  if (typeof window !== 'undefined' && window.brioDesktop?.getDeviceSettings) {
+    return window.brioDesktop.getDeviceSettings();
+  }
+  return null;
+}
+
+export async function saveDesktopDeviceSettings(patch) {
+  if (typeof window !== 'undefined' && window.brioDesktop?.saveDeviceSettings) {
+    return window.brioDesktop.saveDeviceSettings(patch);
   }
   return null;
 }

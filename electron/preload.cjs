@@ -22,6 +22,8 @@ contextBridge.exposeInMainWorld('brioDesktop', {
   createYtmPlaylist: (opts) => ipcRenderer.invoke('brio:ytm-playlist-create', opts),
   addToYtmPlaylist: (opts) => ipcRenderer.invoke('brio:ytm-playlist-add', opts),
   removeFromYtmPlaylist: (opts) => ipcRenderer.invoke('brio:ytm-playlist-remove', opts),
+  getDeviceSettings: () => ipcRenderer.invoke('brio:get-device-settings'),
+  saveDeviceSettings: (settings) => ipcRenderer.invoke('brio:save-device-settings', settings),
   checkForUpdates: () => ipcRenderer.invoke('brio:check-updates'),
   installUpdate: () => ipcRenderer.invoke('brio:install-update'),
   signInViaBrowser: () => ipcRenderer.invoke('brio:oauth-browser'),

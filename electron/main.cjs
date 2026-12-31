@@ -115,6 +115,17 @@ async function createWindow() {
     },
   });
 
+  if (!app.isPackaged) {
+    mainWindow.webContents.on('before-input-event', (_event, input) => {
+      if (
+        input.type === 'keyDown' &&
+        (input.key === 'F12' || (input.control && input.shift && input.key.toLowerCase() === 'i'))
+      ) {
+        mainWindow.webContents.toggleDevTools();
+      }
+    });
+  }
+
   const devUrl = process.env.VITE_DEV_SERVER_URL;
   if (devUrl) {
     await mainWindow.loadURL(`${devUrl.replace(/\/$/, '')}/app`);
@@ -318,10 +329,10 @@ async function resolveDirectAudioStream(videoId) {
   }
 
   try {
-    const vrEntry = await ytmClient.resolveAndroidVrAudioStream(videoId);
-    if (vrEntry?.url) {
-      streamCache.set(videoId, vrEntry);
-      return vrEntry;
+    const visionEntry = await ytmClient.resolveVisionOsAudioStream(videoId);
+    if (visionEntry?.url) {
+      streamCache.set(videoId, visionEntry);
+      return visionEntry;
     }
   } catch {
     // Fall back to youtubei.js below
@@ -392,11 +403,20 @@ function startStreamProxyServer() {
           res.end('Missing videoId');
           return;
         }
-        const entry = await resolveDirectAudioStream(videoId);
-        const headers = {};
-        if (req.headers.range) headers.Range = req.headers.range;
+        let entry = await resolveDirectAudioStream(videoId);
+        const buildUpstreamHeaders = (streamEntry) => {
+          const h = {};
+          if (req.headers.range) h.Range = req.headers.range;
+          if (streamEntry.userAgent) h['User-Agent'] = streamEntry.userAgent;
+          return h;
+        };
 
-        const upstream = await fetch(entry.url, { headers });
+        let upstream = await fetch(entry.url, { headers: buildUpstreamHeaders(entry) });
+        if ((upstream.status === 403 || upstream.status === 410) && streamCache.has(videoId)) {
+          streamCache.delete(videoId);
+          entry = await resolveDirectAudioStream(videoId);
+          upstream = await fetch(entry.url, { headers: buildUpstreamHeaders(entry) });
+        }
         if (!upstream.ok && upstream.status !== 206) {
           streamCache.delete(videoId);
           res.writeHead(upstream.status, corsHeaders);
@@ -592,11 +612,68 @@ ipcMain.handle('brio:ytm-mood', async (_event, { params, hl = 'en', gl = 'US' } 
   return parser.parseMoodResponse(json);
 });
 
-ipcMain.handle('brio:ytm-video-counterpart', async (_event, videoId) => {
-  if (!videoId) return null;
+ipcMain.handle('brio:ytm-video-counterpart', async (_event, payload) => {
+  const videoId = typeof payload === 'string' ? payload : payload?.videoId;
+  const title = typeof payload === 'object' ? payload?.title : '';
+  const artist = typeof payload === 'object' ? payload?.artist : '';
+  const durationSec = typeof payload === 'object' ? Number(payload?.durationSec || 0) : 0;
+  if (!videoId) return [];
   const parser = await ytmClient.getParser();
-  const json = await ytmClient.callWebRemix('next', { videoId, isAudioOnly: true });
-  return parser.parseNextVideoCounterpart(json);
+  const candidates = [];
+  const addId = (id) => {
+    if (id && id !== videoId && !candidates.includes(id)) candidates.push(id);
+  };
+
+  try {
+    const json = await ytmClient.callWebRemix('next', {
+      videoId,
+      isAudioOnly: true,
+      enablePersistentPlaylistPanel: true,
+    });
+    addId(parser.parseNextVideoCounterpart(json));
+  } catch {
+    // Fall through to YTM Videos tab search
+  }
+  if (title) {
+    try {
+      const q = `${title} ${String(artist || '').split(',')[0]}`.trim();
+      const searchJson = await ytmClient.callWebRemix('search', {
+        query: q,
+        params: 'EgWKAQIQAWoKEAkQChADEAUQBA%3D%3D',
+      });
+      const ids = parser.parseSearchVideoCandidates(searchJson, title, durationSec);
+      ids.forEach(addId);
+    } catch {
+      // Ignore search failure
+    }
+  }
+  return candidates;
+});
+
+function getDeviceSettingsPath() {
+  return path.join(app.getPath('userData'), 'device-settings.json');
+}
+
+ipcMain.handle('brio:get-device-settings', () => {
+  try {
+    const p = getDeviceSettingsPath();
+    if (!fs.existsSync(p)) return {};
+    return JSON.parse(fs.readFileSync(p, 'utf8')) || {};
+  } catch {
+    return {};
+  }
+});
+
+ipcMain.handle('brio:save-device-settings', (_event, nextSettings) => {
+  try {
+    const p = getDeviceSettingsPath();
+    const current = fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, 'utf8')) : {};
+    const merged = { ...current, ...(nextSettings || {}) };
+    fs.writeFileSync(p, JSON.stringify(merged, null, 2));
+    return merged;
+  } catch {
+    return null;
+  }
 });
 
 ipcMain.handle('brio:ytm-subscribe', async (_event, { channelId, subscribe = true } = {}) => {
