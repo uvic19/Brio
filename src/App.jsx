@@ -8,7 +8,8 @@ import {
   DEFAULT_THEME_ID,
   THEME_PRESETS,
 } from './config/themes';
-import { fetchTrackLyrics, findActiveLyricIndex } from './services/lyrics';
+import { DEFAULT_LYRICS_SOURCES, fetchTrackLyrics, findActiveLyricIndex } from './services/lyrics';
+import { fetchSkipSegments, findActiveSkipSegment } from './services/sponsorblock';
 import { shouldHoldPendingSeek } from './services/playbackTimeline';
 import {
   fetchPlaybackState,
@@ -32,8 +33,10 @@ import {
   fetchYtmUserPlaylists,
   getRuntimePlatform,
   getYouTubeSessionStatus,
+  loadDesktopDeviceSettings,
   removeFromYtmPlaylist,
   resolveYtmArtistId,
+  saveDesktopDeviceSettings,
   updateDesktopTray,
 } from './services/nativeBridge';
 import { NativeAudioPlayer } from './services/nativeAudioPlayer';
@@ -186,9 +189,54 @@ export default function App() {
   const [youtubeSessionConnected, setYouTubeSessionConnected] = useState(false);
   const [lyricsStatus, setLyricsStatus] = useState('empty');
   const [lyricsKind, setLyricsKind] = useState('empty');
+  const [lyricsSource, setLyricsSource] = useState('');
   const [lyricsLines, setLyricsLines] = useState([]);
   const [lyricsTrackKey, setLyricsTrackKey] = useState('');
   const [lyricsRetryCount, setLyricsRetryCount] = useState(0);
+  const [crossfadeConfig, setCrossfadeConfig] = useState(() => {
+    try {
+      const p = JSON.parse(localStorage.getItem('brio_crossfade_v1') || 'null');
+      return p && typeof p === 'object' ? p : { enabled: true, durationSec: 4, curve: 'silk' };
+    } catch {
+      return { enabled: true, durationSec: 4, curve: 'silk' };
+    }
+  });
+  const [sponsorBlockEnabled, setSponsorBlockEnabled] = useState(
+    () => localStorage.getItem('brio_sponsorblock_v1') === '1',
+  );
+  const [lyricsSources, setLyricsSources] = useState(() => {
+    try {
+      const p = JSON.parse(localStorage.getItem('brio_lyrics_sources_v1') || 'null');
+      return Array.isArray(p) && p.length > 0 ? p : DEFAULT_LYRICS_SOURCES;
+    } catch {
+      return DEFAULT_LYRICS_SOURCES;
+    }
+  });
+  const [translationConfig, setTranslationConfig] = useState(() => {
+    try {
+      const p = JSON.parse(localStorage.getItem('brio_lyrics_trans_cfg_v1') || 'null');
+      return p && typeof p === 'object' ? p : { enabled: false, targetLang: 'en', fallbackLang: 'none' };
+    } catch {
+      return { enabled: false, targetLang: 'en', fallbackLang: 'none' };
+    }
+  });
+  const [lyricOffsets, setLyricOffsets] = useState(() => {
+    try {
+      const p = JSON.parse(localStorage.getItem('brio_lyric_offsets_v1') || '{}');
+      return p && typeof p === 'object' ? p : {};
+    } catch {
+      return {};
+    }
+  });
+  const skipSegmentsRef = useRef([]);
+  const crossfadeTriggeredForRef = useRef('');
+  const crossfadeConfigRef = useRef(crossfadeConfig);
+  crossfadeConfigRef.current = crossfadeConfig;
+  const sponsorBlockRef = useRef(sponsorBlockEnabled);
+  sponsorBlockRef.current = sponsorBlockEnabled;
+  const playNextQueueRef = useRef(playNextQueue);
+  playNextQueueRef.current = playNextQueue;
+  const rotationHeapRef = useRef(null);
   const [updateStatus, setUpdateStatus] = useState({ status: 'idle' });
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(
     () => localStorage.getItem('brio_sidebar_collapsed') === '1',
@@ -464,14 +512,19 @@ export default function App() {
     tracks[0] ||
     null;
   const isSpotlit = Boolean(activeTrack?.spotlightUntil && activeTrack.spotlightUntil > Date.now());
+  const activeLyricOffsetMs = activeTrack?.videoId ? lyricOffsets[activeTrack.videoId] || 0 : 0;
   const activeLyricIndex = useMemo(
-    () => lyricsKind === 'synced' ? findActiveLyricIndex(lyricsLines, positionSec * 1000) : -1,
-    [lyricsKind, lyricsLines, positionSec]
+    () =>
+      lyricsKind === 'synced' || lyricsKind === 'syllable' || lyricsKind === 'word'
+        ? findActiveLyricIndex(lyricsLines, positionSec * 1000 + activeLyricOffsetMs)
+        : -1,
+    [activeLyricOffsetMs, lyricsKind, lyricsLines, positionSec]
   );
   useEffect(() => {
     if (!['player', 'lyrics'].includes(activePage) || !activeTrack) {
       setLyricsStatus('empty');
       setLyricsKind('empty');
+      setLyricsSource('');
       setLyricsLines([]);
       setLyricsTrackKey('');
       return undefined;
@@ -482,6 +535,7 @@ export default function App() {
     const cached = lyricsCacheRef.current.get(cacheKey);
     if (cached) {
       setLyricsKind(cached.kind);
+      setLyricsSource(cached.sourceLabel || '');
       setLyricsLines(cached.lines);
       setLyricsStatus(cached.kind === 'empty' ? 'empty' : 'ready');
       return undefined;
@@ -490,12 +544,14 @@ export default function App() {
     const controller = new AbortController();
     setLyricsStatus('loading');
     setLyricsKind('empty');
+    setLyricsSource('');
     setLyricsLines([]);
-    fetchTrackLyrics(activeTrack, { signal: controller.signal })
+    fetchTrackLyrics(activeTrack, { signal: controller.signal, sources: lyricsSources })
       .then((result) => {
         if (controller.signal.aborted) return;
         lyricsCacheRef.current.set(cacheKey, result);
         setLyricsKind(result.kind);
+        setLyricsSource(result.sourceLabel || '');
         setLyricsLines(result.lines);
         setLyricsStatus(result.kind === 'empty' ? 'empty' : 'ready');
       })
@@ -506,7 +562,47 @@ export default function App() {
       });
 
     return () => controller.abort();
-  }, [activePage, activeTrack, lyricsRetryCount]);
+  }, [activePage, activeTrack, lyricsRetryCount, lyricsSources]);
+
+  useEffect(() => {
+    ytPlayerRef.current?.setCrossfadeConfig?.(crossfadeConfig);
+  }, [crossfadeConfig]);
+
+  useEffect(() => {
+    if (getRuntimePlatform() !== 'electron') return;
+    loadDesktopDeviceSettings().then((saved) => {
+      if (!saved || typeof saved !== 'object') return;
+      if (saved.crossfadeConfig) {
+        setCrossfadeConfig(saved.crossfadeConfig);
+        localStorage.setItem('brio_crossfade_v1', JSON.stringify(saved.crossfadeConfig));
+      }
+      if (typeof saved.sponsorBlockEnabled === 'boolean') {
+        setSponsorBlockEnabled(saved.sponsorBlockEnabled);
+        localStorage.setItem('brio_sponsorblock_v1', saved.sponsorBlockEnabled ? '1' : '0');
+      }
+      if (Array.isArray(saved.lyricsSources) && saved.lyricsSources.length > 0) {
+        setLyricsSources(saved.lyricsSources);
+        localStorage.setItem('brio_lyrics_sources_v1', JSON.stringify(saved.lyricsSources));
+      }
+      if (saved.translationConfig) {
+        setTranslationConfig(saved.translationConfig);
+        localStorage.setItem('brio_lyrics_trans_cfg_v1', JSON.stringify(saved.translationConfig));
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    skipSegmentsRef.current = [];
+    crossfadeTriggeredForRef.current = '';
+    if (!sponsorBlockEnabled || !activeTrack?.videoId) return undefined;
+    let cancelled = false;
+    fetchSkipSegments(activeTrack.videoId, activeTrack.durationSec || 0).then((segs) => {
+      if (!cancelled) skipSegmentsRef.current = segs;
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTrack?.durationSec, activeTrack?.videoId, sponsorBlockEnabled]);
 
   useEffect(() => {
     let isCancelled = false;
@@ -724,6 +820,63 @@ export default function App() {
             } else {
               pendingSeekRef.current = null;
               setPositionSec(ytTime);
+
+              if (sponsorBlockRef.current && skipSegmentsRef.current.length > 0) {
+                const seg = findActiveSkipSegment(skipSegmentsRef.current, ytTime);
+                if (seg) {
+                  ytPlayerRef.current?.seekTo?.(seg.end);
+                  setPositionSec(seg.end);
+                }
+              }
+
+              const liveDur = activeTrackRef.current?.durationSec || ytPlayerRef.current?.getDuration?.() || 0;
+              const cf = crossfadeConfigRef.current;
+              const platformNow = getRuntimePlatform();
+              const activeId = activeTrackRef.current?.videoId || '';
+              const isPlayerSyncedToActive =
+                platformNow !== 'electron' ||
+                ytPlayerRef.current?.getPlayingVideoId?.() === activeId;
+
+              const canDualDeckCrossfade =
+                platformNow === 'electron' && !ytPlayerRef.current?.usingFallback;
+
+              if (
+                canDualDeckCrossfade &&
+                isPlayerSyncedToActive &&
+                cf?.enabled &&
+                liveDur > cf.durationSec + 10 &&
+                ytTime >= liveDur - (cf.durationSec + 8)
+              ) {
+                const upcoming = playNextQueueRef.current?.[0] || rotationHeapRef.current?.peek?.();
+                if (upcoming?.videoId && upcoming.videoId !== activeId) {
+                  ytPlayerRef.current?.prefetch?.(upcoming.videoId);
+                }
+              }
+
+              if (
+                cf?.enabled &&
+                isPlayerSyncedToActive &&
+                liveDur > cf.durationSec + 6 &&
+                ytTime >= liveDur - cf.durationSec &&
+                ytTime < liveDur - 0.5 &&
+                crossfadeTriggeredForRef.current !== activeId
+              ) {
+                crossfadeTriggeredForRef.current = activeId;
+                if (canDualDeckCrossfade) {
+                  handleNextRef.current?.();
+                } else if (ytPlayerRef.current?.fadeToVolume || ytPlayerRef.current?.fallbackPlayer?.fadeToVolume) {
+                  // Single-deck IFrame (Web or Electron fallback): fade out smoothly and let onEnded advance once.
+                  const target = ytPlayerRef.current?.fadeToVolume
+                    ? ytPlayerRef.current
+                    : ytPlayerRef.current.fallbackPlayer;
+                  const restoreVol = volume;
+                  target.fadeToVolume(0, cf.durationSec * 1000, () => {
+                    setTimeout(() => {
+                      target.fadeToVolume?.(restoreVol, 1200);
+                    }, 350);
+                  });
+                }
+              }
             }
           }
         } else {
@@ -745,6 +898,7 @@ export default function App() {
     () => new SmartRotationHeap(tracks, { pill: activePill }),
     [tracks, activePill]
   );
+  rotationHeapRef.current = rotationHeap;
 
   const filteredTracks = useMemo(() => {
     const now = Date.now();
@@ -1597,8 +1751,22 @@ export default function App() {
               track={activeTrack}
               status={lyricsStatus}
               lyricsKind={lyricsKind}
+              lyricsSource={lyricsSource}
               lyrics={lyricsLines}
               activeLineIndex={activeLyricIndex}
+              positionSec={positionSec}
+              translationEnabled={translationConfig.enabled}
+              translationLang={translationConfig.targetLang}
+              translationFallbackLang={translationConfig.fallbackLang}
+              lyricOffsetMs={activeLyricOffsetMs}
+              onChangeLyricOffset={(nextOffset) => {
+                if (!activeTrack?.videoId) return;
+                setLyricOffsets((prev) => {
+                  const next = { ...prev, [activeTrack.videoId]: nextOffset };
+                  localStorage.setItem('brio_lyric_offsets_v1', JSON.stringify(next));
+                  return next;
+                });
+              }}
               onBack={() => navigateTo('player')}
               onRetry={() => setLyricsRetryCount((count) => count + 1)}
               onSeek={handleSeek}
@@ -1718,6 +1886,44 @@ export default function App() {
                     onOpenSync={() => navigateTo('sync')}
                     onOpenWrapped={() => navigateTo('wrapped')}
                     onOpenInfo={() => navigateTo('info')}
+                    crossfadeConfig={crossfadeConfig}
+                    onChangeCrossfadeConfig={(next) => {
+                      setCrossfadeConfig(next);
+                      localStorage.setItem('brio_crossfade_v1', JSON.stringify(next));
+                      saveDesktopDeviceSettings({ crossfadeConfig: next });
+                    }}
+                    audioEngineStatus={
+                      getRuntimePlatform() === 'electron'
+                        ? ytPlayerRef.current?.usingFallback
+                          ? 'YouTube IFrame Fallback (stream restricted)'
+                          : ytPlayerRef.current?.getPlayingVideoId?.()
+                          ? `Dual-Deck Web Audio (${crossfadeConfig.curve})`
+                          : 'Dual-Deck Web Audio (ready)'
+                        : 'Web YouTube IFrame (single-deck fade)'
+                    }
+                    sponsorBlockEnabled={sponsorBlockEnabled}
+                    onToggleSponsorBlock={(next) => {
+                      setSponsorBlockEnabled(next);
+                      localStorage.setItem('brio_sponsorblock_v1', next ? '1' : '0');
+                      saveDesktopDeviceSettings({ sponsorBlockEnabled: next });
+                    }}
+                    hiddenArtists={hiddenArtists}
+                    onUnhideArtist={(id) => handleToggleHideArtist(id)}
+                    chartsCountry={localStorage.getItem('brio_charts_country') || 'ZZ'}
+                    onChangeChartsCountry={(code) => localStorage.setItem('brio_charts_country', code)}
+                    lyricsSources={lyricsSources}
+                    onChangeLyricsSources={(next) => {
+                      setLyricsSources(next);
+                      lyricsCacheRef.current.clear();
+                      localStorage.setItem('brio_lyrics_sources_v1', JSON.stringify(next));
+                      saveDesktopDeviceSettings({ lyricsSources: next });
+                    }}
+                    translationConfig={translationConfig}
+                    onChangeTranslationConfig={(next) => {
+                      setTranslationConfig(next);
+                      localStorage.setItem('brio_lyrics_trans_cfg_v1', JSON.stringify(next));
+                      saveDesktopDeviceSettings({ translationConfig: next });
+                    }}
                     onCheckForUpdates={handleCheckForUpdates}
                     onInstallUpdate={handleInstallUpdate}
                   />

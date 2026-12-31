@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import {
+  ArrowDown,
   ArrowLeft,
+  ArrowUp,
   BarChart3,
   BookOpen,
   ChevronRight,
@@ -11,6 +13,7 @@ import {
   Globe,
   Info,
   Keyboard,
+  Languages,
   LayoutGrid,
   Mic2,
   Palette,
@@ -25,6 +28,8 @@ import {
 } from 'lucide-react';
 import { ENABLE_YOUTUBE_SESSION_CONTROLS } from '../config/featureFlags';
 import { THEME_PRESETS } from '../config/themes';
+import { DEFAULT_LYRICS_SOURCES } from '../services/lyrics';
+import { TRANSLATION_LANGUAGES } from '../services/lyricsTranslate';
 import { getRuntimePlatform } from '../services/nativeBridge';
 
 const SETTINGS_TABS = [
@@ -116,6 +121,19 @@ export function SettingsPage({
   onOpenSync,
   onOpenWrapped,
   onOpenInfo,
+  crossfadeConfig = { enabled: true, durationSec: 4, curve: 'silk' },
+  onChangeCrossfadeConfig,
+  audioEngineStatus = '',
+  sponsorBlockEnabled = true,
+  onToggleSponsorBlock,
+  hiddenArtists = [],
+  onUnhideArtist,
+  chartsCountry = 'ZZ',
+  onChangeChartsCountry,
+  lyricsSources = DEFAULT_LYRICS_SOURCES,
+  onChangeLyricsSources,
+  translationConfig = { enabled: false, targetLang: 'en', fallbackLang: 'none' },
+  onChangeTranslationConfig,
   updateStatus,
   onCheckForUpdates,
   onInstallUpdate,
@@ -379,17 +397,114 @@ export function SettingsPage({
 
       {showTabContent('audio') && (
         <SettingsSection title="Audio &amp; Crossfade">
+          {audioEngineStatus && (
+            <SettingsRow
+              icon={Info}
+              title="Active Audio Engine"
+              description={audioEngineStatus}
+            />
+          )}
           <SettingsRow
             icon={SlidersHorizontal}
-            title="Crossfade Curve"
-            description="Dual-deck transitions (Even Fade, Silk Curve, Beat Swap) with micro-fades on Electron &amp; Android"
-            badge="Phase 4"
+            title="Smooth Crossfade"
+            description="Overlap song endings &amp; starts with micro-fades on Electron (Web uses YouTube IFrame)"
+            right={
+              <button
+                type="button"
+                onClick={() =>
+                  onChangeCrossfadeConfig?.({
+                    ...crossfadeConfig,
+                    enabled: !crossfadeConfig.enabled,
+                  })
+                }
+                className={`skin-pill px-3.5 py-1.5 text-xs font-semibold border cursor-pointer ${
+                  crossfadeConfig.enabled
+                    ? 'bg-[var(--accent)] text-[#070709] border-[var(--accent)]'
+                    : 'bg-white/6 text-[var(--text-dim)] border-white/12'
+                }`}
+              >
+                {crossfadeConfig.enabled ? 'On' : 'Off'}
+              </button>
+            }
           />
+
+          {crossfadeConfig.enabled && (
+            <>
+              <SettingsRow
+                title="Crossfade Duration"
+                description="Overlap window before track end"
+                right={
+                  <div className="flex items-center gap-3">
+                    <input
+                      type="range"
+                      min={1}
+                      max={12}
+                      step={1}
+                      value={crossfadeConfig.durationSec}
+                      onChange={(e) =>
+                        onChangeCrossfadeConfig?.({
+                          ...crossfadeConfig,
+                          durationSec: Number(e.target.value),
+                        })
+                      }
+                      aria-label="Crossfade duration seconds"
+                      className="w-28 accent-[var(--accent)] cursor-pointer"
+                    />
+                    <span className="font-mono-num text-xs text-[var(--accent)] w-7 text-right">
+                      {crossfadeConfig.durationSec}s
+                    </span>
+                  </div>
+                }
+              />
+
+              <SettingsRow
+                title="Crossfade Curve"
+                description="Even Fade (linear), Silk Curve (smoothstep), or Beat Swap (bass crossover)"
+                right={
+                  <div className="inline-flex p-1 rounded-full bg-white/[0.04] border border-white/10 gap-1 flex-wrap">
+                    {[
+                      { id: 'even', label: 'Even Fade' },
+                      { id: 'silk', label: 'Silk Curve' },
+                      { id: 'beatswap', label: 'Beat Swap' },
+                    ].map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() =>
+                          onChangeCrossfadeConfig?.({ ...crossfadeConfig, curve: opt.id })
+                        }
+                        className={`skin-pill px-2.5 py-1 text-xs cursor-pointer transition-colors ${
+                          crossfadeConfig.curve === opt.id
+                            ? 'bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent-border)]'
+                            : 'text-[var(--text-dim)] hover:text-[var(--text)]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                }
+              />
+            </>
+          )}
+
           <SettingsRow
             icon={Sparkles}
             title="SponsorBlock Non-Music Skip"
-            description="Automatically skip talking intros and skits in music videos"
-            badge="Phase 4"
+            description="Automatically jump over talking intros, skits &amp; sponsor breaks in music videos"
+            right={
+              <button
+                type="button"
+                onClick={() => onToggleSponsorBlock?.(!sponsorBlockEnabled)}
+                className={`skin-pill px-3.5 py-1.5 text-xs font-semibold border cursor-pointer ${
+                  sponsorBlockEnabled
+                    ? 'bg-[var(--accent)] text-[#070709] border-[var(--accent)]'
+                    : 'bg-white/6 text-[var(--text-dim)] border-white/12'
+                }`}
+              >
+                {sponsorBlockEnabled ? 'On' : 'Off'}
+              </button>
+            }
           />
         </SettingsSection>
       )}
@@ -397,22 +512,167 @@ export function SettingsPage({
       {showTabContent('lyrics') && (
         <SettingsSection title="Live Lyrics">
           <SettingsRow
-            icon={Mic2}
-            title="Lyrics Sources &amp; Translation"
-            description="Reorderable Syllable Sweep / Word Sync / Line Sync sources, Translate into &amp; Fallback language, and Snap to Live"
-            badge="Phase 5"
+            icon={Languages}
+            title="Auto-Translate Lyrics"
+            description="Translate via Unison with Google fallback when viewing Live Lyrics"
+            right={
+              <button
+                type="button"
+                onClick={() =>
+                  onChangeTranslationConfig?.({
+                    ...translationConfig,
+                    enabled: !translationConfig.enabled,
+                  })
+                }
+                className={`skin-pill px-3.5 py-1.5 text-xs font-semibold border cursor-pointer ${
+                  translationConfig.enabled
+                    ? 'bg-[var(--accent)] text-[#070709] border-[var(--accent)]'
+                    : 'bg-white/6 text-[var(--text-dim)] border-white/12'
+                }`}
+              >
+                {translationConfig.enabled ? 'On' : 'Off'}
+              </button>
+            }
           />
+
+          <SettingsRow
+            title="Translate Into"
+            description="Primary language for translated lyric lines"
+            right={
+              <select
+                value={translationConfig.targetLang}
+                onChange={(e) =>
+                  onChangeTranslationConfig?.({ ...translationConfig, targetLang: e.target.value })
+                }
+                aria-label="Primary translation language"
+                className="skin-pill bg-[var(--surface)] border border-white/14 px-3 py-1.5 text-xs text-[var(--text)] cursor-pointer"
+              >
+                {TRANSLATION_LANGUAGES.filter((l) => l.code !== 'none').map((lang) => (
+                  <option key={lang.code} value={lang.code} className="bg-[#0e0e12] text-white">
+                    {lang.label}
+                  </option>
+                ))}
+              </select>
+            }
+          />
+
+          <SettingsRow
+            title="Fallback Translation Language"
+            description="Used when the song is already in your main translation language"
+            right={
+              <select
+                value={translationConfig.fallbackLang}
+                onChange={(e) =>
+                  onChangeTranslationConfig?.({ ...translationConfig, fallbackLang: e.target.value })
+                }
+                aria-label="Fallback translation language"
+                className="skin-pill bg-[var(--surface)] border border-white/14 px-3 py-1.5 text-xs text-[var(--text)] cursor-pointer"
+              >
+                {TRANSLATION_LANGUAGES.map((lang) => (
+                  <option key={lang.code} value={lang.code} className="bg-[#0e0e12] text-white">
+                    {lang.label}
+                  </option>
+                ))}
+              </select>
+            }
+          />
+
+          <div className="px-4 py-3.5 space-y-2.5">
+            <div className="flex items-center gap-2.5">
+              <Mic2 className="w-4 h-4 text-[var(--accent)]" />
+              <p className="text-sm font-medium text-[var(--text)]">Lyrics Sources Priority</p>
+            </div>
+            <div className="space-y-1.5">
+              {lyricsSources.map((src, idx) => (
+                <div
+                  key={src.id}
+                  className="flex items-center justify-between gap-3 px-3 py-2 rounded-xl bg-white/[0.03] border border-white/[0.06]"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = lyricsSources.map((s, i) =>
+                          i === idx ? { ...s, enabled: !s.enabled } : s,
+                        );
+                        onChangeLyricsSources?.(next);
+                      }}
+                      className={`skin-pill px-2.5 py-0.5 text-[11px] font-semibold cursor-pointer ${
+                        src.enabled
+                          ? 'bg-[var(--accent)] text-[#070709]'
+                          : 'bg-white/10 text-[var(--text-faint)]'
+                      }`}
+                    >
+                      {src.enabled ? 'On' : 'Off'}
+                    </button>
+                    <span className="text-xs font-medium text-[var(--text)] truncate">{src.label}</span>
+                    <span className="text-[11px] text-[var(--text-dim)] truncate">{src.tier}</span>
+                  </div>
+
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      disabled={idx === 0}
+                      onClick={() => {
+                        if (idx === 0) return;
+                        const next = [...lyricsSources];
+                        [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
+                        onChangeLyricsSources?.(next);
+                      }}
+                      aria-label={`Move ${src.label} up`}
+                      className="p-1 rounded-lg text-[var(--text-dim)] hover:text-[var(--text)] disabled:opacity-30 cursor-pointer"
+                    >
+                      <ArrowUp className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={idx === lyricsSources.length - 1}
+                      onClick={() => {
+                        if (idx === lyricsSources.length - 1) return;
+                        const next = [...lyricsSources];
+                        [next[idx + 1], next[idx]] = [next[idx], next[idx + 1]];
+                        onChangeLyricsSources?.(next);
+                      }}
+                      aria-label={`Move ${src.label} down`}
+                      className="p-1 rounded-lg text-[var(--text-dim)] hover:text-[var(--text)] disabled:opacity-30 cursor-pointer"
+                    >
+                      <ArrowDown className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
         </SettingsSection>
       )}
 
       {showTabContent('filters') && (
         <SettingsSection title="Filters &amp; Hidden">
-          <SettingsRow
-            icon={EyeOff}
-            title="Hidden Artists &amp; Home Sections"
-            description="Manage artists hidden from Artist pages and sections hidden from Home"
-            badge="Phase 3"
-          />
+          {hiddenArtists.length === 0 ? (
+            <SettingsRow
+              icon={EyeOff}
+              title="Hidden Artists"
+              description="No hidden artists. Use Hide Artist on any Artist Page to filter them out."
+            />
+          ) : (
+            hiddenArtists.map((artistId) => (
+              <SettingsRow
+                key={artistId}
+                icon={EyeOff}
+                title={artistId}
+                description="Hidden artist"
+                right={
+                  <button
+                    type="button"
+                    onClick={() => onUnhideArtist?.(artistId)}
+                    className="skin-pill px-3 py-1 text-xs font-medium bg-white/8 border border-white/12 text-[var(--text)] hover:bg-white/14 cursor-pointer"
+                  >
+                    Unhide
+                  </button>
+                }
+              />
+            ))
+          )}
         </SettingsSection>
       )}
 
@@ -507,9 +767,31 @@ export function SettingsPage({
         <SettingsSection title="General &amp; Desktop">
           <SettingsRow
             icon={Globe}
-            title="Charts &amp; Song Info Region"
-            description="Localized YouTube Music charts and Explore feeds"
-            badge="Phase 3"
+            title="Charts &amp; Explore Region"
+            description="Default country for Charts and Top Songs in Explore"
+            right={
+              <select
+                value={chartsCountry}
+                onChange={(e) => onChangeChartsCountry?.(e.target.value)}
+                aria-label="Charts and Explore region"
+                className="skin-pill bg-[var(--surface)] border border-white/14 px-3 py-1.5 text-xs text-[var(--text)] cursor-pointer"
+              >
+                {[
+                  { code: 'ZZ', label: 'Global' },
+                  { code: 'IN', label: 'India' },
+                  { code: 'US', label: 'United States' },
+                  { code: 'GB', label: 'United Kingdom' },
+                  { code: 'JP', label: 'Japan' },
+                  { code: 'KR', label: 'South Korea' },
+                  { code: 'DE', label: 'Germany' },
+                  { code: 'BR', label: 'Brazil' },
+                ].map((c) => (
+                  <option key={c.code} value={c.code} className="bg-[#0e0e12] text-white">
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+            }
           />
         </SettingsSection>
       )}
