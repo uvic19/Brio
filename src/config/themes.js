@@ -3,43 +3,67 @@ export const THEME_PRESETS = {
     id: 'coral',
     label: 'Coral',
     accent: '#FDA4AF',
-    accentSoft: 'rgba(253, 164, 175, 0.16)',
-    accentBorder: 'rgba(253, 164, 175, 0.42)',
+    accentSoft: 'rgba(253, 164, 175, 0.10)',
+    accentBorder: 'rgba(253, 164, 175, 0.22)',
   },
   mint: {
     id: 'mint',
     label: 'Mint',
     accent: '#6EE7B7',
-    accentSoft: 'rgba(110, 231, 183, 0.16)',
-    accentBorder: 'rgba(110, 231, 183, 0.42)',
+    accentSoft: 'rgba(110, 231, 183, 0.10)',
+    accentBorder: 'rgba(110, 231, 183, 0.22)',
   },
   lilac: {
     id: 'lilac',
     label: 'Lilac',
     accent: '#D8B4FE',
-    accentSoft: 'rgba(216, 180, 254, 0.16)',
-    accentBorder: 'rgba(216, 180, 254, 0.42)',
+    accentSoft: 'rgba(216, 180, 254, 0.10)',
+    accentBorder: 'rgba(216, 180, 254, 0.22)',
   },
 };
 
 export const SKIN_PRESETS = {
-  obsidian: {
-    id: 'obsidian',
-    label: 'Liquid Glass',
-    tagline: 'Apple Music-inspired smoked glass, soft radii, ambient orbs',
+  brio: {
+    id: 'brio',
+    label: 'Brio Default',
+    tagline: 'Obsidian Precision — pure black canvas, frosted glass & neon-pastel',
+    previewBg: '#000000',
+    previewSurface: '#181818',
+    previewAccent: '#6EE7B7',
+    defaultThemeId: 'mint',
   },
   spotify: {
     id: 'spotify',
-    label: 'Pitch Streamer',
-    tagline: 'Spotify-inspired pure black canvas, dense tiles, high-contrast rows',
+    label: 'Spotify',
+    tagline: 'Charcoal #121212 stage, pitch-black rail, crisp cards & signature green',
+    previewBg: '#121212',
+    previewSurface: '#242424',
+    previewAccent: '#1DB954',
+    defaultThemeId: 'custom',
+    defaultCustomColor: '#1DB954',
   },
-  vinyl: {
-    id: 'vinyl',
-    label: 'Analog Studio',
-    tagline: 'Hardware-inspired matte charcoal, sharp geometry, warm mono telemetry',
+  apple: {
+    id: 'apple',
+    label: 'Apple Music',
+    tagline: 'Translucent smoked glass, soft 14px corners & vibrant coral-red',
+    previewBg: '#1C1C1E',
+    previewSurface: '#2C2C2E',
+    previewAccent: '#FA243C',
+    defaultThemeId: 'custom',
+    defaultCustomColor: '#FA243C',
+  },
+  ytmusic: {
+    id: 'ytmusic',
+    label: 'YouTube Music',
+    tagline: 'Pitch #030303 stage, crisp hairline borders & YouTube red',
+    previewBg: '#030303',
+    previewSurface: '#161616',
+    previewAccent: '#FF0033',
+    defaultThemeId: 'custom',
+    defaultCustomColor: '#FF0033',
   },
 };
 
 export const DEFAULT_THEME_ID = 'mint';
 export const DEFAULT_CUSTOM_THEME_COLOR = '#38BDF8';
-export const DEFAULT_SKIN_ID = 'spotify';
+export const DEFAULT_SKIN_ID = 'brio';

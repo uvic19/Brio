@@ -151,12 +151,12 @@ export function HeaderBar({
   };
 
   return (
-    <header className="shrink-0 relative z-50 w-full liquid-glass rounded-none border-x-0 border-t-0 px-4 sm:px-6 lg:px-8 py-2.5 sm:py-0 sm:h-14 flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-3 gap-y-2.5">
+    <header className="shrink-0 relative z-50 w-full liquid-glass rounded-none border-x-0 border-t-0 px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-3">
       <button
         type="button"
         onClick={onOpenHome}
         aria-label="Go to Home"
-        className="order-1 md:hidden flex items-center gap-2.5 shrink-0 cursor-pointer hover:opacity-90 transition-opacity"
+        className="md:hidden flex items-center gap-2 shrink-0 cursor-pointer hover:opacity-90 transition-opacity"
       >
         <img
           src={`${import.meta.env.BASE_URL}brio-icon-dark.png`}
@@ -165,10 +165,10 @@ export function HeaderBar({
           height={28}
           className="w-7 h-7 rounded-lg object-cover"
         />
-        <span className="font-display text-lg font-bold tracking-[-0.02em]">Brio</span>
+        <span className="type-heading">Brio</span>
       </button>
 
-      <div ref={searchWrapRef} className="order-3 basis-full sm:order-2 sm:basis-auto relative sm:flex-1 sm:max-w-lg flex items-center gap-2">
+      <div ref={searchWrapRef} className="hidden sm:flex relative flex-1 max-w-lg items-center gap-2">
         <div className="relative flex-1">
         <Search className="w-4 h-4 text-[var(--text-dim)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
         <input
@@ -207,7 +207,7 @@ export function HeaderBar({
             }}
             aria-label="View all search results"
             title="View all search results"
-            className="absolute right-1.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent-border)] grid place-items-center cursor-pointer hover:opacity-90"
+            className="absolute right-1.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-[var(--accent)] text-[#070709] grid place-items-center cursor-pointer hover:opacity-90"
           >
             <Search className="w-3 h-3" />
           </button>
@@ -276,7 +276,18 @@ export function HeaderBar({
         )}
       </div>
 
-      <div className="order-2 sm:order-3 flex items-center gap-2 shrink-0">
+      <div className="flex items-center gap-2 shrink-0">
+        {onOpenSearch && (
+          <button
+            type="button"
+            onClick={onOpenSearch}
+            aria-label="Search library or YouTube Music"
+            title="Search"
+            className="sm:hidden w-9 h-9 rounded-full bg-white/[0.06] border border-white/12 grid place-items-center text-[var(--text-dim)] hover:text-[var(--text)] cursor-pointer"
+          >
+            <Search className="w-4 h-4" />
+          </button>
+        )}
         {isCheckingAuth && hasCachedSession && !user ? (
           <div className="w-24 h-8 rounded-full bg-white/10 animate-pulse" aria-label="Loading account" />
         ) : user ? (

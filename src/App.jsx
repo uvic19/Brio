@@ -6,6 +6,7 @@ import {
   DEFAULT_CUSTOM_THEME_COLOR,
   DEFAULT_SKIN_ID,
   DEFAULT_THEME_ID,
+  SKIN_PRESETS,
   THEME_PRESETS,
 } from './config/themes';
 import { DEFAULT_LYRICS_SOURCES, fetchTrackLyrics, findActiveLyricIndex } from './services/lyrics';
@@ -165,7 +166,9 @@ export default function App() {
   const [tracks, setTracks] = useState(loadCachedTracks);
   const [activePage, setActivePage] = useState(getPageFromHash);
   const [uxState, setUxState] = useState('ready');
-  const skinId = DEFAULT_SKIN_ID;
+  const [skinId, setSkinId] = useState(() =>
+    SKIN_PRESETS[initialPrefs.skinId] ? initialPrefs.skinId : DEFAULT_SKIN_ID,
+  );
   const [themeId, setThemeId] = useState(initialPrefs.themeId);
   const [customThemeColor, setCustomThemeColor] = useState(initialPrefs.customThemeColor);
   const [playerView, setPlayerView] = useState(initialPrefs.playerView);
@@ -390,8 +393,8 @@ export default function App() {
     root.setAttribute('data-skin', skinId);
     if (themeId === 'custom') {
       root.style.setProperty('--accent', customThemeColor);
-      root.style.setProperty('--accent-soft', hexToRgba(customThemeColor, 0.16));
-      root.style.setProperty('--accent-border', hexToRgba(customThemeColor, 0.42));
+      root.style.setProperty('--accent-soft', hexToRgba(customThemeColor, 0.10));
+      root.style.setProperty('--accent-border', hexToRgba(customThemeColor, 0.22));
       root.style.setProperty('--orb-1', hexToRgba(customThemeColor, 0.24));
       root.style.setProperty('--orb-2', hexToRgba(customThemeColor, 0.18));
     } else {
@@ -440,6 +443,7 @@ export default function App() {
       if (!remote || typeof remote !== 'object') return;
       isApplyingRemotePrefsRef.current = true;
       if (VALID_THEME_IDS.has(remote.themeId)) setThemeId(remote.themeId);
+      if (remote.skinId && SKIN_PRESETS[remote.skinId]) setSkinId(remote.skinId);
       if (remote.customThemeColor) setCustomThemeColor(normalizeHexColor(remote.customThemeColor));
       if (remote.playerView === 'turntable' || remote.playerView === 'classic') {
         setPlayerView(remote.playerView);
@@ -475,6 +479,7 @@ export default function App() {
     }
     const timer = setTimeout(() => {
       saveUserPreferences(user.uid, {
+        skinId,
         themeId,
         customThemeColor,
         playerView,
@@ -486,6 +491,7 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [
     user?.uid,
+    skinId,
     themeId,
     customThemeColor,
     playerView,
@@ -1860,7 +1866,8 @@ export default function App() {
                   }
                 }}
               />
-              <main className="flex-1 min-w-0 min-h-0 overflow-y-auto px-4 sm:px-6 lg:px-8 py-6">
+              <main className="flex-1 min-w-0 min-h-0 overflow-y-auto px-4 py-4 sm:px-6 sm:py-6 lg:px-8">
+                <div key={activePage} className="page-enter w-full">
                 {activePage === 'settings' && (
                   <SettingsPage
                     appVersion={import.meta.env.VITE_APP_VERSION}
@@ -1869,10 +1876,22 @@ export default function App() {
                     onConnectYouTubeSession={handleConnectYouTubeSession}
                     onClearYouTubeSession={handleClearYouTubeSession}
                     themeId={themeId}
+                    skinId={skinId}
                     customThemeColor={customThemeColor}
                     playerView={playerView}
                     updateStatus={updateStatus}
                     onBack={() => navigateTo('home')}
+                    onChangeSkin={(nextSkinId) => {
+                      const preset = SKIN_PRESETS[nextSkinId];
+                      if (!preset) return;
+                      setSkinId(preset.id);
+                      if (preset.defaultThemeId === 'custom' && preset.defaultCustomColor) {
+                        setCustomThemeColor(preset.defaultCustomColor);
+                        setThemeId('custom');
+                      } else if (preset.defaultThemeId) {
+                        setThemeId(preset.defaultThemeId);
+                      }
+                    }}
                     onChangeTheme={setThemeId}
                     onChangeCustomThemeColor={(color) => {
                       setCustomThemeColor(color);
@@ -2192,6 +2211,7 @@ export default function App() {
                     )}
                   </div>
                 )}
+                </div>
               </main>
               <UpNextSidebar
                 isOpen={isUpNextOpen}

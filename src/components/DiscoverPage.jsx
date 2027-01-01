@@ -265,7 +265,7 @@ export function DiscoverPage({
   const filteredSearchTracks = filterTracks(searchTracks);
 
   return (
-    <div className="w-full space-y-8 pb-10">
+    <div className="w-full space-y-6 sm:space-y-8 pb-8 page-enter">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           {onBack && (
@@ -279,11 +279,11 @@ export function DiscoverPage({
             </button>
           )}
           <div>
-            <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight flex items-center gap-2">
-              <Compass className="w-6 h-6 text-[var(--accent)]" />
+            <h1 className="type-display flex items-center gap-2">
+              <Compass className="w-5 h-5 text-[var(--accent)]" />
               Explore
             </h1>
-            <p className="text-xs sm:text-sm text-[var(--text-dim)]">
+            <p className="hidden sm:block type-meta">
               New releases, country charts, vibes &amp; genres
             </p>
           </div>

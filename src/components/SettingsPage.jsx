@@ -27,7 +27,7 @@ import {
   Youtube,
 } from 'lucide-react';
 import { ENABLE_YOUTUBE_SESSION_CONTROLS } from '../config/featureFlags';
-import { THEME_PRESETS } from '../config/themes';
+import { SKIN_PRESETS, THEME_PRESETS } from '../config/themes';
 import { DEFAULT_LYRICS_SOURCES } from '../services/lyrics';
 import { TRANSLATION_LANGUAGES } from '../services/lyricsTranslate';
 import { getRuntimePlatform } from '../services/nativeBridge';
@@ -49,7 +49,9 @@ function SettingsSection({ title, children }) {
       <h2 className="px-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--text-faint)]">
         {title}
       </h2>
-      <div className="skin-tile divide-y divide-white/[0.06] overflow-hidden">{children}</div>
+      <div className="bg-[var(--surface)] border border-[var(--tile-border,var(--glass-border))] rounded-[var(--radius-tile)] divide-y divide-white/[0.06] overflow-hidden">
+        {children}
+      </div>
     </div>
   );
 }
@@ -107,9 +109,11 @@ export function SettingsPage({
   onConnectYouTubeSession,
   onClearYouTubeSession,
   themeId,
+  skinId = 'brio',
   playerView,
   customThemeColor,
   onBack,
+  onChangeSkin,
   onChangeTheme,
   onChangeCustomThemeColor,
   onChangePlayerView,
@@ -404,87 +408,98 @@ export function SettingsPage({
               description={audioEngineStatus}
             />
           )}
-          <SettingsRow
-            icon={SlidersHorizontal}
-            title="Smooth Crossfade (Electron Only)"
-            description="Dual-deck overlap &amp; micro-fades work in the Windows Electron app only (Android &amp; Web use standard track transitions)."
-            right={
-              <button
-                type="button"
-                onClick={() =>
-                  onChangeCrossfadeConfig?.({
-                    ...crossfadeConfig,
-                    enabled: !crossfadeConfig.enabled,
-                  })
-                }
-                className={`skin-pill px-3.5 py-1.5 text-xs font-semibold border cursor-pointer ${
-                  crossfadeConfig.enabled
-                    ? 'bg-[var(--accent)] text-[#070709] border-[var(--accent)]'
-                    : 'bg-white/6 text-[var(--text-dim)] border-white/12'
-                }`}
-              >
-                {crossfadeConfig.enabled ? 'On' : 'Off'}
-              </button>
-            }
-          />
-
-          {crossfadeConfig.enabled && (
+          {getRuntimePlatform() !== 'electron' ? (
+            <SettingsRow
+              icon={SlidersHorizontal}
+              title="Smooth Crossfade"
+              badge="Windows App Only"
+              description="Dual-deck crossfade (Even, Silk, Beat Swap) is available exclusively in the Windows Electron desktop app."
+            />
+          ) : (
             <>
               <SettingsRow
-                title="Crossfade Duration"
-                description="Overlap window before track end"
+                icon={SlidersHorizontal}
+                title="Smooth Crossfade (Electron Only)"
+                description="Overlap song endings &amp; starts with micro-fades in the Windows Electron app."
                 right={
-                  <div className="flex items-center gap-3">
-                    <input
-                      type="range"
-                      min={1}
-                      max={12}
-                      step={1}
-                      value={crossfadeConfig.durationSec}
-                      onChange={(e) =>
-                        onChangeCrossfadeConfig?.({
-                          ...crossfadeConfig,
-                          durationSec: Number(e.target.value),
-                        })
-                      }
-                      aria-label="Crossfade duration seconds"
-                      className="w-28 accent-[var(--accent)] cursor-pointer"
-                    />
-                    <span className="font-mono-num text-xs text-[var(--accent)] w-7 text-right">
-                      {crossfadeConfig.durationSec}s
-                    </span>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onChangeCrossfadeConfig?.({
+                        ...crossfadeConfig,
+                        enabled: !crossfadeConfig.enabled,
+                      })
+                    }
+                    className={`skin-pill px-3.5 py-1.5 text-xs font-semibold border cursor-pointer ${
+                      crossfadeConfig.enabled
+                        ? 'bg-[var(--accent)] text-[#070709] border-[var(--accent)]'
+                        : 'bg-white/6 text-[var(--text-dim)] border-white/12'
+                    }`}
+                  >
+                    {crossfadeConfig.enabled ? 'On' : 'Off'}
+                  </button>
                 }
               />
 
-              <SettingsRow
-                title="Crossfade Curve"
-                description="Even Fade (linear), Silk Curve (smoothstep), or Beat Swap (bass crossover)"
-                right={
-                  <div className="inline-flex p-1 rounded-full bg-white/[0.04] border border-white/10 gap-1 flex-wrap">
-                    {[
-                      { id: 'even', label: 'Even Fade' },
-                      { id: 'silk', label: 'Silk Curve' },
-                      { id: 'beatswap', label: 'Beat Swap' },
-                    ].map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() =>
-                          onChangeCrossfadeConfig?.({ ...crossfadeConfig, curve: opt.id })
-                        }
-                        className={`skin-pill px-2.5 py-1 text-xs cursor-pointer transition-colors ${
-                          crossfadeConfig.curve === opt.id
-                            ? 'bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent-border)]'
-                            : 'text-[var(--text-dim)] hover:text-[var(--text)]'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                }
-              />
+              {crossfadeConfig.enabled && (
+                <>
+                  <SettingsRow
+                    title="Crossfade Duration"
+                    description="Overlap window before track end"
+                    right={
+                      <div className="flex items-center gap-3">
+                        <input
+                          type="range"
+                          min={1}
+                          max={12}
+                          step={1}
+                          value={crossfadeConfig.durationSec}
+                          onChange={(e) =>
+                            onChangeCrossfadeConfig?.({
+                              ...crossfadeConfig,
+                              durationSec: Number(e.target.value),
+                            })
+                          }
+                          aria-label="Crossfade duration seconds"
+                          className="w-28 accent-[var(--accent)] cursor-pointer"
+                        />
+                        <span className="font-mono-num text-xs text-[var(--accent)] w-7 text-right">
+                          {crossfadeConfig.durationSec}s
+                        </span>
+                      </div>
+                    }
+                  />
+
+                  <SettingsRow
+                    title="Crossfade Curve"
+                    description="Even Fade (linear), Silk Curve (smoothstep), or Beat Swap (bass crossover)"
+                    right={
+                      <div className="inline-flex p-1 rounded-full bg-white/[0.04] border border-white/10 gap-1 flex-wrap">
+                        {[
+                          { id: 'even', label: 'Even Fade' },
+                          { id: 'silk', label: 'Silk Curve' },
+                          { id: 'beatswap', label: 'Beat Swap' },
+                        ].map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() =>
+                              onChangeCrossfadeConfig?.({ ...crossfadeConfig, curve: opt.id })
+                            }
+                            className={`skin-pill px-2.5 py-1 text-xs cursor-pointer transition-colors ${
+                              crossfadeConfig.curve === opt.id
+                                ? 'bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent-border)]'
+                                : 'text-[var(--text-dim)] hover:text-[var(--text)]'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    }
+                  />
+                </>
+              )}
             </>
           )}
 
@@ -678,6 +693,54 @@ export function SettingsPage({
 
       {showTabContent('themes') && (
         <SettingsSection title="Themes &amp; Stage">
+          <div className="px-4 py-4 space-y-3">
+            <div>
+              <p className="text-sm font-medium text-[var(--text)]">App Theme</p>
+              <p className="text-xs text-[var(--text-dim)] mt-0.5">
+                Changes canvas, glass blur, corner geometry, hover play controls &amp; press feel
+              </p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {Object.values(SKIN_PRESETS).map((preset) => {
+                const isSelected = skinId === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => onChangeSkin?.(preset.id)}
+                    className={`rounded-[var(--radius-tile)] px-3.5 py-3 text-left transition-all cursor-pointer border ${
+                      isSelected
+                        ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                        : 'border-white/[0.08] bg-white/[0.02] hover:bg-white/[0.05]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-[var(--text)]">{preset.label}</span>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <span
+                          className="w-3 h-3 rounded-full border border-white/25"
+                          style={{ backgroundColor: preset.previewBg }}
+                          title="Canvas"
+                        />
+                        <span
+                          className="w-3 h-3 rounded-full border border-white/25"
+                          style={{ backgroundColor: preset.previewSurface }}
+                          title="Surface"
+                        />
+                        <span
+                          className="w-3 h-3 rounded-full border border-white/25"
+                          style={{ backgroundColor: preset.previewAccent }}
+                          title="Accent"
+                        />
+                      </div>
+                    </div>
+                    <p className="text-[11px] text-[var(--text-dim)] mt-1 leading-snug">{preset.tagline}</p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           <SettingsRow
             icon={Palette}
             title="Accent Color"
@@ -944,14 +1007,14 @@ export function SettingsPage({
                   setActiveTab(tab.id);
                   setMobileDrillOpen(true);
                 }}
-                className={`w-full px-3 py-2.5 rounded-xl flex items-center justify-between gap-2.5 text-left transition-colors cursor-pointer ${
+                className={`w-full px-3 py-2.5 rounded-xl flex items-center justify-between gap-2.5 text-left transition-colors duration-200 cursor-pointer ${
                   isSelected
-                    ? 'md:bg-[var(--accent-soft)] md:text-[var(--accent)] md:border md:border-[var(--accent-border)] bg-white/[0.04] text-[var(--text)] border border-white/10'
+                    ? 'md:bg-white/[0.10] md:text-[var(--text)] md:border md:border-white/[0.12] text-[var(--text)] border border-transparent'
                     : 'text-[var(--text-dim)] hover:text-[var(--text)] hover:bg-white/[0.04] border border-transparent'
                 }`}
               >
                 <span className="flex items-center gap-2.5 min-w-0">
-                  <Icon className="w-4 h-4 shrink-0" />
+                  <Icon className={`w-4 h-4 shrink-0 ${isSelected ? 'md:text-[var(--accent)]' : ''}`} />
                   <span className="text-sm font-medium truncate">{tab.label}</span>
                 </span>
                 <ChevronRight className="w-4 h-4 md:hidden text-[var(--text-faint)] shrink-0" />
@@ -960,7 +1023,10 @@ export function SettingsPage({
           })}
         </nav>
 
-        <div className={`${!mobileDrillOpen && !normalizedQuery ? 'hidden md:block' : 'block'}`}>
+        <div
+          key={normalizedQuery ? 'search' : `${activeTab}-${mobileDrillOpen}`}
+          className={`page-enter ${!mobileDrillOpen && !normalizedQuery ? 'hidden md:block' : 'block'}`}
+        >
           {renderTabBody()}
         </div>
       </div>

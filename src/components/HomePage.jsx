@@ -135,7 +135,7 @@ export function HomePage({
   }
 
   return (
-    <div className="w-full space-y-8 pb-8">
+    <div className="w-full space-y-6 sm:space-y-8 pb-8 page-enter">
       {(updateStatus?.status === 'available' ||
         updateStatus?.status === 'downloading' ||
         updateStatus?.status === 'downloaded') && (
@@ -163,11 +163,11 @@ export function HomePage({
       )}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight">
+          <h1 className="type-display">
             {getGreeting()}
             {firstName ? `, ${firstName}` : ''}
           </h1>
-          <p className="text-xs sm:text-sm text-[var(--text-dim)] mt-0.5">
+          <p className="hidden sm:block type-meta mt-0.5">
             Replay Deck, Smart Picks &amp; personalized shelves
           </p>
         </div>
@@ -197,7 +197,7 @@ export function HomePage({
       </div>
 
       {ytmHome.chips?.length > 0 && (
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-2 flex-nowrap sm:flex-wrap overflow-x-auto no-scrollbar pb-1 sm:pb-0">
           {ytmHome.chips.map((chip) => {
             const isSelected = selectedChipParams === chip.params && Boolean(chip.params);
             return (
@@ -207,7 +207,7 @@ export function HomePage({
                 onClick={() =>
                   setSelectedChipParams((prev) => (prev === chip.params ? null : chip.params))
                 }
-                className={`skin-pill px-3.5 py-1.5 text-xs font-medium border transition-colors cursor-pointer ${
+                className={`skin-pill shrink-0 px-3.5 py-1.5 text-xs font-medium border transition-colors cursor-pointer ${
                   isSelected
                     ? 'bg-[var(--accent)] text-[#070709] border-[var(--accent)] font-semibold'
                     : 'bg-white/[0.05] border-white/12 text-[var(--text-dim)] hover:text-[var(--text)] hover:bg-white/10'

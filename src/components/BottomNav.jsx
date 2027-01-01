@@ -24,11 +24,11 @@ export function BottomNav({ activePage, onNavigate }) {
             aria-current={isActive ? 'page' : undefined}
             className={`flex flex-col items-center justify-center gap-1 py-2 rounded-2xl transition-colors cursor-pointer ${
               isActive
-                ? 'text-[var(--accent)] bg-[var(--accent-soft)]'
+                ? 'text-[var(--text)] bg-white/[0.10]'
                 : 'text-[var(--text-dim)] hover:text-[var(--text)]'
             }`}
           >
-            {NavIcon && <NavIcon className="w-5 h-5" />}
+            {NavIcon && <NavIcon className={`w-5 h-5 ${isActive ? 'text-[var(--accent)]' : ''}`} />}
             <span className="text-[11px] font-medium leading-none">{item.label}</span>
           </button>
         );

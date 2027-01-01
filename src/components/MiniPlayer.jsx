@@ -61,12 +61,12 @@ export function MiniPlayer({
         </div>
       </div>
 
-      <div className="px-4 sm:px-6 lg:px-8 h-[68px] flex items-center justify-between gap-4">
+      <div className="px-4 sm:px-6 lg:px-8 h-14 sm:h-[68px] flex items-center justify-between gap-3 sm:gap-4">
         <button
           type="button"
           onClick={onExpand}
           title="Open Play Page"
-          className="flex items-center gap-3.5 flex-1 min-w-0 text-left cursor-pointer group"
+          className="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer group"
         >
           <TrackArtwork
             videoId={track.videoId}
@@ -74,18 +74,21 @@ export function MiniPlayer({
             alt={track.title}
             width={46}
             height={46}
-            className="w-[46px] h-[46px] rounded-lg object-cover shrink-0"
+            className="w-10 h-10 sm:w-[46px] sm:h-[46px] rounded-[var(--radius-art)] object-cover shrink-0"
           />
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium truncate group-hover:text-[var(--accent)] transition-colors">
+            <p className="type-body truncate group-hover:text-[var(--accent)] transition-colors">
               {track.title}
             </p>
-            <p className="text-xs text-[var(--text-dim)] truncate">
-              <ArtistLinks
-                artist={track.artist}
-                artistLinks={track.artistLinks}
-                onOpenArtist={onOpenArtist}
-              />{' '}
+            <p className="type-meta truncate">
+              <span className="md:hidden">{track.artist}</span>
+              <span className="hidden md:inline">
+                <ArtistLinks
+                  artist={track.artist}
+                  artistLinks={track.artistLinks}
+                  onOpenArtist={onOpenArtist}
+                />
+              </span>{' '}
               ·{' '}
               <span className="font-mono-num">
                 {formatTime(positionSec)} / {formatTime(track.durationSec)}
@@ -121,7 +124,7 @@ export function MiniPlayer({
             whileTap={{ scale: 0.92 }}
             onClick={onTogglePlay}
             aria-label={isPlaying ? 'Pause' : 'Play'}
-            className="w-10 h-10 rounded-full grid place-items-center bg-[var(--accent)] text-[#070709] cursor-pointer hover:opacity-90 transition-opacity"
+            className="w-9 h-9 sm:w-10 sm:h-10 rounded-full grid place-items-center bg-[var(--accent)] text-[#070709] cursor-pointer hover:opacity-90 transition-opacity"
           >
             {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
           </motion.button>

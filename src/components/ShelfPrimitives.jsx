@@ -16,11 +16,11 @@ export function ShelfHeader({
     <div className="flex items-end justify-between gap-3">
       <div className="min-w-0">
         {strapline && (
-          <p className="text-[11px] uppercase tracking-[0.14em] text-[var(--text-faint)] font-semibold mb-0.5 truncate">
+          <p className="type-meta uppercase tracking-[0.12em] text-[var(--text-faint)] font-semibold mb-0.5 truncate">
             {strapline}
           </p>
         )}
-        <h2 className="font-display text-lg sm:text-xl font-bold tracking-tight truncate">
+        <h2 className="type-heading truncate">
           {title}
         </h2>
       </div>
@@ -80,17 +80,17 @@ export function MediaCard({
       type="button"
       onClick={() => onOpenItem?.(item)}
       {...(item.kind === 'song' ? createLongPressHandlers(item, onContextMenu) : {})}
-      className={`skin-tile p-2.5 text-left group transition-colors cursor-pointer space-y-2 shrink-0 ${
-        compact ? 'w-[148px] sm:w-[162px]' : 'w-[162px] sm:w-[180px]'
+      className={`media-item p-2 text-left group cursor-pointer space-y-2 shrink-0 ${
+        compact ? 'w-[136px] sm:w-[160px]' : 'w-[144px] sm:w-[176px]'
       } ${
         isCurrent
-          ? 'bg-[var(--accent-soft)] border border-[var(--accent-border)]'
-          : 'hover:bg-white/[0.06]'
+          ? 'bg-[var(--accent-soft)] border-[var(--accent-border)]'
+          : ''
       }`}
     >
       <div
         className={`relative aspect-square w-full overflow-hidden bg-white/[0.06] ${
-          isArtist ? 'rounded-full' : 'rounded-xl'
+          isArtist ? 'rounded-full' : 'rounded-[var(--radius-art)]'
         }`}
       >
         <TrackArtwork
@@ -102,19 +102,19 @@ export function MediaCard({
           className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-300"
         />
         {!isArtist && (
-          <span className="w-9 h-9 rounded-full bg-[var(--accent)] text-[#070709] grid place-items-center shadow-lg absolute bottom-2 right-2 opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+          <span className="media-play-btn">
             <Play className="w-4 h-4 fill-current ml-0.5" />
           </span>
         )}
       </div>
 
       <div className={`min-w-0 ${isArtist ? 'text-center' : ''}`}>
-        <div className="flex items-center justify-between gap-1.5">
-          <p className="text-xs sm:text-sm font-medium truncate flex-1">{item.title}</p>
+        <div className="flex items-center justify-between gap-2">
+          <p className="type-body truncate flex-1">{item.title}</p>
           {isCurrent && isPlaying && <PlayingBars />}
         </div>
         {subtitle && (
-          <p className="text-[11px] text-[var(--text-dim)] truncate mt-0.5">
+          <p className="type-meta truncate mt-0.5">
             {item.artistLinks?.some((a) => a.id) || item.artist ? (
               <ArtistLinks
                 artist={item.artist || subtitle}
@@ -172,7 +172,7 @@ export function HorizontalCardShelf({
 
       <div
         ref={scrollerRef}
-        className="flex gap-3.5 overflow-x-auto no-scrollbar snap-x snap-mandatory pb-1"
+        className="flex gap-3 sm:gap-4 overflow-x-auto no-scrollbar snap-x snap-mandatory pb-1"
       >
         {columns.length > 0
           ? columns.map((col, idx) => (
@@ -271,10 +271,10 @@ export function SongGridShelf({
                 <div
                   key={`${id || rowIdx}-${colIdx}`}
                   {...createLongPressHandlers(track, onContextMenu)}
-                  className={`group flex items-center gap-2.5 p-2 rounded-xl transition-colors ${
+                  className={`group flex items-center gap-2.5 p-2 rounded-[var(--radius-tile)] transition-colors ${
                     isCurrent
                       ? 'bg-[var(--accent-soft)] border border-[var(--accent-border)]'
-                      : 'hover:bg-white/[0.06] border border-transparent'
+                      : 'hover:bg-[var(--row-hover)] border border-transparent'
                   }`}
                 >
                   <button

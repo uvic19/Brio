@@ -95,9 +95,9 @@ export function PlaylistDetailView({
         <span className="text-xs font-medium text-[var(--text-dim)]">Playlist</span>
       </div>
 
-      <div className="skin-tile p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+      <div className="rounded-[var(--radius-tile)] bg-gradient-to-b from-white/[0.05] to-transparent p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
         <div className="flex items-center gap-4 min-w-0">
-          <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl overflow-hidden bg-white/8 shrink-0">
+          <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-[var(--radius-art)] overflow-hidden bg-white/8 shrink-0">
             {resolvedArtwork ? (
               <TrackArtwork
                 src={resolvedArtwork}
@@ -166,7 +166,7 @@ export function PlaylistDetailView({
           No playable tracks found in this playlist.
         </div>
       ) : (
-        <div className="skin-tile divide-y divide-white/[0.06] overflow-hidden">
+        <div className="divide-y divide-white/[0.06] overflow-hidden">
           {tracks.map((track, idx) => {
             const isAdded = libraryIds.has(track.videoId);
             const isCurrent = Boolean(activeTrackId && track.videoId === activeTrackId);
@@ -174,8 +174,8 @@ export function PlaylistDetailView({
               <div
                 key={`${track.videoId}-${idx}`}
                 {...createLongPressHandlers(track, onTrackContextMenu)}
-                className={`px-4 py-3 flex items-center justify-between gap-3 transition-colors ${
-                  isCurrent ? 'bg-[var(--accent-soft)]' : 'hover:bg-white/[0.03]'
+                className={`px-3 py-2.5 rounded-[var(--radius-tile)] flex items-center justify-between gap-3 transition-colors ${
+                  isCurrent ? 'bg-[var(--accent-soft)]' : 'hover:bg-[var(--row-hover)]'
                 }`}
               >
                 <button

@@ -331,9 +331,9 @@ export function SearchPage({
                     key={pl.playlistId}
                     type="button"
                     onClick={() => setSelectedPlaylist(pl)}
-                    className="skin-tile p-3 text-left group hover:bg-white/[0.06] transition-colors cursor-pointer space-y-2"
+                    className="media-item p-2 text-left group cursor-pointer space-y-2"
                   >
-                    <div className="aspect-square w-full rounded-xl overflow-hidden bg-white/6">
+                    <div className="aspect-square w-full rounded-[var(--radius-art)] overflow-hidden bg-white/6">
                       {pl.artworkUrl ? (
                         <img
                           src={pl.artworkUrl}

@@ -59,11 +59,11 @@ export function SidebarNav({
           isCollapsed ? 'justify-center px-2 py-2.5' : 'px-3 py-2.5'
         } ${
           isActive
-            ? 'bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent-border)] font-semibold'
+            ? 'bg-white/[0.11] text-[var(--text)] border border-white/[0.12] font-semibold'
             : 'text-[var(--text-dim)] hover:text-[var(--text)] hover:bg-white/[0.05] border border-transparent'
         }`}
       >
-        <NavIcon className="w-4 h-4 shrink-0" />
+        <NavIcon className={`w-4 h-4 shrink-0 ${isActive ? 'text-[var(--accent)]' : ''}`} />
         {!isCollapsed && <span className="text-sm truncate">{label}</span>}
       </button>
     );

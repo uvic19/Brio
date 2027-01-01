@@ -438,7 +438,7 @@ export function WrappedPage({
                       <button
                         type="button"
                         onClick={() => onPlayTrack?.(track)}
-                        className="skin-pill inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-[var(--accent-soft)] text-[var(--accent)] border border-[var(--accent-border)] cursor-pointer hover:opacity-90 shrink-0"
+                        className="skin-pill inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-[var(--accent)] text-[#070709] cursor-pointer hover:opacity-90 shrink-0"
                       >
                         <Play className="w-3 h-3 fill-current" />
                         Play
