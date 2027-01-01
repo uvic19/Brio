@@ -661,11 +661,11 @@ class BrioMediaPlugin : Plugin() {
                     explicitUrl to 0
                 } else {
                     try {
-                        resolveIosAudioUrl(videoId)
-                    } catch (innertubeErr: Exception) {
-                        Log.w("BrioMedia", "Innertube fast path failed for $videoId, trying NewPipe: ${innertubeErr.message}")
-                        if (innertubeErr.message?.contains("LOGIN_REQUIRED", ignoreCase = true) == true) throw innertubeErr
                         resolveNewPipeAudioUrl(videoId) to 0
+                    } catch (npErr: Exception) {
+                        Log.w("BrioMedia", "NewPipe failed for $videoId, trying Innertube fallback: ${npErr.message}")
+                        if (npErr.message?.contains("LOGIN_REQUIRED", ignoreCase = true) == true) throw npErr
+                        resolveIosAudioUrl(videoId)
                     }
                 }
                 if (gen != loadGeneration.get()) return@execute
@@ -697,11 +697,8 @@ class BrioMediaPlugin : Plugin() {
                     }
                     val startMs = (startSeconds * 1000.0).toLong()
                     val controller = mediaController
-                    val service = BrioPlaybackService.instance
                     if (controller == null) {
                         pendingMediaItem = Triple(mediaItem, startMs, autoPlayFlag)
-                    } else if (service != null) {
-                        service.crossfadeTo(mediaItem, startMs, autoPlayFlag, crossfadeMs)
                     } else {
                         controller.setMediaItem(mediaItem, startMs)
                         controller.prepare()

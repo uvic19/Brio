@@ -102,58 +102,47 @@ class BrioPlaybackService : MediaSessionService() {
             .setBufferDurationsMs(15_000, 50_000, 1_000, 2_500)
             .build()
 
-        mediaAudioAttributes = audioAttributes
-        val buildDeck = {
-            ExoPlayer.Builder(this)
-                .setMediaSourceFactory(DefaultMediaSourceFactory(httpFactory))
-                .setLoadControl(loadControl)
-                .setAudioAttributes(audioAttributes, false)
-                .setHandleAudioBecomingNoisy(true)
-                .setWakeMode(C.WAKE_MODE_NETWORK)
-                .build()
-                .apply {
-                    preloadConfiguration = PreloadConfiguration(7_000_000L)
-                    if (audioSessionId > 0) setAudioSessionId(audioSessionId)
-                }
-        }
-        audioSessionId = (getSystemService(Context.AUDIO_SERVICE) as AudioManager).generateAudioSessionId()
-        val deckA = buildDeck()
-        val deckB = buildDeck()
-        decks = arrayOf(deckA, deckB)
-        activeDeckIdx = 0
-        activePlayer = deckA
-
-        val wrapDeck = { base: ExoPlayer ->
-            object : ForwardingPlayer(base) {
-                override fun getAvailableCommands(): Player.Commands {
-                    return super.getAvailableCommands().buildUpon()
-                        .add(COMMAND_SEEK_TO_NEXT)
-                        .add(COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
-                        .add(COMMAND_SEEK_TO_PREVIOUS)
-                        .add(COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
-                        .build()
-                }
-
-                override fun isCommandAvailable(command: Int): Boolean {
-                    return when (command) {
-                        COMMAND_SEEK_TO_NEXT,
-                        COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
-                        COMMAND_SEEK_TO_PREVIOUS,
-                        COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> true
-                        else -> super.isCommandAvailable(command)
-                    }
-                }
-
-                override fun hasNextMediaItem(): Boolean = true
-                override fun hasPreviousMediaItem(): Boolean = true
-                override fun seekToNext() { onRemoteAction?.invoke("next") }
-                override fun seekToNextMediaItem() { onRemoteAction?.invoke("next") }
-                override fun seekToPrevious() { onRemoteAction?.invoke("prev") }
-                override fun seekToPreviousMediaItem() { onRemoteAction?.invoke("prev") }
+        val exoPlayer = ExoPlayer.Builder(this)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(httpFactory))
+            .setLoadControl(loadControl)
+            .setAudioAttributes(audioAttributes, true)
+            .setHandleAudioBecomingNoisy(true)
+            .setWakeMode(C.WAKE_MODE_NETWORK)
+            .build()
+            .apply {
+                preloadConfiguration = PreloadConfiguration(7_000_000L)
             }
+        audioSessionId = (getSystemService(Context.AUDIO_SERVICE) as AudioManager).generateAudioSessionId()
+        if (audioSessionId > 0) exoPlayer.setAudioSessionId(audioSessionId)
+        activePlayer = exoPlayer
+
+        val forwardingPlayer = object : ForwardingPlayer(exoPlayer) {
+            override fun getAvailableCommands(): Player.Commands {
+                return super.getAvailableCommands().buildUpon()
+                    .add(COMMAND_SEEK_TO_NEXT)
+                    .add(COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+                    .add(COMMAND_SEEK_TO_PREVIOUS)
+                    .add(COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+                    .build()
+            }
+
+            override fun isCommandAvailable(command: Int): Boolean {
+                return when (command) {
+                    COMMAND_SEEK_TO_NEXT,
+                    COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
+                    COMMAND_SEEK_TO_PREVIOUS,
+                    COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> true
+                    else -> super.isCommandAvailable(command)
+                }
+            }
+
+            override fun hasNextMediaItem(): Boolean = true
+            override fun hasPreviousMediaItem(): Boolean = true
+            override fun seekToNext() { onRemoteAction?.invoke("next") }
+            override fun seekToNextMediaItem() { onRemoteAction?.invoke("next") }
+            override fun seekToPrevious() { onRemoteAction?.invoke("prev") }
+            override fun seekToPreviousMediaItem() { onRemoteAction?.invoke("prev") }
         }
-        forwardingDecks = arrayOf(wrapDeck(deckA), wrapDeck(deckB))
-        val forwardingPlayer = forwardingDecks[0]
 
         val launchIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -200,72 +189,10 @@ class BrioPlaybackService : MediaSessionService() {
     }
 
     fun setUserVolume(vol: Float) {
-        userVolume = vol.coerceIn(0f, 1f)
-        activePlayer?.volume = userVolume
-    }
-
-    fun crossfadeTo(mediaItem: MediaItem, startMs: Long, autoPlay: Boolean, crossfadeMs: Long) {
-        if (decks.size < 2) return
-        fadeRunnable?.let { mainHandler.removeCallbacks(it) }
-        fadeRunnable = null
-
-        val current = decks[activeDeckIdx]
-        val otherIdx = 1 - activeDeckIdx
-        val nextDeck = decks[otherIdx]
-
-        if (crossfadeMs > 500L && autoPlay && current.isPlaying) {
-            val targetVol = userVolume.coerceIn(0.05f, 1f)
-            activeDeckIdx = otherIdx
-            activePlayer = nextDeck
-            mediaSession?.setPlayer(forwardingDecks[otherIdx])
-
-            nextDeck.setMediaItem(mediaItem, startMs)
-            nextDeck.prepare()
-            nextDeck.volume = 0f
-            nextDeck.playWhenReady = true
-
-            var fadeStartedAt = 0L
-            val runnable = object : Runnable {
-                override fun run() {
-                    if (fadeStartedAt == 0L) {
-                        if (nextDeck.playbackState == Player.STATE_READY || nextDeck.isPlaying) {
-                            fadeStartedAt = SystemClock.elapsedRealtime()
-                        } else {
-                            mainHandler.postDelayed(this, 40L)
-                            return
-                        }
-                    }
-                    val t = ((SystemClock.elapsedRealtime() - fadeStartedAt).toFloat() / crossfadeMs.toFloat()).coerceIn(0f, 1f)
-                    val outGain = kotlin.math.cos(t * Math.PI * 0.5).toFloat()
-                    val inGain = kotlin.math.sin(t * Math.PI * 0.5).toFloat()
-                    current.volume = targetVol * outGain
-                    nextDeck.volume = targetVol * inGain
-                    if (t < 1f) {
-                        mainHandler.postDelayed(this, 40L)
-                    } else {
-                        current.pause()
-                        current.clearMediaItems()
-                        current.volume = targetVol
-                        nextDeck.volume = userVolume
-                        fadeRunnable = null
-                    }
-                }
-            }
-            fadeRunnable = runnable
-            mainHandler.postDelayed(runnable, 40L)
-        } else {
-            nextDeck.pause()
-            nextDeck.clearMediaItems()
-            current.volume = userVolume
-            current.setMediaItem(mediaItem, startMs)
-            current.prepare()
-            current.playWhenReady = autoPlay
-        }
+        activePlayer?.volume = vol.coerceIn(0f, 1f)
     }
 
     override fun onDestroy() {
-        fadeRunnable?.let { mainHandler.removeCallbacks(it) }
-        fadeRunnable = null
         instance = null
         isRunning = false
         onRemoteAction = null
@@ -274,11 +201,10 @@ class BrioPlaybackService : MediaSessionService() {
         notificationController = null
         notificationControllerFuture = null
         mediaSession?.run {
+            player.release()
             release()
             mediaSession = null
         }
-        decks.forEach { it.release() }
-        decks = emptyArray()
         super.onDestroy()
     }
 }

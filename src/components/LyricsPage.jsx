@@ -244,7 +244,6 @@ export function LyricsPage({
               aria-label="Song lyrics"
               onWheel={handleUserScrollIntent}
               onTouchMove={handleUserScrollIntent}
-              onScroll={handleUserScrollIntent}
               className="lyrics-scroll-viewport no-scrollbar w-full h-full overflow-x-hidden overflow-y-auto overscroll-contain"
             >
               <div className="w-full flex flex-col items-center gap-6 py-[44vh]">
