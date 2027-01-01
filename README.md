@@ -3,7 +3,7 @@
   <p><strong>A minimal, dark-themed, cross-platform personal music player powered by Smart Rotation and your YouTube Music playlists.</strong></p>
 
   <p>
-    <a href="https://github.com/uvic19/Brio/releases"><img src="https://img.shields.io/badge/version-v2.0.0-6EE7B7?style=flat-square" alt="Version v2.0.0" /></a>
+    <a href="https://github.com/uvic19/Brio/releases"><img src="https://img.shields.io/badge/version-v2.1.0-6EE7B7?style=flat-square" alt="Version v2.1.0" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue?style=flat-square" alt="License GPLv3" /></a>
     <img src="https://img.shields.io/badge/platforms-Android%20%7C%20Windows%20%7C%20Web%20%7C%20PWA-18181b?style=flat-square" alt="Platforms" />
     <img src="https://img.shields.io/badge/stack-React%20%C2%B7%20Vite%20%C2%B7%20Capacitor%20%C2%B7%20Electron%20%C2%B7%20Firebase-18181b?style=flat-square" alt="Stack" />
@@ -11,7 +11,7 @@
 
   <p>
     <a href="https://brio.kridleapps.dev">Website</a> •
-    <a href="#features-v200">Features</a> •
+    <a href="#features-v210">Features</a> •
     <a href="#platform-support-matrix">Platforms</a> •
     <a href="#installation--downloads">Downloads</a> •
     <a href="#local-development-bring-your-own-firebase">Local Setup</a> •
@@ -31,7 +31,7 @@ Your library, play counts, custom collections, and accent preferences stay synch
 
 ## Table of Contents
 
-- [Features (`v2.0.0`)](#features-v200)
+- [Features (`v2.1.0`)](#features-v210)
 - [Platform Support Matrix](#platform-support-matrix)
 - [Installation & Downloads](#installation--downloads)
 - [Migrating from Spotify or Apple Music](#migrating-from-spotify-or-apple-music)
@@ -44,9 +44,11 @@ Your library, play counts, custom collections, and accent preferences stay synch
 
 ---
 
-## Features (`v2.0.0`)
+## Features (`v2.1.0`)
 
-### Discovery, Search & Playlists
+### App Themes, Open-Canvas UI & Navigation
+- **4 Dark App Theme Skins (`Settings → Themes & Stage`):** Keep **Brio Default** (`Obsidian Precision`) or switch between **Spotify**, **Apple Music**, and **YouTube Music** dark themes — adapting canvas contrast, glass blur, corner geometry, hover play controls, tactile press physics, and signature accents.
+- **8pt Grid, 4-Tier Type Scale & Smooth Transitions:** Open-canvas artwork-first shelves on Home/Explore/Playlists/Search, single-row mobile header & mood strip, and smooth `page-enter` transitions across every view.
 - **Home Overview & Sidebars:** Collapsible left navigation, collapsible right **Up Next** drawer with drag-to-reorder, `Ctrl+K` **Command Palette**, and **Home** (`Replay Deck`, `Smart Picks`, Mood chips).
 - **Full-Width Explore & Artist/Album Pages:** Browse **New Releases**, **Top Songs**, **Country Charts**, **Top Artists**, **Vibes & Moments**, and **Sounds & Genres**, with dedicated **Artist** and **Album** pages.
 - **YouTube Music Connect:** Connect your YouTube Music account once in Settings to access your personal YouTube Music playlists alongside public playlist import.
@@ -82,7 +84,7 @@ Your library, play counts, custom collections, and accent preferences stay synch
 ## Installation & Downloads
 
 - **Web App:** Open [brio.kridleapps.dev/app](https://brio.kridleapps.dev/app) in any modern browser.
-- **Windows & Android Binaries:** Download `Brio-Setup-2.0.0.exe` (Windows) or the signed release APK `Brio-v2.0.0.apk` (Android) from [GitHub Releases](https://github.com/uvic19/Brio/releases).
+- **Windows & Android Binaries:** Download `Brio-Setup-2.1.0.exe` (Windows) or the signed release APK `Brio-v2.1.0.apk` (Android) from [GitHub Releases](https://github.com/uvic19/Brio/releases).
 - **Mac (Safari 17+):** Open `brio.kridleapps.dev/app` → **File → Add to Dock…** (or click **Install App** in Chrome/Edge/Arc).
 - **iPhone / iPad (Safari):** Open `brio.kridleapps.dev/app` → **Share → Add to Home Screen**.
 

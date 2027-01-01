@@ -2,6 +2,18 @@
 
 All notable changes to **Brio** are documented here.
 
+## [2.1.0] — 2027-01-01
+### Added
+- **App Theme Skins (`Settings → Themes & Stage`):** Switch between **Brio Default** (`Obsidian Precision`), **Spotify**, **Apple Music**, and **YouTube Music** dark themes — adapting canvas contrast, glass blur, corner geometry, hover play controls, tactile press physics, and signature accents with zero flash on reload and Firestore sync.
+- **8pt Grid, 4-Tier Type Scale & Open-Canvas Shelves:** Standardized spacing (`8 / 16 / 24 / 32px`), unified 4-size type scale (`Display`, `Heading`, `Body`, `Meta`), open-canvas `.media-item` shelves on Home/Explore/Playlists/Search (removing card-in-card clutter), and smooth page & popover entrance transitions (`page-enter`, `brioPopIn`).
+- **Mobile Minimalism & Ergonomics:** Single-row `56px` mobile header (Search collapsed to icon button), 1-row horizontal scrollable mood chips on Home, slimmer `56px` MiniPlayer with non-clickable artist text on phones (preventing accidental artist jumps), and an Electron Home-screen update banner.
+
+### Fixed
+- **Android Playback Stability (`ExoPlaybackException 1004`):** Restored single-`ExoPlayer` architecture in `BrioPlaybackService.kt` with `NewPipeExtractor` primary + `VISIONOS` (`visitorData`) Innertube fallback, eliminating shared-`LoadControl` thread crashes.
+- **Android Lyrics Auto-Scroll:** Removed `onScroll` false-triggering during smooth scroll animations on Android WebView so Lyrics auto-follow works reliably.
+- **Android Long-Press Menu:** Suppressed native WebView `contextmenu` on touch devices and cancelled long-press timers on any scroll event (`6px` threshold, `850ms` hold).
+- **Electron-Only Crossfade Clarity:** Hidden Crossfade toggles/sliders on Android & Web Settings (`Windows App Only` notice) and kept dual-deck crossfade strictly on Electron.
+
 ## [2.0.0] — 2026-12-31
 ### Added
 - **Desktop Workspace & Navigation Overhaul:** Collapsible left navigation sidebar, collapsible right **Up Next** queue drawer with drag-to-reorder, simplified `HeaderBar`, `Ctrl+K` / `Cmd+K` **Command Palette**, and searchable split-pane **Settings**.

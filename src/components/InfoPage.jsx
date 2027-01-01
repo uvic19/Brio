@@ -34,7 +34,7 @@ const featureGroups = [
     title: 'Themes and account',
     items: [
       ['Dark visual system', 'Brio uses the Obsidian Precision dark interface with glass surfaces and neon-pastel accents.'],
-      ['Accent themes', 'Choose Coral, Mint, Lilac, or pick any live custom accent color in Settings.'],
+      ['App Themes & Accents', 'Keep Brio Default (Obsidian Precision) or switch to Spotify, Apple Music, or YouTube Music dark skins in Settings — plus Coral, Mint, Lilac, or custom accent colors.'],
       ['Google account sync', 'Sign in to synchronize your library, playback state, Smart Rotation data, and preferences through Firebase.'],
     ],
   },
@@ -55,7 +55,8 @@ const releaseHistory = [
   ['v1.2.0', 'Public launch', 'Home overview, full-width Explore (Trending by Year & Artist, Playlists & Not in Library), dedicated Search page, Custom Libraries, Web/Electron right-click menu, Brio Wrapped + JSON/CSV export, Android widget, and Mac/iOS PWA guide.'],
   ['v1.2.1', 'Signed Android release', 'Android release keystore signing pipeline for seamless in-place APK upgrades via GitHub Releases, plus repository ignore hygiene.'],
   ['v1.2.2', 'Mobile polish', 'Long-press context menu on phones, dynamic Custom Library icons (no forced Gym icon), improved LRCLIB synced lyrics search fallback, and Android Media3 background service & ANR stability fixes.'],
-  ['v2.0.0', 'Current release', 'Collapsible sidebars, Ctrl+K Command Palette, one-time YouTube Music Connect, full Explore/Charts/Artist/Album pages, dual-deck Electron Crossfade with visionOS streaming, SponsorBlock, Audio-Master Video Mode switcher, multi-source Live Lyrics with line-by-line Translation, and per-device Settings.'],
+  ['v2.1.0', 'Current release', 'App Theme Skins (Brio Default, Spotify, Apple Music, YouTube Music), 8pt grid & 4-tier type scale, open-canvas shelves, single-row mobile header & mood strip, smooth page/popover transitions, Android ExoPlayer 1004 stability fix, Lyrics auto-scroll fix, and Electron-only Crossfade Settings clarity.'],
+  ['v2.0.0', 'Desktop & Discovery overhaul', 'Collapsible sidebars, Ctrl+K Command Palette, one-time YouTube Music Connect, full Explore/Charts/Artist/Album pages, dual-deck Electron Crossfade with visionOS streaming, SponsorBlock, Audio-Master Video Mode switcher, multi-source Live Lyrics with line-by-line Translation, and per-device Settings.'],
   ['v1.2.3', 'Stream & UI truth', 'Clean unauthenticated NewPipeExtractor stream extraction with Innertube fallback, truthful Android turntable spin state, and working Settings update status + Download APK link.'],
 ];
 
