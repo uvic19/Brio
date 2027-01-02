@@ -265,6 +265,41 @@ export default function App() {
   const toastTimerRef = useRef(null);
 
   const historyRef = useRef(new RingBuffer(50));
+  const forwardHistoryRef = useRef([]);
+  const persistHistory = () => {
+    try {
+      const prevItems = [];
+      for (let i = 0; i < historyRef.current.count; i += 1) {
+        const idx =
+          (historyRef.current.head - historyRef.current.count + i + historyRef.current.capacity) %
+          historyRef.current.capacity;
+        const item = historyRef.current.buffer[idx];
+        if (item?.videoId) prevItems.push(item);
+      }
+      localStorage.setItem(
+        'brio_playback_history_v1',
+        JSON.stringify({
+          prev: prevItems.slice(-30),
+          forward: forwardHistoryRef.current.slice(-30),
+        }),
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+  };
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('brio_playback_history_v1') || 'null');
+      if (Array.isArray(saved?.prev)) {
+        saved.prev.forEach((t) => t?.videoId && historyRef.current.push(t));
+      }
+      if (Array.isArray(saved?.forward)) {
+        forwardHistoryRef.current = saved.forward.filter((t) => t?.videoId);
+      }
+    } catch {
+      // Ignore corrupt history
+    }
+  }, []);
   const activePageRef = useRef(activePage);
   const lastBackPressRef = useRef(0);
   const ytPlayerRef = useRef(null);
@@ -1089,6 +1124,8 @@ export default function App() {
     }
     if (recordHistory && activeTrack && activeTrack.videoId !== track.videoId) {
       historyRef.current.push(activeTrack);
+      forwardHistoryRef.current = [];
+      persistHistory();
     }
     const now = Date.now();
     if (!libraryIds.has(track.videoId)) {
@@ -1225,6 +1262,18 @@ export default function App() {
   };
 
   const handleNext = () => {
+    if (forwardHistoryRef.current.length > 0) {
+      const forwardTrack = forwardHistoryRef.current.pop();
+      if (forwardTrack) {
+        if (activeTrack && activeTrack.videoId !== forwardTrack.videoId) {
+          historyRef.current.push(activeTrack);
+        }
+        persistHistory();
+        playTrack(forwardTrack, false);
+        return;
+      }
+    }
+
     if (getRuntimePlatform() !== 'capacitor' || !ytPlayerRef.current?.advanceNativeQueue) {
       handleNextFallback();
       return;
@@ -1233,6 +1282,10 @@ export default function App() {
     ytPlayerRef.current.advanceNativeQueue()
       .then((result) => {
         if (result?.advanced) {
+          if (activeTrackRef.current && activeTrackRef.current.videoId !== result.videoId) {
+            historyRef.current.push(activeTrackRef.current);
+            persistHistory();
+          }
           if (playNextQueue.length > 0) setPlayNextQueue((prev) => prev.slice(1));
           if (result.videoId) {
             const matchedTrack =
@@ -1256,13 +1309,51 @@ export default function App() {
   const handlePrev = () => {
     const previousTrack = historyRef.current.popPrevious();
     if (previousTrack) {
+      if (activeTrack && activeTrack.videoId !== previousTrack.videoId) {
+        forwardHistoryRef.current.push(activeTrack);
+      }
+      persistHistory();
       playTrack(previousTrack, false);
       return;
     }
     if (filteredTracks.length === 0) return;
     const idx = filteredTracks.findIndex((t) => t.videoId === activeTrackId);
-    playTrack(filteredTracks[(idx - 1 + filteredTracks.length) % filteredTracks.length], false);
+    const fallbackPrev = filteredTracks[(idx - 1 + filteredTracks.length) % filteredTracks.length];
+    if (activeTrack && fallbackPrev && activeTrack.videoId !== fallbackPrev.videoId) {
+      forwardHistoryRef.current.push(activeTrack);
+      persistHistory();
+    }
+    playTrack(fallbackPrev, false);
   };
+
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return undefined;
+    if (getRuntimePlatform() === 'capacitor') return undefined;
+    try {
+      if (activeTrack) {
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: activeTrack.title || 'Brio',
+          artist: activeTrack.artist || '',
+          album: activeTrack.album || '',
+          artwork: activeTrack.artworkUrl
+            ? [{ src: activeTrack.artworkUrl, sizes: '512x512', type: 'image/jpeg' }]
+            : [],
+        });
+      }
+      navigator.mediaSession.playbackState = isPlaying ? 'playing' : 'paused';
+      navigator.mediaSession.setActionHandler('play', () => shortcutsRef.current.togglePlay?.());
+      navigator.mediaSession.setActionHandler('pause', () => shortcutsRef.current.togglePlay?.());
+      navigator.mediaSession.setActionHandler('previoustrack', () => handlePrevRef.current?.());
+      navigator.mediaSession.setActionHandler('nexttrack', () => handleNextRef.current?.());
+      navigator.mediaSession.setActionHandler('seekto', (details) => {
+        if (typeof details?.seekTime === 'number') handleSeek(details.seekTime);
+      });
+    } catch {
+      // Ignore MediaSession errors in unsupported browsers
+    }
+    return undefined;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTrack?.videoId, activeTrack?.title, isPlaying]);
 
   useEffect(() => {
     handleNextRef.current = handleNext;
@@ -1424,6 +1515,60 @@ export default function App() {
     });
   };
 
+  const handleUnimportTracks = (videoIds = []) => {
+    const idSet = new Set((videoIds || []).filter(Boolean));
+    if (idSet.size === 0) return;
+    setTracks((prev) => {
+      const next = prev.filter((t) => !idSet.has(t.videoId));
+      persistLibrarySnapshot(next);
+      return next;
+    });
+  };
+
+  const handleImportAsPill = ({ pillId, label, tracks: incomingTracks = [], remove = false }) => {
+    if (!pillId) return;
+    if (remove) {
+      setCustomLibraries((prev) => prev.filter((l) => l.id !== pillId));
+      setTracks((prev) => {
+        const next = prev.map((t) => {
+          if (!Array.isArray(t.collections)) return t;
+          const filtered = t.collections.filter((c) => c !== pillId);
+          return filtered.length === t.collections.length ? t : { ...t, collections: filtered };
+        });
+        persistLibrarySnapshot(next);
+        return next;
+      });
+      if (activePill === pillId) setActivePill('fresh');
+      return;
+    }
+    setCustomLibraries((prev) =>
+      prev.some((l) => l.id === pillId) ? prev : [...prev, { id: pillId, label }],
+    );
+    const incomingIds = new Set(incomingTracks.map((t) => t?.videoId).filter(Boolean));
+    setTracks((prev) => {
+      const existing = new Set(prev.map((t) => t.videoId));
+      const updatedExisting = prev.map((t) =>
+        incomingIds.has(t.videoId)
+          ? {
+              ...t,
+              collections: Array.from(new Set([...(t.collections || []), pillId])),
+            }
+          : t,
+      );
+      const additions = incomingTracks
+        .filter((t) => t?.videoId && !existing.has(t.videoId))
+        .map((t) => ({
+          ...t,
+          addedAt: t.addedAt || Date.now(),
+          playCount: t.playCount || 0,
+          collections: [pillId],
+        }));
+      const next = [...additions, ...updatedExisting];
+      persistLibrarySnapshot(next);
+      return next;
+    });
+  };
+
   const dismissToastUndo = useCallback(() => {
     if (toastTimerRef.current) {
       clearTimeout(toastTimerRef.current);
@@ -1551,6 +1696,14 @@ export default function App() {
       handleOpenAlbum(item.browseId);
       return;
     }
+    if (item.kind === 'playlist' && (item.playlistId || item.browseId)) {
+      setSelectedYtmPlaylist({
+        ...item,
+        playlistId: item.playlistId || String(item.browseId).replace(/^VL/, ''),
+      });
+      navigateTo('ytm-playlist');
+      return;
+    }
     if (item.videoId) {
       playTrack(item);
     }
@@ -1570,11 +1723,16 @@ export default function App() {
     const resetTracks = tracks.map((t) => ({
       ...t,
       playCount: 0,
+      play_count: 0,
       lastPlayedAt: null,
+      last_played_at: null,
       spotlightUntil: null,
       snoozedUntil: null,
     }));
     historyRef.current.clear();
+    forwardHistoryRef.current = [];
+    setPlayNextQueue([]);
+    localStorage.removeItem('brio_playback_history_v1');
     setTracks(resetTracks);
     persistLibrarySnapshot(resetTracks);
   };
@@ -1739,6 +1897,11 @@ export default function App() {
                 onSignOut={handleSignOut}
                 onOpenHome={() => navigateTo('home')}
                 onOpenSearch={() => navigateTo('search')}
+                onOpenArtist={handleOpenArtist}
+                onOpenPlaylist={(pl) => {
+                  setSelectedYtmPlaylist(pl);
+                  navigateTo('ytm-playlist');
+                }}
                 onOpenCommandPalette={() => setIsPaletteOpen(true)}
                 isUpNextOpen={isUpNextOpen}
                 upNextCount={playNextQueue.length}
@@ -1933,7 +2096,7 @@ export default function App() {
                     }}
                     hiddenArtists={hiddenArtists}
                     onUnhideArtist={(id) => handleToggleHideArtist(id)}
-                    chartsCountry={localStorage.getItem('brio_charts_country') || 'ZZ'}
+                    chartsCountry={localStorage.getItem('brio_charts_country') || 'IN'}
                     onChangeChartsCountry={(code) => localStorage.setItem('brio_charts_country', code)}
                     lyricsSources={lyricsSources}
                     onChangeLyricsSources={(next) => {
@@ -1978,6 +2141,10 @@ export default function App() {
                     onQueueNext={(track) => setPlayNextQueue((prev) => [...prev, track])}
                     onAddTrack={handleAddTrack}
                     onImportTracks={handleImportTracks}
+                    onUnimportTracks={handleUnimportTracks}
+                    customLibraries={customLibraries}
+                    onImportAsPill={handleImportAsPill}
+                    onOpenArtist={handleOpenArtist}
                     onTrackContextMenu={openTrackContextMenu}
                     onBack={() => navigateTo('home')}
                   />
@@ -2042,6 +2209,9 @@ export default function App() {
                     onQueueNext={(track) => setPlayNextQueue((prev) => [...prev, track])}
                     onAddTrack={handleAddTrack}
                     onImportTracks={handleImportTracks}
+                    onUnimportTracks={handleUnimportTracks}
+                    customLibraries={customLibraries}
+                    onImportAsPill={handleImportAsPill}
                     onOpenArtist={handleOpenArtist}
                     onRemoveFromYtmPlaylist={async (playlistId, track) => {
                       await removeFromYtmPlaylist(playlistId, track.videoId, track.setVideoId);
@@ -2059,7 +2229,7 @@ export default function App() {
                     pillCounts={pillCounts}
                     uxState={uxState}
                     authError={authError}
-                    updateStatus={getRuntimePlatform() === 'electron' ? updateStatus : null}
+                    updateStatus={getRuntimePlatform() !== 'web' ? updateStatus : null}
                     onInstallDesktopUpdate={handleInstallUpdate}
                     onRetryError={() => {
                       setAuthError('');

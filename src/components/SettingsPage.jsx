@@ -5,6 +5,7 @@ import {
   ArrowUp,
   BarChart3,
   BookOpen,
+  ChevronDown,
   ChevronRight,
   Command,
   Disc3,
@@ -132,7 +133,7 @@ export function SettingsPage({
   onToggleSponsorBlock,
   hiddenArtists = [],
   onUnhideArtist,
-  chartsCountry = 'ZZ',
+  chartsCountry = 'IN',
   onChangeChartsCountry,
   lyricsSources = DEFAULT_LYRICS_SOURCES,
   onChangeLyricsSources,
@@ -554,20 +555,23 @@ export function SettingsPage({
             title="Translate Into"
             description="Primary language for translated lyric lines"
             right={
-              <select
-                value={translationConfig.targetLang}
-                onChange={(e) =>
-                  onChangeTranslationConfig?.({ ...translationConfig, targetLang: e.target.value })
-                }
-                aria-label="Primary translation language"
-                className="skin-pill bg-[var(--surface)] border border-white/14 px-3 py-1.5 text-xs text-[var(--text)] cursor-pointer"
-              >
-                {TRANSLATION_LANGUAGES.filter((l) => l.code !== 'none').map((lang) => (
-                  <option key={lang.code} value={lang.code} className="bg-[#0e0e12] text-white">
-                    {lang.label}
-                  </option>
-                ))}
-              </select>
+              <div className="relative inline-flex items-center">
+                <select
+                  value={translationConfig.targetLang}
+                  onChange={(e) =>
+                    onChangeTranslationConfig?.({ ...translationConfig, targetLang: e.target.value })
+                  }
+                  aria-label="Primary translation language"
+                  className="appearance-none skin-pill bg-[var(--surface)] border border-white/14 pl-3 pr-8 py-1.5 text-xs text-[var(--text)] cursor-pointer"
+                >
+                  {TRANSLATION_LANGUAGES.filter((l) => l.code !== 'none').map((lang) => (
+                    <option key={lang.code} value={lang.code} className="bg-[#0e0e12] text-white">
+                      {lang.label}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="w-3.5 h-3.5 text-[var(--text-dim)] pointer-events-none absolute right-2.5" />
+              </div>
             }
           />
 
@@ -575,20 +579,23 @@ export function SettingsPage({
             title="Fallback Translation Language"
             description="Used when the song is already in your main translation language"
             right={
-              <select
-                value={translationConfig.fallbackLang}
-                onChange={(e) =>
-                  onChangeTranslationConfig?.({ ...translationConfig, fallbackLang: e.target.value })
-                }
-                aria-label="Fallback translation language"
-                className="skin-pill bg-[var(--surface)] border border-white/14 px-3 py-1.5 text-xs text-[var(--text)] cursor-pointer"
-              >
-                {TRANSLATION_LANGUAGES.map((lang) => (
-                  <option key={lang.code} value={lang.code} className="bg-[#0e0e12] text-white">
-                    {lang.label}
-                  </option>
-                ))}
-              </select>
+              <div className="relative inline-flex items-center">
+                <select
+                  value={translationConfig.fallbackLang}
+                  onChange={(e) =>
+                    onChangeTranslationConfig?.({ ...translationConfig, fallbackLang: e.target.value })
+                  }
+                  aria-label="Fallback translation language"
+                  className="appearance-none skin-pill bg-[var(--surface)] border border-white/14 pl-3 pr-8 py-1.5 text-xs text-[var(--text)] cursor-pointer"
+                >
+                  {TRANSLATION_LANGUAGES.map((lang) => (
+                    <option key={lang.code} value={lang.code} className="bg-[#0e0e12] text-white">
+                      {lang.label}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="w-3.5 h-3.5 text-[var(--text-dim)] pointer-events-none absolute right-2.5" />
+              </div>
             }
           />
 
@@ -833,27 +840,30 @@ export function SettingsPage({
             title="Charts &amp; Explore Region"
             description="Default country for Charts and Top Songs in Explore"
             right={
-              <select
-                value={chartsCountry}
-                onChange={(e) => onChangeChartsCountry?.(e.target.value)}
-                aria-label="Charts and Explore region"
-                className="skin-pill bg-[var(--surface)] border border-white/14 px-3 py-1.5 text-xs text-[var(--text)] cursor-pointer"
-              >
-                {[
-                  { code: 'ZZ', label: 'Global' },
-                  { code: 'IN', label: 'India' },
-                  { code: 'US', label: 'United States' },
-                  { code: 'GB', label: 'United Kingdom' },
-                  { code: 'JP', label: 'Japan' },
-                  { code: 'KR', label: 'South Korea' },
-                  { code: 'DE', label: 'Germany' },
-                  { code: 'BR', label: 'Brazil' },
-                ].map((c) => (
-                  <option key={c.code} value={c.code} className="bg-[#0e0e12] text-white">
-                    {c.label}
-                  </option>
-                ))}
-              </select>
+              <div className="relative inline-flex items-center">
+                <select
+                  value={chartsCountry}
+                  onChange={(e) => onChangeChartsCountry?.(e.target.value)}
+                  aria-label="Charts and Explore region"
+                  className="appearance-none skin-pill bg-[var(--surface)] border border-white/14 pl-3 pr-8 py-1.5 text-xs text-[var(--text)] cursor-pointer"
+                >
+                  {[
+                    { code: 'ZZ', label: 'Global' },
+                    { code: 'IN', label: 'India' },
+                    { code: 'US', label: 'United States' },
+                    { code: 'GB', label: 'United Kingdom' },
+                    { code: 'JP', label: 'Japan' },
+                    { code: 'KR', label: 'South Korea' },
+                    { code: 'DE', label: 'Germany' },
+                    { code: 'BR', label: 'Brazil' },
+                  ].map((c) => (
+                    <option key={c.code} value={c.code} className="bg-[#0e0e12] text-white">
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="w-3.5 h-3.5 text-[var(--text-dim)] pointer-events-none absolute right-2.5" />
+              </div>
             }
           />
         </SettingsSection>

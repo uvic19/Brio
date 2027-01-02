@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Check, ListMusic, ListPlus, Play, Plus, Search, X } from 'lucide-react';
-import { searchRemotePlaylists, searchRemoteTracks } from '../services/nativeBridge';
+import { searchRemoteArtists, searchRemotePlaylists, searchRemoteTracks } from '../services/nativeBridge';
 import { formatTime } from '../utils/formatTime';
 import { createLongPressHandlers } from '../utils/longPress';
 import { PlayingBars } from './PlayingBars';
@@ -26,11 +26,16 @@ export function SearchPage({
   onQueueNext,
   onAddTrack,
   onImportTracks,
+  onUnimportTracks,
+  customLibraries = [],
+  onImportAsPill,
+  onOpenArtist,
   onTrackContextMenu,
   onBack,
 }) {
   const [filter, setFilter] = useState('all');
   const [remoteResults, setRemoteResults] = useState([]);
+  const [artistResults, setArtistResults] = useState([]);
   const [playlistResults, setPlaylistResults] = useState([]);
   const [selectedPlaylist, setSelectedPlaylist] = useState(null);
   const [isSearchingRemote, setIsSearchingRemote] = useState(false);
@@ -42,6 +47,7 @@ export function SearchPage({
   useEffect(() => {
     if (trimmedQuery.length < 2) {
       setRemoteResults([]);
+      setArtistResults([]);
       setPlaylistResults([]);
       setIsSearchingRemote(false);
       setRemoteError('');
@@ -54,18 +60,21 @@ export function SearchPage({
 
     const timer = setTimeout(async () => {
       try {
-        const [items, playlists] = await Promise.all([
+        const [items, artists, playlists] = await Promise.all([
           searchRemoteTracks(trimmedQuery, 40),
+          searchRemoteArtists(trimmedQuery, 6).catch(() => []),
           searchRemotePlaylists(trimmedQuery, 12).catch(() => []),
         ]);
         if (!isCancelled) {
           setRemoteResults(items);
+          setArtistResults(artists || []);
           setPlaylistResults(playlists);
           setIsSearchingRemote(false);
         }
       } catch (err) {
         if (!isCancelled) {
           setRemoteResults([]);
+          setArtistResults([]);
           setIsSearchingRemote(false);
           setRemoteError(err?.message || 'Could not search YouTube Music right now.');
         }
@@ -101,6 +110,10 @@ export function SearchPage({
         onQueueNext={onQueueNext}
         onAddTrack={onAddTrack}
         onImportTracks={onImportTracks}
+        onUnimportTracks={onUnimportTracks}
+        customLibraries={customLibraries}
+        onImportAsPill={onImportAsPill}
+        onOpenArtist={onOpenArtist}
         onTrackContextMenu={onTrackContextMenu}
       />
     );
@@ -258,6 +271,42 @@ export function SearchPage({
         </div>
       ) : (
         <div className="space-y-6">
+          {filter === 'all' && onOpenArtist && artistResults.length > 0 && (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between px-1">
+                <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--text-faint)]">
+                  Artists
+                </h2>
+                <span className="font-mono-num text-xs text-[var(--text-dim)]">{artistResults.length}</span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6 gap-3">
+                {artistResults.map((artist) => (
+                  <button
+                    key={artist.id}
+                    type="button"
+                    onClick={() => onOpenArtist(artist.browseId)}
+                    className="media-item p-2 text-center group cursor-pointer space-y-2"
+                  >
+                    <div className="aspect-square w-full rounded-full overflow-hidden bg-white/6 mx-auto">
+                      {artist.artworkUrl && (
+                        <img
+                          src={artist.artworkUrl}
+                          alt={artist.name}
+                          loading="lazy"
+                          className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-300"
+                        />
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="type-body truncate group-hover:text-[var(--accent)]">{artist.name}</p>
+                      <p className="type-meta truncate">{artist.subtitle}</p>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           {showLibrarySection && searchResults.length > 0 && (
             <div className="space-y-2">
               <div className="flex items-center justify-between px-1">

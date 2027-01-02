@@ -1,4 +1,5 @@
 import { Innertube } from 'youtubei.js';
+import { buildWebRemixContext, FALLBACK_WEB_REMIX_VERSION, YTM_ORIGIN } from './ytmParser.js';
 
 let cachedInnertube = null;
 
@@ -162,9 +163,66 @@ export async function searchYouTubePlaylists(query, limit = 16) {
   if (!trimmed) return [];
   const safeLimit = Math.max(1, Math.min(Number(limit) || 16, 30));
 
-  const yt = await getClient();
   const playlists = [];
   const seenIds = new Set();
+
+  const upgradeThumb = (url) => {
+    if (!url) return '';
+    return url.includes('googleusercontent.com')
+      ? url.replace(/=w\d+-h\d+[^&\s]*/g, '=w544-h544-l90-rj').replace(/=s\d+[^&\s]*/g, '=s544')
+      : url;
+  };
+
+  try {
+    const r = await fetch(`${YTM_ORIGIN}/youtubei/v1/search?prettyPrint=false`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+        Origin: YTM_ORIGIN,
+        Referer: `${YTM_ORIGIN}/`,
+        Cookie: 'SOCS=CAISAiAD',
+        'X-YouTube-Client-Name': '67',
+        'X-YouTube-Client-Version': FALLBACK_WEB_REMIX_VERSION,
+      },
+      body: JSON.stringify({
+        query: trimmed,
+        params: 'EgeKAQQoAEABagoQAxAEEAoQCRAF',
+        context: buildWebRemixContext({ hl: 'en', gl: 'IN' }),
+      }),
+    });
+    if (r.ok) {
+      const json = await r.json();
+      const shelves = json?.contents?.tabbedSearchResultsRenderer?.tabs?.[0]?.tabRenderer?.content?.sectionListRenderer?.contents || [];
+      const items = shelves.flatMap((s) => s?.musicShelfRenderer?.contents || []);
+      for (const item of items) {
+        const renderer = item?.musicResponsiveListItemRenderer;
+        const rawId = renderer?.navigationEndpoint?.browseEndpoint?.browseId || '';
+        const playlistId = String(rawId).replace(/^VL/, '');
+        if (!playlistId || seenIds.has(playlistId)) continue;
+        const cols = renderer?.flexColumns || [];
+        const title = cols[0]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs?.map((x) => x.text).join('') || 'Untitled Playlist';
+        const author = cols[1]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs?.map((x) => x.text).join('') || 'YouTube Music';
+        const thumbs = renderer?.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails || [];
+        const rawThumb = thumbs[thumbs.length - 1]?.url || `https://i.ytimg.com/vi/default/hqdefault.jpg`;
+        seenIds.add(playlistId);
+        playlists.push({
+          playlistId,
+          title,
+          author,
+          artworkUrl: upgradeThumb(rawThumb),
+          itemCount: 0,
+        });
+        if (playlists.length >= safeLimit) break;
+      }
+    }
+  } catch {
+    // Fallback to Innertube below
+  }
+
+  if (playlists.length > 0) return playlists;
+
+  const yt = await getClient();
 
   const mapPlaylist = (raw) => {
     const rawId = raw?.id || raw?.browse_id || raw?.endpoint?.payload?.browseId || '';
@@ -177,8 +235,15 @@ export async function searchYouTubePlaylists(query, limit = 16) {
       raw?.subtitle?.text ||
       raw?.flex_columns?.[1]?.title?.text ||
       'YouTube Music';
-    const thumbs = raw?.thumbnails || raw?.thumbnail?.contents || raw?.thumbnail || [];
-    const artworkUrl = Array.isArray(thumbs) && thumbs.length > 0 ? thumbs[thumbs.length - 1]?.url || '' : '';
+    const thumbs =
+      raw?.thumbnails ||
+      raw?.thumbnail?.contents ||
+      raw?.thumbnail?.thumbnails ||
+      (Array.isArray(raw?.thumbnail) ? raw.thumbnail : []);
+    const rawThumbUrl =
+      (Array.isArray(thumbs) && thumbs.length > 0 ? thumbs[thumbs.length - 1]?.url : raw?.thumbnail?.url) ||
+      `https://i.ytimg.com/vi/default/hqdefault.jpg`;
+    const artworkUrl = upgradeThumb(rawThumbUrl);
     const itemCount = Number(raw?.item_count || raw?.video_count?.text?.replace(/\D+/g, '') || 0) || 0;
     return {
       playlistId,

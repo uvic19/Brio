@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Compass, Filter, Globe, Play, Search } from 'lucide-react';
+import { ArrowLeft, ChevronDown, Compass, Filter, Globe, Play, Search } from 'lucide-react';
 import { fetchYtmExplore, fetchYtmMood, searchRemotePlaylists, searchRemoteTracks } from '../services/nativeBridge';
 import { PlaylistDetailView } from './PlaylistDetailView';
 import { HorizontalCardShelf, MediaCard, SongGridShelf } from './ShelfPrimitives';
@@ -48,7 +48,7 @@ export function DiscoverPage({
   const [isLoadingExplore, setIsLoadingExplore] = useState(true);
   const [isLoadingCharts, setIsLoadingCharts] = useState(false);
   const [exploreError, setExploreError] = useState('');
-  const [country, setCountry] = useState(() => localStorage.getItem('brio_charts_country') || 'ZZ');
+  const [country, setCountry] = useState(() => localStorage.getItem('brio_charts_country') || 'IN');
   const [showAllNewReleases, setShowAllNewReleases] = useState(false);
   const [selectedMood, setSelectedMood] = useState(null);
   const [moodData, setMoodData] = useState(null);
@@ -370,22 +370,25 @@ export function DiscoverPage({
                 <label htmlFor="brio-charts-country" className="text-xs font-medium text-[var(--text-dim)]">
                   Charts Region
                 </label>
-                <select
-                  id="brio-charts-country"
-                  value={country}
-                  onChange={(e) => {
-                    const next = e.target.value;
-                    localStorage.setItem('brio_charts_country', next);
-                    setCountry(next);
-                  }}
-                  className="skin-pill bg-[var(--surface)] border border-white/14 px-3 py-1.5 text-xs text-[var(--text)] focus:outline-none focus:border-[var(--accent-border)] cursor-pointer"
-                >
-                  {countryOptions.map((c) => (
-                    <option key={c.code} value={c.code} className="bg-[#0e0e12] text-white">
-                      {c.label}
-                    </option>
-                  ))}
-                </select>
+                <div className="relative inline-flex items-center">
+                  <select
+                    id="brio-charts-country"
+                    value={country}
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      localStorage.setItem('brio_charts_country', next);
+                      setCountry(next);
+                    }}
+                    className="appearance-none skin-pill bg-[var(--surface)] border border-white/14 pl-3 pr-8 py-1.5 text-xs text-[var(--text)] focus:outline-none focus:border-[var(--accent-border)] cursor-pointer"
+                  >
+                    {countryOptions.map((c) => (
+                      <option key={c.code} value={c.code} className="bg-[#0e0e12] text-white">
+                        {c.label}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown className="w-3.5 h-3.5 text-[var(--text-dim)] pointer-events-none absolute right-2.5" />
+                </div>
               </div>
             </div>
 

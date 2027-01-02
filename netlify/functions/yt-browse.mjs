@@ -9,6 +9,7 @@ import {
   parseMoodResponse,
   parseMoodsGridResponse,
   parseNewReleasesResponse,
+  parseSearchArtists,
   parseSearchFirstArtistId,
   YTM_ORIGIN,
 } from '../../src/services/ytmParser.js';
@@ -111,7 +112,10 @@ export async function handler(event) {
       return {
         statusCode: 200,
         headers: { ...CORS_HEADERS, 'Cache-Control': 'public, max-age=3600' },
-        body: JSON.stringify({ browseId: parseSearchFirstArtistId(searchJson) }),
+        body: JSON.stringify({
+          browseId: parseSearchFirstArtistId(searchJson),
+          artists: parseSearchArtists(searchJson),
+        }),
       };
     }
 

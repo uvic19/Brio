@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Check, ListMusic, ListPlus, Play, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, Check, FolderPlus, ListMusic, ListPlus, Play, Plus, Trash2 } from 'lucide-react';
 import { fetchYtmPlaylistDetail, syncRemotePlaylist } from '../services/nativeBridge';
 import { formatTime } from '../utils/formatTime';
 import { createLongPressHandlers } from '../utils/longPress';
@@ -18,6 +18,9 @@ export function PlaylistDetailView({
   onQueueNext,
   onAddTrack,
   onImportTracks,
+  onUnimportTracks,
+  customLibraries = [],
+  onImportAsPill,
   onOpenArtist,
   onRemoveFromYtmPlaylist,
   onTrackContextMenu,
@@ -27,21 +30,26 @@ export function PlaylistDetailView({
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
   const [retryCount, setRetryCount] = useState(0);
-  const [importedAll, setImportedAll] = useState(false);
+  const [importedIds, setImportedIds] = useState([]);
 
   useEffect(() => {
     if (!playlist?.playlistId) return undefined;
     let isCancelled = false;
     setIsLoading(true);
     setError('');
-    setImportedAll(false);
+    setImportedIds([]);
 
     const load = playlist?.isYtmAccountPlaylist
       ? fetchYtmPlaylistDetail(playlist.browseId || playlist.playlistId).then((d) => {
           if (!isCancelled && d) setDetailMeta(d);
           return d?.tracks || [];
         })
-      : syncRemotePlaylist(playlist.playlistId);
+      : syncRemotePlaylist(playlist.playlistId).catch(async () => {
+          const fallbackId = `VL${String(playlist.playlistId).replace(/^VL/, '')}`;
+          const d = await fetchYtmPlaylistDetail(fallbackId);
+          if (!isCancelled && d) setDetailMeta(d);
+          return d?.tracks || [];
+        });
 
     load
       .then((items) => {
@@ -60,9 +68,16 @@ export function PlaylistDetailView({
     return () => {
       isCancelled = true;
     };
-  }, [playlist?.playlistId, retryCount]);
+  }, [playlist?.playlistId, playlist?.browseId, playlist?.isYtmAccountPlaylist, retryCount]);
 
   if (!playlist) return null;
+
+  const pillId = `pl_${String(playlist.playlistId || playlist.title || 'playlist')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .slice(0, 24)}`;
+  const hasSavedPill = customLibraries.some((lib) => lib.id === pillId);
+  const allInLibrary = tracks.length > 0 && tracks.every((t) => libraryIds.has(t.videoId));
 
   const handlePlayAll = () => {
     if (tracks.length === 0) return;
@@ -72,10 +87,27 @@ export function PlaylistDetailView({
     }
   };
 
-  const handleImportAll = () => {
+  const handleToggleMerge = () => {
     if (tracks.length === 0) return;
+    if (importedIds.length > 0 || allInLibrary) {
+      const targetIds = importedIds.length > 0 ? importedIds : tracks.map((t) => t.videoId);
+      onUnimportTracks?.(targetIds);
+      setImportedIds([]);
+      return;
+    }
+    const newlyAdded = tracks.filter((t) => t?.videoId && !libraryIds.has(t.videoId)).map((t) => t.videoId);
     onImportTracks?.(tracks);
-    setImportedAll(true);
+    setImportedIds(newlyAdded);
+  };
+
+  const handleTogglePill = () => {
+    if (tracks.length === 0) return;
+    onImportAsPill?.({
+      pillId,
+      label: playlist.title || 'Imported Playlist',
+      tracks,
+      remove: hasSavedPill,
+    });
   };
 
   const resolvedArtwork = detailMeta?.artworkUrl || playlist?.artworkUrl || tracks[0]?.artworkUrl || '';
@@ -137,13 +169,24 @@ export function PlaylistDetailView({
           </button>
           <button
             type="button"
-            disabled={isLoading || tracks.length === 0 || importedAll}
-            onClick={handleImportAll}
+            disabled={isLoading || tracks.length === 0}
+            onClick={handleToggleMerge}
             className="skin-pill inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)] cursor-pointer hover:opacity-90 disabled:opacity-50"
           >
-            {importedAll ? <Check className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
-            {importedAll ? 'Imported to Library' : 'Import Playlist'}
+            {importedIds.length > 0 || allInLibrary ? <Check className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+            {importedIds.length > 0 || allInLibrary ? 'Merged (Undo)' : 'Merge into Library'}
           </button>
+          {onImportAsPill && (
+            <button
+              type="button"
+              disabled={isLoading || tracks.length === 0}
+              onClick={handleTogglePill}
+              className="skin-pill inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium border border-white/14 bg-white/[0.06] text-[var(--text)] cursor-pointer hover:bg-white/12 disabled:opacity-50"
+            >
+              {hasSavedPill ? <Check className="w-3.5 h-3.5 text-[var(--accent)]" /> : <FolderPlus className="w-3.5 h-3.5" />}
+              {hasSavedPill ? 'Saved Pill (Undo)' : 'Save as Pill'}
+            </button>
+          )}
         </div>
       </div>
 

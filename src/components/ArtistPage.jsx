@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, Eye, EyeOff, Play, Radio, Shuffle, UserCheck, UserPlus } from 'lucide-react';
-import { fetchYtmArtist, getRuntimePlatform, toggleYtmSubscribe } from '../services/nativeBridge';
+import { fetchYtmArtist, getRuntimePlatform, searchRemoteTracks, toggleYtmSubscribe } from '../services/nativeBridge';
 import { formatTime } from '../utils/formatTime';
 import { PlayingBars } from './PlayingBars';
 import { HorizontalCardShelf } from './ShelfPrimitives';
@@ -26,6 +26,14 @@ export function ArtistPage({
   const [error, setError] = useState('');
   const [subscribed, setSubscribed] = useState(false);
   const [subBusy, setSubBusy] = useState(false);
+  const [showAllSongs, setShowAllSongs] = useState(false);
+  const [extraSongs, setExtraSongs] = useState([]);
+  const [isLoadingAllSongs, setIsLoadingAllSongs] = useState(false);
+
+  useEffect(() => {
+    setShowAllSongs(false);
+    setExtraSongs([]);
+  }, [browseId]);
 
   const loadArtist = () => {
     if (!browseId) return;
@@ -207,11 +215,45 @@ export function ArtistPage({
 
       {topSongs.length > 0 && (
         <section className="space-y-3">
-          <h2 className="font-display text-lg sm:text-xl font-bold tracking-tight">
-            {topSongsShelf?.title || 'Top Songs'}
-          </h2>
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="type-heading">
+              {topSongsShelf?.title || 'Songs'}
+            </h2>
+            <button
+              type="button"
+              onClick={async () => {
+                if (showAllSongs) {
+                  setShowAllSongs(false);
+                  return;
+                }
+                setShowAllSongs(true);
+                if (extraSongs.length === 0 && artist?.name) {
+                  setIsLoadingAllSongs(true);
+                  try {
+                    const hits = await searchRemoteTracks(artist.name, 50);
+                    const artistLower = artist.name.toLowerCase();
+                    const seen = new Set(topSongs.map((t) => t.videoId));
+                    const filtered = (hits || []).filter(
+                      (t) =>
+                        t?.videoId &&
+                        !seen.has(t.videoId) &&
+                        String(t.artist || '').toLowerCase().includes(artistLower),
+                    );
+                    setExtraSongs(filtered);
+                  } catch {
+                    // Keep topSongs visible
+                  } finally {
+                    setIsLoadingAllSongs(false);
+                  }
+                }
+              }}
+              className="skin-pill px-3.5 py-1.5 text-xs font-medium bg-white/[0.06] border border-white/12 text-[var(--text-dim)] hover:text-[var(--text)] cursor-pointer"
+            >
+              {showAllSongs ? 'Show Top 10' : isLoadingAllSongs ? 'Loading...' : 'Show All Songs'}
+            </button>
+          </div>
           <div className="divide-y divide-white/[0.06]">
-            {topSongs.slice(0, 10).map((track, idx) => {
+            {(showAllSongs ? [...topSongs, ...extraSongs] : topSongs.slice(0, 10)).map((track, idx) => {
               const isCurrent = Boolean(activeTrackId && track.videoId === activeTrackId);
               return (
                 <button

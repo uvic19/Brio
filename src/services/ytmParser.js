@@ -337,6 +337,43 @@ export function parseSearchFirstArtistId(json) {
   return null;
 }
 
+export function parseSearchArtists(json, limit = 6) {
+  const sections =
+    json?.contents?.tabbedSearchResultsRenderer?.tabs?.[0]?.tabRenderer?.content?.sectionListRenderer?.contents || [];
+  const artists = [];
+  const seen = new Set();
+  for (const sec of sections) {
+    const contents = sec?.musicShelfRenderer?.contents || [];
+    for (const c of contents) {
+      const renderer = c?.musicResponsiveListItemRenderer;
+      const browseId = renderer?.navigationEndpoint?.browseEndpoint?.browseId;
+      if (!browseId || !browseId.startsWith('UC') || seen.has(browseId)) continue;
+      seen.add(browseId);
+      const cols = renderer?.flexColumns || [];
+      const name = extractText(cols[0]?.musicResponsiveListItemFlexColumnRenderer?.text) || '';
+      const subtitle = extractText(cols[1]?.musicResponsiveListItemFlexColumnRenderer?.text) || 'Artist';
+      const thumbs = renderer?.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails || [];
+      const rawUrl = thumbs[thumbs.length - 1]?.url || '';
+      const artworkUrl = rawUrl
+        ? rawUrl.replace(/=w\d+-h\d+[^&\s]*/g, '=w544-h544-l90-rj').replace(/=s\d+[^&\s]*/g, '=s544')
+        : '';
+      if (name) {
+        artists.push({
+          kind: 'artist',
+          id: browseId,
+          browseId,
+          name,
+          title: name,
+          subtitle,
+          artworkUrl,
+        });
+      }
+      if (artists.length >= limit) return artists;
+    }
+  }
+  return artists;
+}
+
 export function parseSearchVideoCandidates(json, targetTitle = '', targetDurationSec = 0) {
   const sections =
     json?.contents?.tabbedSearchResultsRenderer?.tabs?.[0]?.tabRenderer?.content?.sectionListRenderer?.contents || [];

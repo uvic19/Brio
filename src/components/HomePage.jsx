@@ -156,7 +156,7 @@ export function HomePage({
               onClick={onInstallDesktopUpdate}
               className="skin-pill px-3.5 py-1.5 text-xs font-semibold bg-[var(--accent)] text-[#070709] cursor-pointer"
             >
-              Restart &amp; Update
+              {updateStatus.bundleId ? 'Apply Update' : 'Restart & Update'}
             </button>
           )}
         </div>

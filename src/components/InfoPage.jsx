@@ -47,17 +47,17 @@ const platformRows = [
 ];
 
 const releaseHistory = [
-  ['v1.0.0', 'Core daily driver', 'Library, Firebase sign-in/sync, Smart Rotation, Pills, Gym tagging, Turntable and Classic players, Web/Electron/Android shells, and native Android background audio.'],
-  ['v1.0.1', 'Cross-platform stability', 'NewPipe Android stream extraction, Media3 background playback, lock-screen controls, Electron OAuth, native playback progress, and queue prefetch.'],
-  ['v1.0.2', 'Android playback stabilization', 'Queue identity/history fixes, foreground-service startup correction, native playback race protection, and phone layout refinements.'],
-  ['v1.1.0', 'Lyrics & Video', 'Live Lyrics, Web/Electron Audio and Video Mode, trusted official-video matching, themes and custom accents, Electron updater, and Android live-update plumbing.'],
-  ['v1.1.1', 'Playback polish', 'Touch-friendly lyrics font controls, larger phone Turntable controls, and Smart Rotation queue ordering aligned with the rotation heap on Android.'],
-  ['v1.2.0', 'Public launch', 'Home overview, full-width Explore (Trending by Year & Artist, Playlists & Not in Library), dedicated Search page, Custom Libraries, Web/Electron right-click menu, Brio Wrapped + JSON/CSV export, Android widget, and Mac/iOS PWA guide.'],
-  ['v1.2.1', 'Signed Android release', 'Android release keystore signing pipeline for seamless in-place APK upgrades via GitHub Releases, plus repository ignore hygiene.'],
-  ['v1.2.2', 'Mobile polish', 'Long-press context menu on phones, dynamic Custom Library icons (no forced Gym icon), improved LRCLIB synced lyrics search fallback, and Android Media3 background service & ANR stability fixes.'],
-  ['v2.1.0', 'Current release', 'App Theme Skins (Brio Default, Spotify, Apple Music, YouTube Music), 8pt grid & 4-tier type scale, open-canvas shelves, single-row mobile header & mood strip, smooth page/popover transitions, Android ExoPlayer 1004 stability fix, Lyrics auto-scroll fix, and Electron-only Crossfade Settings clarity.'],
+  ['v2.1.0', 'Themes & Minimal UI', 'App Theme Skins (Brio Default, Spotify, Apple Music, YouTube Music), 8pt grid & 4-tier type scale, open-canvas shelves, single-row mobile header & mood strip, smooth page/popover transitions, Android ExoPlayer 1004 stability fix, Lyrics auto-scroll fix, and Electron-only Crossfade Settings clarity.'],
   ['v2.0.0', 'Desktop & Discovery overhaul', 'Collapsible sidebars, Ctrl+K Command Palette, one-time YouTube Music Connect, full Explore/Charts/Artist/Album pages, dual-deck Electron Crossfade with visionOS streaming, SponsorBlock, Audio-Master Video Mode switcher, multi-source Live Lyrics with line-by-line Translation, and per-device Settings.'],
   ['v1.2.3', 'Stream & UI truth', 'Clean unauthenticated NewPipeExtractor stream extraction with Innertube fallback, truthful Android turntable spin state, and working Settings update status + Download APK link.'],
+  ['v1.2.2', 'Mobile polish', 'Long-press context menu on phones, dynamic Custom Library icons (no forced Gym icon), improved LRCLIB synced lyrics search fallback, and Android Media3 background service & ANR stability fixes.'],
+  ['v1.2.1', 'Signed Android release', 'Android release keystore signing pipeline for seamless in-place APK upgrades via GitHub Releases, plus repository ignore hygiene.'],
+  ['v1.2.0', 'Public launch', 'Home overview, full-width Explore (Trending by Year & Artist, Playlists & Not in Library), dedicated Search page, Custom Libraries, Web/Electron right-click menu, Brio Wrapped + JSON/CSV export, Android widget, and Mac/iOS PWA guide.'],
+  ['v1.1.1', 'Playback polish', 'Touch-friendly lyrics font controls, larger phone Turntable controls, and Smart Rotation queue ordering aligned with the rotation heap on Android.'],
+  ['v1.1.0', 'Lyrics & Video', 'Live Lyrics, Web/Electron Audio and Video Mode, trusted official-video matching, themes and custom accents, Electron updater, and Android live-update plumbing.'],
+  ['v1.0.2', 'Android playback stabilization', 'Queue identity/history fixes, foreground-service startup correction, native playback race protection, and phone layout refinements.'],
+  ['v1.0.1', 'Cross-platform stability', 'NewPipe Android stream extraction, Media3 background playback, lock-screen controls, Electron OAuth, native playback progress, and queue prefetch.'],
+  ['v1.0.0', 'Core daily driver', 'Library, Firebase sign-in/sync, Smart Rotation, Pills, Gym tagging, Turntable and Classic players, Web/Electron/Android shells, and native Android background audio.'],
 ];
 
 function FeatureSection({ title, items }) {

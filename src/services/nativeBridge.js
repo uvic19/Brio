@@ -88,6 +88,21 @@ export async function searchRemotePlaylists(query, limit = 16) {
   return payload.playlists || [];
 }
 
+export async function searchRemoteArtists(query, limit = 6) {
+  const trimmed = String(query || '').trim();
+  if (!trimmed) return [];
+  try {
+    const response = await fetch(
+      `${getApiBaseUrl()}/api/yt-browse?kind=search_artist&q=${encodeURIComponent(trimmed)}`,
+    );
+    if (!response.ok) return [];
+    const payload = await response.json();
+    return Array.isArray(payload?.artists) ? payload.artists.slice(0, limit) : [];
+  } catch {
+    return [];
+  }
+}
+
 export async function searchRemoteVideoForTrack(track) {
   const payload = {
     videoId: track?.videoId || '',

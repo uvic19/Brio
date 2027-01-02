@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronDown, Disc3, Dumbbell, MicVocal, Pause, Play, Plus, SkipBack, SkipForward, Sparkles, Video } from 'lucide-react';
 import { getRuntimePlatform } from '../services/nativeBridge';
 import { formatTime } from '../utils/formatTime';
@@ -265,23 +265,30 @@ export function TurntablePlayer({
           </svg>
 
           <div ref={scrubRotateRef} className="will-change-transform">
-            <div
-              className={`cd-disc relative w-[232px] h-[232px] sm:w-[268px] sm:h-[268px] rounded-full grid place-items-center animate-cd-spin ${
-                !isPlaying || isScrubbing ? 'animate-cd-paused' : ''
-              }`}
-            >
-              <div className="w-[114px] h-[114px] sm:w-[132px] sm:h-[132px] rounded-full overflow-hidden border-2 border-[#070709]/85 bg-gradient-to-br from-[var(--accent)] to-white/20 grid place-items-center">
-                <TrackArtwork
-                  videoId={track.videoId}
-                  src={track.artworkUrl}
-                  alt={track.title}
-                  width={132}
-                  height={132}
-                  className="w-full h-full object-cover pointer-events-none"
-                />
-              </div>
-              <div className="absolute w-7 h-7 rounded-full bg-[#070709] border-2 border-white/25 pointer-events-none" />
-            </div>
+            <AnimatePresence mode="popLayout" initial={false}>
+              <motion.div
+                key={track.videoId}
+                initial={{ opacity: 0, x: 96, scale: 0.92 }}
+                animate={{ opacity: 1, x: 0, scale: 1 }}
+                exit={{ opacity: 0, x: -96, scale: 0.92 }}
+                transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
+                className={`cd-disc relative w-[232px] h-[232px] sm:w-[268px] sm:h-[268px] rounded-full grid place-items-center animate-cd-spin ${
+                  !isPlaying || isScrubbing ? 'animate-cd-paused' : ''
+                }`}
+              >
+                <div className="w-[114px] h-[114px] sm:w-[132px] sm:h-[132px] rounded-full overflow-hidden border-2 border-[#070709]/85 bg-gradient-to-br from-[var(--accent)] to-white/20 grid place-items-center">
+                  <TrackArtwork
+                    videoId={track.videoId}
+                    src={track.artworkUrl}
+                    alt={track.title}
+                    width={132}
+                    height={132}
+                    className="w-full h-full object-cover pointer-events-none"
+                  />
+                </div>
+                <div className="absolute w-7 h-7 rounded-full bg-[#070709] border-2 border-white/25 pointer-events-none" />
+              </motion.div>
+            </AnimatePresence>
           </div>
 
           {/* Turntable Tonearm / Stylus Pin: drops onto disc when playing, lifts when paused */}
@@ -312,16 +319,26 @@ export function TurntablePlayer({
 
       <div className={`w-full ${isVideoMode ? 'max-w-4xl' : 'max-w-3xl'} mx-auto pb-2 shrink-0`}>
         {!isVideoMode && (
-          <div className="min-w-0 text-center mb-5">
-            <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight line-clamp-2">{track.title}</h1>
-            <p className="text-sm text-[var(--text-dim)] truncate mt-0.5">
-              <ArtistLinks
-                artist={track.artist}
-                artistLinks={track.artistLinks}
-                onOpenArtist={onOpenArtist}
-                asButtons
-              />
-            </p>
+          <div className="min-w-0 text-center mb-5 overflow-hidden">
+            <AnimatePresence mode="popLayout" initial={false}>
+              <motion.div
+                key={track.videoId}
+                initial={{ opacity: 0, x: 28 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -28 }}
+                transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+              >
+                <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight line-clamp-2">{track.title}</h1>
+                <p className="text-sm text-[var(--text-dim)] truncate mt-0.5">
+                  <ArtistLinks
+                    artist={track.artist}
+                    artistLinks={track.artistLinks}
+                    onOpenArtist={onOpenArtist}
+                    asButtons
+                  />
+                </p>
+              </motion.div>
+            </AnimatePresence>
             <p className="font-mono-num text-xs text-[var(--text-faint)] mt-1">
               {formatTime(isScrubbing ? scrubPreviewSec : positionSec)} / {formatTime(track.durationSec)}
             </p>
@@ -329,8 +346,8 @@ export function TurntablePlayer({
         )}
 
         {!isVideoMode && (
-          <div className="flex flex-col items-center gap-y-3 sm:flex-row sm:justify-center sm:gap-2">
-            <div className="flex w-full items-center justify-center gap-1 sm:contents">
+          <div className="flex flex-col items-center gap-y-3 sm:grid sm:grid-cols-[1fr_auto_1fr] sm:items-center sm:gap-4 w-full">
+            <div className="flex w-full items-center justify-center gap-1.5 sm:w-auto sm:justify-end">
               {!isInLibrary && (
                 <PlayerIconButton label="Add track to library" onClick={() => onAddTrack?.(track)}>
                   <Plus className="w-4 h-4" />
@@ -358,20 +375,34 @@ export function TurntablePlayer({
                   <Sparkles className="w-4 h-4" />
                 </PlayerIconButton>
               </div>
+              <div className="hidden sm:block">
+                <PlayerIconButton
+                  label="Open Live Lyrics"
+                  title={lyricsDisabled ? lyricsDisabledHint : 'Live Lyrics'}
+                  onClick={onOpenLyrics}
+                  disabled={lyricsDisabled}
+                  disabledHint={lyricsDisabledHint}
+                  onDisabledClick={onRetryLyrics}
+                >
+                  <MicVocal className="w-4 h-4" />
+                </PlayerIconButton>
+              </div>
             </div>
 
-            <div className="flex items-center justify-center gap-3 sm:contents">
-              <PlayerIconButton
-                label="Open Live Lyrics"
-                title={lyricsDisabled ? lyricsDisabledHint : 'Live Lyrics'}
-                onClick={onOpenLyrics}
-                disabled={lyricsDisabled}
-                disabledHint={lyricsDisabledHint}
-                onDisabledClick={onRetryLyrics}
-                className="w-12 h-12 sm:w-11 sm:h-11"
-              >
-                <MicVocal className="w-5 h-5" />
-              </PlayerIconButton>
+            <div className="flex items-center justify-center gap-3">
+              <div className="sm:hidden">
+                <PlayerIconButton
+                  label="Open Live Lyrics"
+                  title={lyricsDisabled ? lyricsDisabledHint : 'Live Lyrics'}
+                  onClick={onOpenLyrics}
+                  disabled={lyricsDisabled}
+                  disabledHint={lyricsDisabledHint}
+                  onDisabledClick={onRetryLyrics}
+                  className="w-12 h-12"
+                >
+                  <MicVocal className="w-5 h-5" />
+                </PlayerIconButton>
+              </div>
               <PlayerIconButton label="Previous track" onClick={onPrev} className="w-12 h-12 sm:w-11 sm:h-11">
                 <SkipBack className="w-6 h-6" />
               </PlayerIconButton>
@@ -395,14 +426,14 @@ export function TurntablePlayer({
                   title="Spotlight (14d)"
                   pressed={isSpotlit}
                   onClick={onToggleSpotlight}
-                  className="w-12 h-12 sm:w-11 sm:h-11"
+                  className="w-12 h-12"
                 >
                   <Sparkles className="w-4 h-4" />
                 </PlayerIconButton>
               </div>
             </div>
 
-            <div className="flex w-full justify-center sm:contents">
+            <div className="flex w-full justify-center sm:w-auto sm:justify-start">
               <VolumeControl
                 volume={volume}
                 onChangeVolume={onChangeVolume}

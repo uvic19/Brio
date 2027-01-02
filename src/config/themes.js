@@ -64,6 +64,6 @@ export const SKIN_PRESETS = {
   },
 };
 
-export const DEFAULT_THEME_ID = 'mint';
-export const DEFAULT_CUSTOM_THEME_COLOR = '#38BDF8';
-export const DEFAULT_SKIN_ID = 'brio';
+export const DEFAULT_THEME_ID = 'custom';
+export const DEFAULT_CUSTOM_THEME_COLOR = '#FA243C';
+export const DEFAULT_SKIN_ID = 'apple';

@@ -33,6 +33,8 @@ export class CapacitorAudioPlayer {
     this.positionUpdatedAt = performance.now();
     this.crossfade = { enabled: false, durationSec: 6, curve: 'silk' };
     this.fadeTimer = null;
+    this.pendingDispatchTimer = null;
+    this.lastDispatchAt = 0;
     this.trackMeta = null;
     this.usingFallback = false;
     this.fallbackPlayer = null;
@@ -168,31 +170,49 @@ export class CapacitorAudioPlayer {
 
   async dispatchTrack(videoId, startSeconds = 0, autoPlay = true) {
     if (!videoId || videoId.startsWith('ytm-')) return;
-    try {
-      if (this.fadeTimer) {
-        clearInterval(this.fadeTimer);
-        this.fadeTimer = null;
-      }
-      this.usingFallback = false;
-      this.fallbackPlayer?.pause();
-      this.currentDurationSec = 0;
-      await BrioMedia.playTrack({
-        videoId,
-        title: this.trackMeta?.title || 'Unknown Track',
-        artist: this.trackMeta?.artist || 'Unknown Artist',
-        artworkUrl: this.trackMeta?.artworkUrl || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
-        startSeconds: Math.max(0, startSeconds || 0),
-        autoPlay,
-        crossfadeSec: this.crossfade?.enabled && autoPlay ? Number(this.crossfade.durationSec || 0) : 0,
-      });
-      this.currentPositionSec = Math.max(0, startSeconds || 0);
-      this.positionUpdatedAt = performance.now();
-    } catch (err) {
-      const isLoginRequired = String(err?.message || '').includes('LOGIN_REQUIRED');
-      if (isLoginRequired) this.onAuthRequired?.();
-      console.warn('Native Media3 stream failed (skipping track):', err?.message);
-      this.onError?.(150);
+    if (this.pendingDispatchTimer) {
+      clearTimeout(this.pendingDispatchTimer);
+      this.pendingDispatchTimer = null;
     }
+
+    const executeDispatch = async () => {
+      try {
+        if (this.fadeTimer) {
+          clearInterval(this.fadeTimer);
+          this.fadeTimer = null;
+        }
+        this.usingFallback = false;
+        this.fallbackPlayer?.pause();
+        this.currentDurationSec = 0;
+        this.lastDispatchAt = performance.now();
+        await BrioMedia.playTrack({
+          videoId,
+          title: this.trackMeta?.title || 'Unknown Track',
+          artist: this.trackMeta?.artist || 'Unknown Artist',
+          artworkUrl: this.trackMeta?.artworkUrl || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+          startSeconds: Math.max(0, startSeconds || 0),
+          autoPlay,
+          crossfadeSec: 0,
+        });
+        this.currentPositionSec = Math.max(0, startSeconds || 0);
+        this.positionUpdatedAt = performance.now();
+      } catch (err) {
+        const isLoginRequired = String(err?.message || '').includes('LOGIN_REQUIRED');
+        if (isLoginRequired) this.onAuthRequired?.();
+        console.warn('Native Media3 stream failed (skipping track):', err?.message);
+        this.onError?.(150);
+      }
+    };
+
+    const elapsedSinceLast = performance.now() - this.lastDispatchAt;
+    if (autoPlay && elapsedSinceLast < 220) {
+      this.pendingDispatchTimer = setTimeout(() => {
+        this.pendingDispatchTimer = null;
+        executeDispatch();
+      }, 180);
+      return;
+    }
+    await executeDispatch();
   }
 
   async loadAndPlay(videoId, startSeconds = 0) {

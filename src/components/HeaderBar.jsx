@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Command, ListMusic, ListPlus, LogIn, LogOut, Play, Plus, Search, X } from 'lucide-react';
-import { searchRemoteTracks } from '../services/nativeBridge';
+import { searchRemoteArtists, searchRemotePlaylists, searchRemoteTracks } from '../services/nativeBridge';
 import { formatTime } from '../utils/formatTime';
 import { TrackArtwork } from './TrackArtwork';
 
@@ -20,6 +20,8 @@ export function HeaderBar({
   onSignOut,
   onOpenHome,
   onOpenSearch,
+  onOpenArtist,
+  onOpenPlaylist,
   onOpenCommandPalette,
   isUpNextOpen = false,
   upNextCount = 0,
@@ -28,6 +30,8 @@ export function HeaderBar({
   const [failedAvatarUrl, setFailedAvatarUrl] = useState(null);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [remoteResults, setRemoteResults] = useState([]);
+  const [remoteArtists, setRemoteArtists] = useState([]);
+  const [remotePlaylists, setRemotePlaylists] = useState([]);
   const [isSearchingRemote, setIsSearchingRemote] = useState(false);
   const searchWrapRef = useRef(null);
 
@@ -56,6 +60,8 @@ export function HeaderBar({
     const trimmed = searchQuery.trim();
     if (trimmed.length < 2) {
       setRemoteResults([]);
+      setRemoteArtists([]);
+      setRemotePlaylists([]);
       setIsSearchingRemote(false);
       return undefined;
     }
@@ -64,12 +70,22 @@ export function HeaderBar({
     setIsSearchingRemote(true);
     const timer = setTimeout(async () => {
       try {
-        const hits = await searchRemoteTracks(trimmed);
+        const [hits, artists, playlists] = await Promise.all([
+          searchRemoteTracks(trimmed),
+          searchRemoteArtists(trimmed, 4).catch(() => []),
+          searchRemotePlaylists(trimmed, 4).catch(() => []),
+        ]);
         if (!isCancelled) {
           setRemoteResults(hits.filter((t) => !libraryIds?.has(t.videoId)));
+          setRemoteArtists(artists || []);
+          setRemotePlaylists(playlists || []);
         }
       } catch {
-        if (!isCancelled) setRemoteResults([]);
+        if (!isCancelled) {
+          setRemoteResults([]);
+          setRemoteArtists([]);
+          setRemotePlaylists([]);
+        }
       } finally {
         if (!isCancelled) setIsSearchingRemote(false);
       }
@@ -236,6 +252,68 @@ export function HeaderBar({
                 </p>
                 <div className="divide-y divide-white/[0.05]">
                   {searchResults.map((track) => renderResultRow(track, false))}
+                </div>
+              </div>
+            )}
+
+            {onOpenArtist && remoteArtists.length > 0 && (
+              <div>
+                <p className="px-3.5 pt-2.5 pb-1 font-mono-num text-[10px] uppercase tracking-[0.1em] text-[var(--text-faint)]">
+                  Artists
+                </p>
+                <div className="divide-y divide-white/[0.05]">
+                  {remoteArtists.map((artist) => (
+                    <button
+                      key={artist.id}
+                      type="button"
+                      onClick={() => {
+                        setIsSearchOpen(false);
+                        onOpenArtist(artist.browseId);
+                      }}
+                      className="w-full px-3 py-2 flex items-center gap-3 hover:bg-white/[0.06] transition-colors text-left cursor-pointer"
+                    >
+                      <div className="w-10 h-10 rounded-full overflow-hidden bg-white/8 shrink-0">
+                        {artist.artworkUrl && (
+                          <img src={artist.artworkUrl} alt="" className="w-full h-full object-cover" />
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-medium truncate">{artist.name}</p>
+                        <p className="text-xs text-[var(--text-dim)] truncate">{artist.subtitle}</p>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {remotePlaylists.length > 0 && onOpenPlaylist && (
+              <div>
+                <p className="px-3.5 pt-2.5 pb-1 font-mono-num text-[10px] uppercase tracking-[0.1em] text-[var(--text-faint)]">
+                  Playlists
+                </p>
+                <div className="divide-y divide-white/[0.05]">
+                  {remotePlaylists.map((pl) => (
+                    <button
+                      key={pl.playlistId}
+                      type="button"
+                      onClick={() => {
+                        setIsSearchOpen(false);
+                        onOpenPlaylist(pl);
+                      }}
+                      className="w-full px-3 py-2 flex items-center gap-3 hover:bg-white/[0.06] transition-colors text-left cursor-pointer"
+                    >
+                      <div className="w-9 h-9 rounded-[var(--radius-art)] overflow-hidden bg-white/8 shrink-0">
+                        {pl.artworkUrl && (
+                          <img src={pl.artworkUrl} alt="" className="w-full h-full object-cover" />
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-medium truncate">{pl.title}</p>
+                        <p className="text-xs text-[var(--text-dim)] truncate">{pl.author || 'YouTube Music'}</p>
+                      </div>
+                    </button>
+                  ))}
                 </div>
               </div>
             )}
