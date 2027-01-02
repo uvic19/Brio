@@ -247,19 +247,22 @@ export function ArtistPage({
                   }
                 }
               }}
-              className="skin-pill px-3.5 py-1.5 text-xs font-medium bg-white/[0.06] border border-white/12 text-[var(--text-dim)] hover:text-[var(--text)] cursor-pointer"
+              disabled={isLoadingAllSongs}
+              className="skin-pill px-3.5 py-1.5 text-xs font-medium bg-white/[0.06] border border-white/12 text-[var(--text-dim)] hover:text-[var(--text)] cursor-pointer disabled:opacity-60"
             >
-              {showAllSongs ? 'Show Top 10' : isLoadingAllSongs ? 'Loading...' : 'Show All Songs'}
+              {isLoadingAllSongs ? 'Loading...' : showAllSongs ? 'Show Top 10' : 'Show All Songs'}
             </button>
           </div>
           <div className="divide-y divide-white/[0.06]">
-            {(showAllSongs ? [...topSongs, ...extraSongs] : topSongs.slice(0, 10)).map((track, idx) => {
+            {(() => {
+              const displayedSongs = showAllSongs ? [...topSongs, ...extraSongs] : topSongs.slice(0, 10);
+              return displayedSongs.map((track, idx) => {
               const isCurrent = Boolean(activeTrackId && track.videoId === activeTrackId);
               return (
                 <button
                   key={`${track.videoId}-${idx}`}
                   type="button"
-                  onClick={() => onPlayQueue?.(topSongs, idx)}
+                  onClick={() => onPlayQueue?.(displayedSongs, idx)}
                   className={`w-full py-2.5 px-2.5 rounded-xl flex items-center justify-between gap-3 text-left transition-colors cursor-pointer ${
                     isCurrent ? 'bg-[var(--accent-soft)]' : 'hover:bg-white/[0.04]'
                   }`}
@@ -291,7 +294,8 @@ export function ArtistPage({
                   )}
                 </button>
               );
-            })}
+            });
+            })()}
           </div>
         </section>
       )}

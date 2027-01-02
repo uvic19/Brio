@@ -97,14 +97,87 @@ export async function fetchYouTubePlaylistTracks(playlistId, maxPages = 20, onPr
   return tracks;
 }
 
+function parseDurationTextToSec(text) {
+  const parts = String(text || '').trim().split(':').map((n) => Number(n));
+  if (parts.some((n) => Number.isNaN(n))) return 0;
+  if (parts.length === 2) return parts[0] * 60 + parts[1];
+  if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+  return 0;
+}
+
 export async function searchYouTubeTracks(query, limit = 30) {
   const trimmed = String(query || '').trim();
   if (!trimmed) return [];
   const safeLimit = Math.max(1, Math.min(Number(limit) || 30, 60));
 
-  const yt = await getClient();
   const tracks = [];
   const seenIds = new Set();
+
+  try {
+    const r = await fetch(`${YTM_ORIGIN}/youtubei/v1/search?prettyPrint=false`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+        Origin: YTM_ORIGIN,
+        Referer: `${YTM_ORIGIN}/`,
+        Cookie: 'SOCS=CAISAiAD',
+        'X-YouTube-Client-Name': '67',
+        'X-YouTube-Client-Version': FALLBACK_WEB_REMIX_VERSION,
+      },
+      body: JSON.stringify({
+        query: trimmed,
+        params: 'EgWKAQIIAWoKEAkQChADEAUQBA%3D%3D',
+        context: buildWebRemixContext({ hl: 'en', gl: 'IN' }),
+      }),
+    });
+    if (r.ok) {
+      const json = await r.json();
+      const shelves = json?.contents?.tabbedSearchResultsRenderer?.tabs?.[0]?.tabRenderer?.content?.sectionListRenderer?.contents || [];
+      const items = shelves.flatMap((s) => s?.musicShelfRenderer?.contents || []);
+      for (const item of items) {
+        const renderer = item?.musicResponsiveListItemRenderer;
+        const videoId = renderer?.playlistItemData?.videoId || '';
+        if (!videoId || seenIds.has(videoId)) continue;
+        const cols = renderer?.flexColumns || [];
+        const title = cols[0]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs?.map((x) => x.text).join('') || 'Unknown Title';
+        const metaRuns = cols[1]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs || [];
+        const metaParts = metaRuns.map((x) => x.text).join('').split('•').map((s) => s.trim()).filter(Boolean);
+        const artist = metaParts[0] || 'Unknown Artist';
+        const durationPart = metaParts.find((p) => /^\d+:\d{2}(:\d{2})?$/.test(p));
+        const durationSec = parseDurationTextToSec(durationPart);
+        const album = metaParts.length >= 3 && !/^\d+:\d{2}/.test(metaParts[1]) ? metaParts[1] : 'Singles & Others';
+        const thumbs = renderer?.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails || [];
+        const rawThumb = thumbs[thumbs.length - 1]?.url || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+        const artworkUrl = rawThumb.includes('googleusercontent.com')
+          ? rawThumb.replace(/=w\d+-h\d+[^&\s]*/g, '=w544-h544-l90-rj').replace(/=s\d+[^&\s]*/g, '=s544')
+          : rawThumb;
+        seenIds.add(videoId);
+        tracks.push({
+          videoId,
+          title,
+          artist,
+          album,
+          durationSec,
+          artworkUrl,
+          viewCount: 0,
+          isGym: false,
+          playCount: 0,
+          lastPlayedAt: null,
+          spotlightUntil: null,
+          snoozeUntil: null,
+          addedAt: Date.now(),
+        });
+        if (tracks.length >= safeLimit) break;
+      }
+    }
+  } catch {
+    // Fallback to Innertube below
+  }
+
+  if (tracks.length > 0) return tracks;
+
+  const yt = await getClient();
 
   const appendItems = (rawItems) => {
     for (const raw of rawItems || []) {

@@ -47,6 +47,7 @@ const platformRows = [
 ];
 
 const releaseHistory = [
+  ['v2.2.0', 'Current release', 'Apple Music default skin across app & landing page, persistent Prev/Next playback history, Media Session earbud controls, 180ms rapid-skip coalescing, dead-centered Turntable controls with slide transitions, Home/Android update banner, IN default charts, crisp artist & playlist search cards, Show All Songs on Artist pages, Merge/Save as Pill import toggles, and full Clear Smart Rotation reset.'],
   ['v2.1.0', 'Themes & Minimal UI', 'App Theme Skins (Brio Default, Spotify, Apple Music, YouTube Music), 8pt grid & 4-tier type scale, open-canvas shelves, single-row mobile header & mood strip, smooth page/popover transitions, Android ExoPlayer 1004 stability fix, Lyrics auto-scroll fix, and Electron-only Crossfade Settings clarity.'],
   ['v2.0.0', 'Desktop & Discovery overhaul', 'Collapsible sidebars, Ctrl+K Command Palette, one-time YouTube Music Connect, full Explore/Charts/Artist/Album pages, dual-deck Electron Crossfade with visionOS streaming, SponsorBlock, Audio-Master Video Mode switcher, multi-source Live Lyrics with line-by-line Translation, and per-device Settings.'],
   ['v1.2.3', 'Stream & UI truth', 'Clean unauthenticated NewPipeExtractor stream extraction with Innertube fallback, truthful Android turntable spin state, and working Settings update status + Download APK link.'],

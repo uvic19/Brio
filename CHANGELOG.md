@@ -2,6 +2,19 @@
 
 All notable changes to **Brio** are documented here.
 
+## [2.2.0] — 2027-01-02
+### Added
+- **Apple Music Default Skin & Unified Entry:** Set the Apple Music dark skin (`#FA243C`) as the default theme across the app, login screen, splash screen, and landing page (all 4 skins remain switchable in Settings).
+- **Artist & Playlist Search + Show All Songs:** Added circular Artist cards and crisp `=s544`/`=w544` Playlist cards to Search & Header quick-search, plus a **Show All Songs** toggle on Artist pages powered by fast `WEB_REMIX` song search.
+- **Playlist Import Choices & Undo:** Playlist detail views now offer **Merge into Library** and **Save as Pill** with 1-click Undo toggles.
+- **Media Session & Persistent History:** Added `navigator.mediaSession` play/pause/prev/next/seek handlers for Bluetooth earbuds & OS media keys, persistent `Prev`/`Next` history across Smart Rotation, and `180ms` rapid-skip coalescing on Android.
+- **In-App Update Banner (Electron & Android):** Persistent Home-screen update banner now surfaces available updates on both Electron Desktop and Android OTA Live Updates.
+
+### Fixed
+- **Turntable Layout & Transitions:** Dead-centered Play/Pause controls on all viewports and added smooth slide-left/enter-right disc & metadata transitions on track changes.
+- **Playlist & Charts Reliability:** Fixed Home playlists opening `PlaylistDetailView`, Android `VL...` playlist fallback loading, `IN` default Charts & Explore region, `<select>` right-chevron alignment, and `Clear Smart Rotation` resetting playback history too.
+- **Search & Dev Console:** Switched `searchYouTubeTracks` and `searchYouTubePlaylists` primary calls to `WEB_REMIX` (`SOCS=CAISAiAD`) to bypass `youtubei.js` 403s, and unregistered stale dev Service Workers in `main.jsx`.
+
 ## [2.1.0] — 2027-01-01
 ### Added
 - **App Theme Skins (`Settings → Themes & Stage`):** Switch between **Brio Default** (`Obsidian Precision`), **Spotify**, **Apple Music**, and **YouTube Music** dark themes — adapting canvas contrast, glass blur, corner geometry, hover play controls, tactile press physics, and signature accents with zero flash on reload and Firestore sync.
