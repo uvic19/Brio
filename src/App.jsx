@@ -936,18 +936,27 @@ export default function App() {
   }, [isPlaying, activeTrack?.durationSec, activeTrack?.videoId]);
 
   const searchIndex = useMemo(() => new InvertedSearchIndex(tracks), [tracks]);
+  const activePinnedPlaylist = useMemo(
+    () => customLibraries.find((l) => l.id === activePill && Array.isArray(l.tracks)) || null,
+    [customLibraries, activePill],
+  );
   const rotationHeap = useMemo(
-    () => new SmartRotationHeap(tracks, { pill: activePill }),
-    [tracks, activePill]
+    () => new SmartRotationHeap(
+      activePinnedPlaylist ? activePinnedPlaylist.tracks : tracks,
+      { pill: activePinnedPlaylist ? 'fresh' : activePill },
+    ),
+    [tracks, activePill, activePinnedPlaylist],
   );
   rotationHeapRef.current = rotationHeap;
 
   const filteredTracks = useMemo(() => {
     const now = Date.now();
     const isBuiltIn = activePill === 'fresh' || activePill === 'unheard';
-    const eligible = isBuiltIn
-      ? tracks.filter((track) => isTrackEligible(track, activePill, now))
-      : tracks.filter((track) => isTrackInCollection(track, activePill) && isTrackEligible(track, 'fresh', now));
+    const eligible = activePinnedPlaylist
+      ? activePinnedPlaylist.tracks
+      : isBuiltIn
+        ? tracks.filter((track) => isTrackEligible(track, activePill, now))
+        : tracks.filter((track) => isTrackInCollection(track, activePill) && isTrackEligible(track, 'fresh', now));
     if (sortBy === 'default') return eligible;
     return [...eligible].sort((a, b) => {
       if (sortBy === 'recent') return (b.addedAt || 0) - (a.addedAt || 0);
@@ -957,7 +966,7 @@ export default function App() {
       if (sortBy === 'duration') return (b.durationSec || 0) - (a.durationSec || 0);
       return 0;
     });
-  }, [tracks, activePill, sortBy]);
+  }, [tracks, activePill, sortBy, activePinnedPlaylist]);
 
   const searchResults = useMemo(() => {
     if (!searchQuery.trim()) return [];
@@ -971,7 +980,9 @@ export default function App() {
       unheard: tracks.filter((t) => isTrackEligible(t, 'unheard', now)).length,
     };
     for (const lib of customLibraries) {
-      counts[lib.id] = tracks.filter((t) => isTrackInCollection(t, lib.id)).length;
+      counts[lib.id] = Array.isArray(lib.tracks)
+        ? lib.tracks.length
+        : tracks.filter((t) => isTrackInCollection(t, lib.id)).length;
     }
     return counts;
   }, [tracks, customLibraries]);
@@ -995,7 +1006,7 @@ export default function App() {
     if (upcoming.length < 5) {
       const pool = filteredTracks.filter((t) => !seen.has(t.videoId));
       if (isSmartRotationActive) {
-        const queueHeap = new SmartRotationHeap(pool, { pill: activePill });
+        const queueHeap = new SmartRotationHeap(pool, { pill: activePinnedPlaylist ? 'fresh' : activePill });
         while (upcoming.length < 5 && queueHeap.size() > 0) upcoming.push(queueHeap.popNext());
       } else {
         for (let i = pool.length - 1; i > 0; i -= 1) {
@@ -1006,7 +1017,7 @@ export default function App() {
       }
     }
     ytPlayerRef.current.setUpcomingQueue(upcoming);
-  }, [activePill, activeTrackId, playNextQueue, filteredTracks, isSmartRotationActive]);
+  }, [activePill, activeTrackId, playNextQueue, filteredTracks, isSmartRotationActive, activePinnedPlaylist]);
 
   const handleVolumeChange = (nextVolume) => {
     setVolume(nextVolume);
@@ -1529,44 +1540,24 @@ export default function App() {
     if (!pillId) return;
     if (remove) {
       setCustomLibraries((prev) => prev.filter((l) => l.id !== pillId));
-      setTracks((prev) => {
-        const next = prev.map((t) => {
-          if (!Array.isArray(t.collections)) return t;
-          const filtered = t.collections.filter((c) => c !== pillId);
-          return filtered.length === t.collections.length ? t : { ...t, collections: filtered };
-        });
-        persistLibrarySnapshot(next);
-        return next;
-      });
       if (activePill === pillId) setActivePill('fresh');
       return;
     }
+    const compactTracks = incomingTracks
+      .filter((t) => t?.videoId)
+      .map((t) => ({
+        videoId: t.videoId,
+        title: t.title || 'Unknown Title',
+        artist: t.artist || 'Unknown Artist',
+        album: t.album || 'Singles & Others',
+        durationSec: Number(t.durationSec) || 0,
+        artworkUrl: t.artworkUrl || `https://i.ytimg.com/vi/${t.videoId}/hqdefault.jpg`,
+      }));
     setCustomLibraries((prev) =>
-      prev.some((l) => l.id === pillId) ? prev : [...prev, { id: pillId, label }],
+      prev.some((l) => l.id === pillId)
+        ? prev.map((l) => (l.id === pillId ? { ...l, label, tracks: compactTracks } : l))
+        : [...prev, { id: pillId, label, tracks: compactTracks }],
     );
-    const incomingIds = new Set(incomingTracks.map((t) => t?.videoId).filter(Boolean));
-    setTracks((prev) => {
-      const existing = new Set(prev.map((t) => t.videoId));
-      const updatedExisting = prev.map((t) =>
-        incomingIds.has(t.videoId)
-          ? {
-              ...t,
-              collections: Array.from(new Set([...(t.collections || []), pillId])),
-            }
-          : t,
-      );
-      const additions = incomingTracks
-        .filter((t) => t?.videoId && !existing.has(t.videoId))
-        .map((t) => ({
-          ...t,
-          addedAt: t.addedAt || Date.now(),
-          playCount: t.playCount || 0,
-          collections: [pillId],
-        }));
-      const next = [...additions, ...updatedExisting];
-      persistLibrarySnapshot(next);
-      return next;
-    });
   };
 
   const dismissToastUndo = useCallback(() => {

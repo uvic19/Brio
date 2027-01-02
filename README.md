@@ -3,7 +3,7 @@
   <p><strong>A minimal, dark-themed, cross-platform personal music player powered by Smart Rotation and your YouTube Music playlists.</strong></p>
 
   <p>
-    <a href="https://github.com/uvic19/Brio/releases"><img src="https://img.shields.io/badge/version-v2.2.1-FA243C?style=flat-square" alt="Version v2.2.1" /></a>
+    <a href="https://github.com/uvic19/Brio/releases"><img src="https://img.shields.io/badge/version-v2.2.2-FA243C?style=flat-square" alt="Version v2.2.2" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue?style=flat-square" alt="License GPLv3" /></a>
     <img src="https://img.shields.io/badge/platforms-Android%20%7C%20Windows%20%7C%20Web%20%7C%20PWA-18181b?style=flat-square" alt="Platforms" />
     <img src="https://img.shields.io/badge/stack-React%20%C2%B7%20Vite%20%C2%B7%20Capacitor%20%C2%B7%20Electron%20%C2%B7%20Firebase-18181b?style=flat-square" alt="Stack" />
@@ -31,7 +31,7 @@ Your library, play counts, custom collections, and accent preferences stay synch
 
 ## Table of Contents
 
-- [Features (`v2.2.1`)](#features-v221)
+- [Features (`v2.2.2`)](#features-v222)
 - [Platform Support Matrix](#platform-support-matrix)
 - [Installation & Downloads](#installation--downloads)
 - [Migrating from Spotify or Apple Music](#migrating-from-spotify-or-apple-music)
@@ -44,7 +44,7 @@ Your library, play counts, custom collections, and accent preferences stay synch
 
 ---
 
-## Features (`v2.2.1`)
+## Features (`v2.2.2`)
 
 ### App Themes, Open-Canvas UI & Navigation
 - **4 Dark App Theme Skins (`Settings → Themes & Stage`):** Keep **Brio Default** (`Obsidian Precision`) or switch between **Spotify**, **Apple Music**, and **YouTube Music** dark themes — adapting canvas contrast, glass blur, corner geometry, hover play controls, tactile press physics, and signature accents.
@@ -84,7 +84,7 @@ Your library, play counts, custom collections, and accent preferences stay synch
 ## Installation & Downloads
 
 - **Web App:** Open [brio.kridleapps.dev/app](https://brio.kridleapps.dev/app) in any modern browser.
-- **Windows & Android Binaries:** Download `Brio-Setup-2.2.1.exe` (Windows) or the signed release APK `Brio-v2.2.1.apk` (Android) from [GitHub Releases](https://github.com/uvic19/Brio/releases).
+- **Windows & Android Binaries:** Download `Brio-Setup-2.2.2.exe` (Windows) or the signed release APK `Brio-v2.2.2.apk` (Android) from [GitHub Releases](https://github.com/uvic19/Brio/releases).
 - **Mac (Safari 17+):** Open `brio.kridleapps.dev/app` → **File → Add to Dock…** (or click **Install App** in Chrome/Edge/Arc).
 - **iPhone / iPad (Safari):** Open `brio.kridleapps.dev/app` → **Share → Add to Home Screen**.
 

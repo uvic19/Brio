@@ -2,6 +2,10 @@
 
 All notable changes to **Brio** are documented here.
 
+## [2.2.2] — 2027-01-02
+### Changed
+- **Independent Pinned Playlist Pills:** Clicking **Save as Pill** on a playlist now pins that playlist as an independent Custom Library Pill without adding its songs to your main Library (`Fresh` / `60+ Days Unheard`). Smart Rotation, sorting, and Undo operate independently on the pinned Pill.
+
 ## [2.2.1] — 2027-01-02
 ### Fixed
 - **Android OTA Live-Update Checksum Format:** Updated `create-live-update-manifest.mjs` and `liveUpdates.js` to emit and validate lowercase 64-character hex SHA-256 checksums matching `@capawesome/capacitor-live-update` (`LiveUpdate.java`), fixing the `Checksum mismatch.` error on OTA bundle verification.

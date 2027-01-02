@@ -7,7 +7,7 @@ const featureGroups = [
       ['YouTube Music Connect & Sync', 'Connect your YouTube Music account once in Settings to browse your personal playlists, or paste any public/unlisted playlist in Sync & Clean.'],
       ['Home, Explore & Dedicated Search', 'Browse Replay Deck, Smart Picks, New Releases, Country Charts, Top Artists, Vibes & Moments, Sounds & Genres, plus Artist & Album pages.'],
       ['Smart Rotation', 'Ranks eligible tracks using play history, recency, decay, cooldowns, Spotlight (14d), and Custom Libraries.'],
-      ['Pills & Command Palette', 'Fresh, Custom Libraries, and 60+ Days Unheard filter your queue; press Ctrl+K / Cmd+K anywhere to jump to songs, artists, or actions.'],
+      ['Pills & Command Palette', 'Fresh, Custom Libraries, independent Pinned Playlist Pills, and 60+ Days Unheard filter your queue; press Ctrl+K / Cmd+K anywhere to jump to songs, artists, or actions.'],
       ['Collapsible Sidebars & Up Next', 'Collapse the left navigation or open the right Up Next drawer with drag-to-reorder and Toast Undo (Ctrl+Z).'],
       ['Sync & Clean', 'Synchronize library data, resolve duplicates, and identify dead links.'],
     ],
@@ -47,7 +47,8 @@ const platformRows = [
 ];
 
 const releaseHistory = [
-  ['v2.2.1', 'Current release', 'Fixed Android OTA Live-Update SHA-256 checksum format (64-char hex) to match @capawesome/capacitor-live-update verification.'],
+  ['v2.2.2', 'Current release', 'Made Save as Pill an independent pinned playlist Pill in your Library without merging its songs into your main Fresh/Unheard Library.'],
+  ['v2.2.1', 'OTA & artwork fix', 'Fixed Android OTA Live-Update SHA-256 checksum format (64-char hex) to match @capawesome/capacitor-live-update verification, and fixed Search/Header playlist & artist artwork loading.'],
   ['v2.2.0', 'UX & Search polish', 'Apple Music default skin across app & landing page, persistent Prev/Next playback history, Media Session earbud controls, 180ms rapid-skip coalescing, dead-centered Turntable controls with slide transitions, Home/Android update banner, IN default charts, crisp artist & playlist search cards, Show All Songs on Artist pages, Merge/Save as Pill import toggles, and full Clear Smart Rotation reset.'],
   ['v2.1.0', 'Themes & Minimal UI', 'App Theme Skins (Brio Default, Spotify, Apple Music, YouTube Music), 8pt grid & 4-tier type scale, open-canvas shelves, single-row mobile header & mood strip, smooth page/popover transitions, Android ExoPlayer 1004 stability fix, Lyrics auto-scroll fix, and Electron-only Crossfade Settings clarity.'],
   ['v2.0.0', 'Desktop & Discovery overhaul', 'Collapsible sidebars, Ctrl+K Command Palette, one-time YouTube Music Connect, full Explore/Charts/Artist/Album pages, dual-deck Electron Crossfade with visionOS streaming, SponsorBlock, Audio-Master Video Mode switcher, multi-source Live Lyrics with line-by-line Translation, and per-device Settings.'],
