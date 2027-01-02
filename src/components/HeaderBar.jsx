@@ -273,9 +273,14 @@ export function HeaderBar({
                       className="w-full px-3 py-2 flex items-center gap-3 hover:bg-white/[0.06] transition-colors text-left cursor-pointer"
                     >
                       <div className="w-10 h-10 rounded-full overflow-hidden bg-white/8 shrink-0">
-                        {artist.artworkUrl && (
-                          <img src={artist.artworkUrl} alt="" className="w-full h-full object-cover" />
-                        )}
+                        <TrackArtwork
+                          videoId={`ytm-${artist.id}`}
+                          src={artist.artworkUrl}
+                          alt={artist.name}
+                          width={40}
+                          height={40}
+                          className="w-full h-full object-cover"
+                        />
                       </div>
                       <div className="min-w-0 flex-1">
                         <p className="text-sm font-medium truncate">{artist.name}</p>
@@ -304,9 +309,14 @@ export function HeaderBar({
                       className="w-full px-3 py-2 flex items-center gap-3 hover:bg-white/[0.06] transition-colors text-left cursor-pointer"
                     >
                       <div className="w-9 h-9 rounded-[var(--radius-art)] overflow-hidden bg-white/8 shrink-0">
-                        {pl.artworkUrl && (
-                          <img src={pl.artworkUrl} alt="" className="w-full h-full object-cover" />
-                        )}
+                        <TrackArtwork
+                          videoId={`ytm-${pl.playlistId}`}
+                          src={pl.artworkUrl}
+                          alt={pl.title}
+                          width={36}
+                          height={36}
+                          className="w-full h-full object-cover"
+                        />
                       </div>
                       <div className="min-w-0 flex-1">
                         <p className="text-sm font-medium truncate">{pl.title}</p>

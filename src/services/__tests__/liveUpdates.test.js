@@ -6,7 +6,7 @@ describe('validateLiveUpdateManifest', () => {
     bundleId: 'v1.1.0',
     nativeVersionCode: 4,
     url: 'https://github.com/uvic19/Brio/releases/download/v1.1.0/Brio-live-update.zip',
-    checksum: 'a'.repeat(43) + '=',
+    checksum: 'a'.repeat(64),
   };
 
   it('accepts a matching release bundle for the installed Android version', () => {

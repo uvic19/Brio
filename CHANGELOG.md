@@ -2,6 +2,10 @@
 
 All notable changes to **Brio** are documented here.
 
+## [2.2.1] — 2027-01-02
+### Fixed
+- **Android OTA Live-Update Checksum Format:** Updated `create-live-update-manifest.mjs` and `liveUpdates.js` to emit and validate lowercase 64-character hex SHA-256 checksums matching `@capawesome/capacitor-live-update` (`LiveUpdate.java`), fixing the `Checksum mismatch.` error on OTA bundle verification.
+
 ## [2.2.0] — 2027-01-02
 ### Added
 - **Apple Music Default Skin & Unified Entry:** Set the Apple Music dark skin (`#FA243C`) as the default theme across the app, login screen, splash screen, and landing page (all 4 skins remain switchable in Settings).

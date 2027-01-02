@@ -289,10 +289,10 @@ export function SearchPage({
                   >
                     <div className="aspect-square w-full rounded-full overflow-hidden bg-white/6 mx-auto">
                       {artist.artworkUrl && (
-                        <img
+                        <TrackArtwork
+                          videoId={`ytm-${artist.id}`}
                           src={artist.artworkUrl}
                           alt={artist.name}
-                          loading="lazy"
                           className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-300"
                         />
                       )}
@@ -384,10 +384,10 @@ export function SearchPage({
                   >
                     <div className="aspect-square w-full rounded-[var(--radius-art)] overflow-hidden bg-white/6">
                       {pl.artworkUrl ? (
-                        <img
+                        <TrackArtwork
+                          videoId={`ytm-${pl.playlistId}`}
                           src={pl.artworkUrl}
-                          alt=""
-                          loading="lazy"
+                          alt={pl.title}
                           className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform"
                         />
                       ) : (

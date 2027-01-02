@@ -12,6 +12,20 @@ function getLiveUpdateError(error) {
   return error;
 }
 
+function normalizeChecksumToHex(checksum) {
+  const raw = String(checksum || '').trim();
+  if (/^[a-f0-9]{64}$/i.test(raw)) return raw.toLowerCase();
+  if (/^[A-Za-z0-9+/]{43}=$/.test(raw) && typeof atob === 'function') {
+    const bin = atob(raw);
+    let hex = '';
+    for (let i = 0; i < bin.length; i += 1) {
+      hex += bin.charCodeAt(i).toString(16).padStart(2, '0');
+    }
+    return hex.toLowerCase();
+  }
+  return '';
+}
+
 export function validateLiveUpdateManifest(manifest, nativeVersionCode) {
   if (!manifest || !/^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(manifest.bundleId || '')) {
     throw new Error('The live-update manifest has an invalid bundle version.');
@@ -26,13 +40,14 @@ export function validateLiveUpdateManifest(manifest, nativeVersionCode) {
   if (bundleUrl.origin !== 'https://github.com' || bundleUrl.pathname !== expectedPath) {
     throw new Error('The live-update bundle is not hosted by the Brio GitHub releases.');
   }
-  if (!/^[A-Za-z0-9+/]{43}=$/.test(manifest.checksum || '')) {
+  const hexChecksum = normalizeChecksumToHex(manifest.checksum);
+  if (!hexChecksum) {
     throw new Error('The live-update manifest has an invalid checksum.');
   }
   if (!Number.isSafeInteger(manifest.nativeVersionCode) || manifest.nativeVersionCode !== Number(nativeVersionCode)) {
     throw new Error('This live update requires a different Android app version. Install the matching APK first.');
   }
-  return manifest;
+  return { ...manifest, checksum: hexChecksum };
 }
 
 export async function initializeLiveUpdates() {

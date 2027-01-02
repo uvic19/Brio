@@ -12,8 +12,8 @@ export function createLiveUpdateManifest({ tagName, bundleUrl, checksum, nativeV
   if (bundleUrl !== expectedBundleUrl) {
     throw new Error('The live-update bundle URL must point to a Brio GitHub release asset.');
   }
-  if (!/^[A-Za-z0-9+/]{43}=$/.test(checksum || '')) {
-    throw new Error('The live-update bundle checksum must be a SHA-256 digest in base64.');
+  if (!/^[a-f0-9]{64}$/i.test(checksum || '')) {
+    throw new Error('The live-update bundle checksum must be a SHA-256 digest in hex.');
   }
   if (!Number.isSafeInteger(nativeVersionCode) || nativeVersionCode < 1) {
     throw new Error('A valid Android native version code is required.');
@@ -23,7 +23,7 @@ export function createLiveUpdateManifest({ tagName, bundleUrl, checksum, nativeV
     bundleId: tagName,
     nativeVersionCode,
     url: bundleUrl,
-    checksum,
+    checksum: checksum.toLowerCase(),
   };
 }
 
@@ -41,7 +41,7 @@ async function main() {
   const manifest = createLiveUpdateManifest({
     tagName,
     bundleUrl,
-    checksum: createHash('sha256').update(bundle).digest('base64'),
+    checksum: createHash('sha256').update(bundle).digest('hex'),
     nativeVersionCode: Number(versionCodeMatch[1]),
   });
   await writeFile(path.resolve('Brio-live-update.json'), `${JSON.stringify(manifest, null, 2)}\n`);
